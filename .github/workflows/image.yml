@@ -63,3 +63,9 @@ jobs:
             org.opencontainers.image.source=https://github.com/alexpitcher/controller-sidecar
             org.opencontainers.image.version=${{ steps.v.outputs.version }}
             org.opencontainers.image.licenses=MIT
+          # Links the package to this repository. The 0.1.0 push with only the
+          # config labels left it unlinked; the push with these annotations linked it.
+          annotations: |
+            index:org.opencontainers.image.source=https://github.com/alexpitcher/controller-sidecar
+            index:org.opencontainers.image.version=${{ steps.v.outputs.version }}
+            index:org.opencontainers.image.licenses=MIT
