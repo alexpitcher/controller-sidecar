@@ -1,0 +1,141 @@
+{
+ "_provenance": {
+  "contains_real_device_data": false,
+  "deb_sha256": "393fe68dc2fa25c67770ee0f18b6b3d8f2a11f9d5c634bba95a1052e4f550d2c",
+  "network_application_version": "10.6.109",
+  "note": "Vendor-published catalogue facts, not captured from any device. Only fields needed for tests are kept.",
+  "retrieved": "2026-11-13",
+  "source_url": "https://dl.ui.com/unifi/10.6.109/unifi-native_sysvinit.deb",
+  "uidb_json_sha256": "49b4f41c9c15d41c97418352383cc7f7888f4de31d255a07849d2a5c17bc9bce",
+  "uidb_version_field": "ff4e56c5856d96e3b801dbf379cf026b1099f786",
+  "what": "Selected fields from the device database shipped inside the public UniFi Network Application package (usr/lib/unifi/dl/uidb/uidb.json)."
+ },
+ "devices": {
+  "E7": {
+   "minAdoptVersion": {
+    "net": "9.2.87"
+   },
+   "network": {
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.41",
+    "model": "UAPA697",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 11528
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "type": "uap"
+   },
+   "product": "Access Point E7",
+   "shortnames": [
+    "E7"
+   ],
+   "sysid": "a697"
+  },
+  "EAV-XG-24-PoE": {
+   "minAdoptVersion": null,
+   "network": {
+    "deviceCapabilities": [
+     "SWITCH",
+     "HAS_CLIENTS"
+    ],
+    "diagram": [
+     "__ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ __ 25 27 __ 29",
+     "01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 __ 26 28 __ __"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100000,
+    "features": {
+     "poe": true
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "USWF001",
+    "numberOfPorts": 29,
+    "ports": {
+     "sfp28": "25-28",
+     "standard": "1-24"
+    },
+    "radios": {},
+    "type": "usw"
+   },
+   "product": "Switch Enterprise AV XG 24 PoE",
+   "shortnames": [
+    "EAV-24-PoE",
+    "EAV24P",
+    "EAV-XG-24-PoE"
+   ],
+   "sysid": "f001"
+  },
+  "U6-Enterprise": {
+   "_note": "fields from the 11.1.61 uidb.json as read by the work-lab agent (issue #4); only what tests need",
+   "minAdoptVersion": {
+    "net": "6.3.25"
+   },
+   "network": {
+    "model": "U6ENT",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Enterprise",
+   "shortnames": [
+    "U6ENT"
+   ],
+   "sysid": "a654"
+  },
+  "USW-EnterpriseXG-24": {
+   "minAdoptVersion": null,
+   "network": {
+    "deviceCapabilities": [
+     "SWITCH",
+     "HAS_CLIENTS"
+    ],
+    "diagram": [
+     "01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 __ 25 26"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "USXG24",
+    "numberOfPorts": 26,
+    "ports": {
+     "plus": "25-26",
+     "standard": "1-24"
+    },
+    "radios": {},
+    "type": "usw"
+   },
+   "product": "Switch EnterpriseXG 24",
+   "shortnames": [
+    "US-24-XG",
+    "USW-EnterpriseXG-24",
+    "USXG24",
+    "UniFi Enterprise Switch XG 24"
+   ],
+   "sysid": "eb29"
+  }
+ }
+}

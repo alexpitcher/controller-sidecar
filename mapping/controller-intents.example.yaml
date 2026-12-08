@@ -1,0 +1,36 @@
+# Controller intent rules: which system_cfg lines mean what.
+#
+# A 10.6.109 controller delivers all configuration as `_type: setparam` with a
+# multiline `system_cfg` (key=value lines). WHICH keys carry a port's name, PoE
+# mode or disabled state is not known yet: the lab's edits were rejected
+# (api.err.OobPortNotSupported) before such a line could be captured. These
+# examples therefore use PLACEHOLDER key names. Replace them with the keys that
+# `capture-commands -cfg-diff <dir>` shows in docs/15 (the lines that change
+# when you rename port 5, turn PoE off on port 2, disable port 5). Do not run
+# with the placeholders: a pattern that never matches does nothing, but a wrong
+# one that matches something else would write the wrong value.
+#
+# Rules:
+#  - key: an RE2 pattern for the line key; group 1 MUST capture the persona port
+#    index (digits).
+#  - op: description | poe | admin (nothing else exists).
+#  - map: value in the config line -> operation value (poe: on|off, admin:
+#    up|down). Values not listed are reported and ignored. description takes no
+#    map: the line's value is the description.
+#  - The first system_cfg after startup is a baseline: only CHANGES write.
+#  - A key that disappears restores the value the port had before this tool
+#    first changed it.
+#  - The uplink, LAG ports and persona ports with no CX port are never written,
+#    whatever the rules say.
+rules:
+  - name: port-description
+    key: '^PLACEHOLDER\.port\.(\d+)\.name$'
+    op: description
+  - name: port-poe
+    key: '^PLACEHOLDER\.port\.(\d+)\.poe\.mode$'
+    op: poe
+    map: {"off": "off", "auto": "on"}
+  - name: port-disabled
+    key: '^PLACEHOLDER\.port\.(\d+)\.disabled$'
+    op: admin
+    map: {"1": "down", "0": "up"}

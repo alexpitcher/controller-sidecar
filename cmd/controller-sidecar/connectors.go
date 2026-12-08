@@ -1,0 +1,137 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
+	"github.com/alexpitcher/controller-sidecar/internal/mist"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
+)
+
+// The built-in connectors. A new vendor adds its package and one line here
+// (docs/23): nothing else in the service names a vendor to build a reader.
+func init() {
+	connector.RegisterSwitch("aoscx", newAOSCXReader)
+	connector.RegisterSwitch("mist-switch", newMistSwitchReader)
+	connector.RegisterAP("mist-ap", newMistAPReader)
+	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
+}
+
+func need(s connector.Settings, keys ...string) error {
+	var missing []string
+	for _, k := range keys {
+		if strings.TrimSpace(s[k]) == "" {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		return errors.New("missing setting(s): " + strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// newAOSCXReader: base_url, api_version, username, password; optional pinned_cert_sha256 or ca_file.
+func newAOSCXReader(_ context.Context, s connector.Settings) (connector.SwitchReader, error) {
+	if err := need(s, "base_url", "api_version", "username", "password"); err != nil {
+		return nil, err
+	}
+	sess, err := aoscx.NewSession(aoscx.Options{BaseURL: s["base_url"], Version: s["api_version"], Username: s["username"], Password: s["password"], CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"]})
+	if err != nil {
+		return nil, err
+	}
+	return aoscx.NewReader(sess), nil
+}
+
+func mistClient(s connector.Settings) (*mist.Client, error) {
+	if err := need(s, "base_url", "token", "site_id"); err != nil {
+		return nil, err
+	}
+	return mist.NewClient(mist.Options{BaseURL: s["base_url"], Token: s["token"], SiteID: s["site_id"]})
+}
+
+// newMistAPReader: base_url, token, site_id, mac; optional include_names=true.
+func newMistAPReader(_ context.Context, s connector.Settings) (connector.APReader, error) {
+	if err := need(s, "mac"); err != nil {
+		return nil, err
+	}
+	c, err := mistClient(s)
+	if err != nil {
+		return nil, err
+	}
+	return &mist.APReader{Client: c, MAC: s["mac"], Names: s["include_names"] == "true"}, nil
+}
+
+// newMistSwitchReader: base_url, token, site_id, mac. Mist reports no port
+// layout, so the caller must set it on the returned reader before use.
+func newMistSwitchReader(_ context.Context, s connector.Settings) (connector.SwitchReader, error) {
+	if err := need(s, "mac"); err != nil {
+		return nil, err
+	}
+	c, err := mistClient(s)
+	if err != nil {
+		return nil, err
+	}
+	return &mist.SwitchReader{Client: c, MAC: s["mac"], Layout: []model.PortSpec(nil)}, nil
+}
+
+// newMistAPWriters: base_url, token (or the credential secret), site_id, mac, and
+// allow = comma list of led, radio, wlan, wlan-lab, actions. Only the allowed
+// capabilities are built, on a client that can do only those writes.
+func newMistAPWriters(ctx context.Context, s connector.Settings) (connector.APWriters, error) {
+	if err := need(s, "base_url", "site_id", "mac", "allow"); err != nil {
+		return connector.APWriters{}, err
+	}
+	tok := s["token"]
+	if tok == "" {
+		tok = strings.TrimSpace(s["secret"])
+	}
+	if tok == "" {
+		return connector.APWriters{}, errors.New("missing the Mist token: set credential_ref or settings.token")
+	}
+	read, err := mist.NewClient(mist.Options{BaseURL: s["base_url"], Token: tok, SiteID: s["site_id"]})
+	if err != nil {
+		return connector.APWriters{}, err
+	}
+	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	id, err := read.FindAPDeviceID(rctx, s["mac"])
+	if err != nil {
+		return connector.APWriters{}, err
+	}
+	o := mist.Options{BaseURL: s["base_url"], Token: tok, SiteID: s["site_id"]}
+	if s.Allowed("led") {
+		o.AllowLEDWrite = id
+	}
+	if s.Allowed("radio") {
+		o.AllowRadioWrite = id
+	}
+	if s.Allowed("actions") {
+		o.AllowAPActions = id
+	}
+	if s.Allowed("wlan") || s.Allowed("wlan-lab") {
+		o.AllowWLANWrite = true
+		o.LabWLAN = s.Allowed("wlan-lab")
+	}
+	wc, err := mist.NewClient(o)
+	if err != nil {
+		return connector.APWriters{}, err
+	}
+	w := connector.APWriters{DeviceID: id}
+	if s.Allowed("led") {
+		w.LED = mist.NewLEDWriter(wc, id)
+	}
+	if s.Allowed("radio") {
+		w.Radio = mist.NewRadioWriter(wc, id)
+	}
+	if s.Allowed("wlan") || s.Allowed("wlan-lab") {
+		w.WLAN = mist.NewWLANWriter(wc)
+	}
+	if s.Allowed("actions") {
+		w.Actions = mist.Actions{C: wc, DeviceID: id}
+	}
+	return w, nil
+}

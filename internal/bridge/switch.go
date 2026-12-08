@@ -1,0 +1,149 @@
+// Package bridge connects normalized vendor observations to the emulator.
+// It imports neither a vendor adapter nor the emulator: it only turns a
+// model.SwitchSnapshot into the inform.Telemetry an emulated device overlays.
+package bridge
+
+import (
+	"time"
+
+	"github.com/alexpitcher/controller-sidecar/internal/inform"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
+	"github.com/alexpitcher/controller-sidecar/internal/render"
+)
+
+// StaleBehavior says what the inform carries once a snapshot is too old.
+//
+// The inform payload has no field marking data stale, so "keep the last value
+// with a stale marker" (docs/04) cannot be expressed to the controller. The
+// default therefore degrades to unknown: old data is never presented as
+// current. StaleKeep exists for lab use and reports last-known values.
+type StaleBehavior int
+
+const (
+	StaleUnknown StaleBehavior = iota // default: drop all port state
+	StaleKeep
+)
+
+// Switch implements emu.TelemetryProvider for a switch persona.
+type Switch struct {
+	// Snapshot returns the latest cached observation. It must not block or
+	// do vendor I/O (it is called on every inform).
+	Snapshot func() model.SwitchSnapshot
+	Map      *render.PortMap
+	MaxAge   time.Duration
+	Stale    StaleBehavior
+
+	// OnStale, if set, is called (at most once per transition) when the
+	// bridge starts or stops degrading to unknown, for logging/metrics.
+	OnStale   func(stale bool, snapshotAge time.Duration)
+	lastStale *bool
+
+	// Peer, when set, is told which persona port the AP persona was seen on.
+	Peer *Peer
+
+	// MAC and IP are the persona's, for the if_table the controller needs before it
+	// resolves the switch's uplink ("Connected To"); empty = not sent.
+	MAC, IP string
+}
+
+// uplinkIfTable is the switch's eth0 row. The controller only resolves a switch's
+// uplink from its LLDP row when the inform carries an if_table entry named like
+// the "uplink" field (default "eth0"); without it "Connected To" stays "-" (issue #3,
+// decompile). Reported only when an uplink port is observed up.
+func (s *Switch) uplinkIfTable(rows []map[string]any) []map[string]any {
+	if s.MAC == "" {
+		return nil
+	}
+	for _, r := range rows {
+		if up, _ := r["is_uplink"].(bool); !up {
+			continue
+		}
+		if l, _ := r["up"].(bool); !l {
+			continue
+		}
+		row := map[string]any{"name": "eth0", "mac": s.MAC, "ip": s.IP, "up": true, "num_port": 1, "full_duplex": true}
+		switch sp := r["speed"].(type) {
+		case int64:
+			if sp > 0 {
+				row["speed"], row["max_speed"] = sp, sp
+			}
+		case int:
+			if sp > 0 {
+				row["speed"], row["max_speed"] = sp, sp
+			}
+		}
+		return []map[string]any{row}
+	}
+	return nil
+}
+
+func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
+	snap := s.Snapshot()
+	res := render.Switch(snap, s.Map, now, s.MaxAge)
+	s.noteStale(res.Stale, snap, now)
+	if res.Stale && s.Stale == StaleUnknown {
+		// Unknown means no observed state. Identity and site configuration are
+		// not observations and survive: the port's number, its name, and
+		// whether the site designates it an uplink.
+		rows := make([]map[string]any, 0, len(res.Rows))
+		for _, r := range res.Rows {
+			keep := map[string]any{"port_idx": r["port_idx"]}
+			for _, k := range []string{"name", "is_uplink"} {
+				if v, ok := r[k]; ok {
+					keep[k] = v
+				}
+			}
+			rows = append(rows, keep)
+		}
+		return inform.Telemetry{Ports: rows, System: &inform.SystemObs{}} // health is as unknown as the ports
+	}
+	if s.Peer != nil {
+		s.Peer.set(0)
+		for _, r := range res.Rows {
+			list, _ := r["mac_table"].([]map[string]any)
+			for _, m := range list {
+				if mac, _ := m["mac"].(string); mac == s.Peer.APMAC {
+					if idx, ok := r["port_idx"].(int); ok {
+						s.Peer.set(idx)
+					}
+				}
+			}
+		}
+	}
+	t := inform.Telemetry{Ports: res.Rows, LLDP: res.LLDP, System: systemObs(snap), Hostname: snap.Hostname}
+	if v, ok := snap.PoEBudgetW.Get(); ok {
+		t.TotalMaxPower = &v
+	}
+	if ift := s.uplinkIfTable(res.Rows); ift != nil {
+		t.Extra = map[string]any{"if_table": ift}
+	}
+	return t
+}
+
+func (s *Switch) noteStale(stale bool, snap model.SwitchSnapshot, now time.Time) {
+	if s.OnStale == nil || (s.lastStale != nil && *s.lastStale == stale) {
+		return
+	}
+	s.lastStale = &stale
+	var age time.Duration
+	if !snap.ObservedAt.IsZero() {
+		age = now.Sub(snap.ObservedAt)
+	}
+	s.OnStale(stale, age)
+}
+
+// systemObs reports the observed health of the real switch, if the source gave
+// any. A stale snapshot carries none (health is as unknown as the ports).
+func systemObs(s model.SwitchSnapshot) *inform.SystemObs {
+	o := &inform.SystemObs{}
+	if v, ok := s.UptimeSec.Get(); ok {
+		o.UptimeSec = &v
+	}
+	if v, ok := s.CPUPct.Get(); ok {
+		o.CPUPct = &v
+	}
+	if v, ok := s.MemPct.Get(); ok {
+		o.MemPct = &v
+	}
+	return o
+}

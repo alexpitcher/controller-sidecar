@@ -1,0 +1,2 @@
+version,status,evidence
+11.1.61,verified,"docs/11-evidence-log.md (adoption, telemetry and writes exercised on production and lab controllers)"

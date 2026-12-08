@@ -1,0 +1,50 @@
+# Source index and evidence hierarchy
+
+Research captured **13 November 2026**. Always check version drift and source updates before implementation. Links are to upstream repositories or manufacturer documentation; they are *not* project-local tests.
+
+## UniFi protocol and emulators
+
+1. [jamesbraid/unifi-emu](https://github.com/jamesbraid/unifi-emu): device-side UniFi emulator; MIT-licensed; upstream-reported adopted/connected simulations.
+2. [jeffreykog/unifi-inform-protocol](https://github.com/jeffreykog/unifi-inform-protocol): TNBU framing, flags, adoption and crypto notes.
+3. [Coll147/OpenUniFi](https://github.com/Coll147/OpenUniFi): OpenWrt protocol/UCI attempt.
+4. [trueserve/openUF](https://github.com/trueserve/openUF): earlier experimental work.
+5. [lucavb/open-unifi](https://github.com/lucavb/open-unifi): open *controller* project, not a device simulator.
+6. [amd989/unifi-gateway](https://github.com/amd989/unifi-gateway): related gateway compatibility idea; functionality to verify.
+7. [UniFi device adoption](https://help.ui.com/hc/en-us/articles/360012622613-UniFi-Device-Adoption): official supported adoption and ports.
+
+## UniFi personas: manufacturer technical specs
+
+8. [UniFi E7](https://techspecs.ui.com/unifi/wifi/e7): dual Ethernet, tri-band Wi-Fi 7, 2×2 2.4 GHz and 4×4 5/6 GHz; Network 9.2.87+.
+9. [Enterprise Audio/Video XG 24 PoE](https://techspecs.ui.com/unifi/switching/eav-xg-24-poe): 24 × 10G PoE+++ and four 100G uplinks.
+10. [EnterpriseXG 24](https://techspecs.ui.com/unifi/switching/usw-enterprisexg-24): 24 × 10G, two 25G, no PoE.
+11. [Enterprise Campus 24S PoE](https://techspecs.ui.com/unifi/switching/ecs-24s-poe): 16 × 10G + 8 × 2.5G, PoE+++; mismatched access port speeds.
+
+## HPE Aruba CX / Mist / AP47
+
+12. [HPE CX 6300M port-type and SKU table](https://arubanetworking.hpe.com/techdocs/hpe-central/content/get-started-with-hpe-aruba-networking-central/aos-cx-6300m-switch-port-types.html): R8S89A match candidate.
+13. [HPE CX 6300 QuickSpecs](https://www.hpe.com/int/en/collaterals/collateral.a00073540enw.html): port speeds, PoE, uplinks and software context.
+14. [AOS-CX REST interface GET](https://developer.arubanetworks.com/aoscx/reference/get_system-interfaces-interface-name).
+15. [AOS-CX REST PoE GET](https://developer.arubanetworks.com/aoscx/reference/get_system-interfaces-interface-name-poe-interface).
+16. [AOS-CX REST LLDP GET](https://developer.arubanetworks.com/aoscx/reference/get_system-interfaces-interface-name-lldp-neighbors).
+17. [Mist Site Device Stats API](https://www.juniper.net/documentation/us/en/software/mist/api/http/api/sites/stats/devices/list-site-devices-stats/).
+18. [Mist REST API overview](https://www.juniper.net/documentation/us/en/software/mist/automation-integration/topics/concept/restful-api-overview.html).
+19. [Juniper AP47 overview](https://www.juniper.net/documentation/us/en/hardware/ap47/topics/concept/ap47-overview.html).
+20. [Mist September 2026 update](https://networkingdocs.hpe.com/documentation/us/en/software/mist/product-updates/2026/september-9th-2026-updates.html): CX6300 support, AOS-CX 10.18.1002 minimum, Basic-auth deprecation.
+
+## Added 2026-11-13 (vendor API adapters)
+
+21. [Mist OpenAPI specification](https://github.com/mistsys/mist_openapi): machine-readable, version 2610.1.0; the authority for Mist field names, auth, rate limit and hosts.
+22. [Mist REST overview (HPE networkingdocs)](https://networkingdocs.hpe.com/documentation/us/en/software/mist/automation-integration/topics/concept/restful-api-overview.html): 5000 calls/hour; Basic auth and login credentials deprecated September 2026. **Note:** Mist docs moved from juniper.net to networkingdocs.hpe.com; the Juniper links above now 301 to it.
+23. [AOS-CX REST introduction](https://developer.arubanetworks.com/aoscx/docs/introduction): login/logout, cookie + CSRF, session limits, access modes, administrators-group requirement.
+24. [AOS-CX API methods](https://developer.arubanetworks.com/aoscx/docs/api-methods-features): `selector`, `depth`, URL escaping, wildcard example.
+25. [AOS-CX docs index (llms.txt)](https://developer.arubanetworks.com/aoscx/llms.txt): endpoint catalogue.
+26. UniFi Network Application 10.6.109 package (`https://dl.ui.com/unifi/10.6.109/unifi-native_sysvinit.deb`): contains `uidb.json`, the controller's device DB (model codes).
+27. Ubiquiti firmware API (`https://fw-update.ubnt.com/api/firmware`): platform codes and checksums used to corroborate model codes.
+
+## What the evidence supports
+
+**Manufacturer docs:** physical port and radio layouts; existence of vendor GET APIs and minimum controller requirements where specified.  
+**Upstream repo claims:** simulated adoptability and proposed OpenWrt translation; not equivalent to tests on the owner's environment.  
+**Architecture hypothesis:** sidecar + vendor telemetry + UniFi inform could yield accurate UniFi UI and client view; no project-local end-to-end evidence yet.
+
+**Research discipline:** when moving to implementation, pin exact upstream commits, use test fixtures and verify every external statement. Do not copy entire repositories without license and version reviews.

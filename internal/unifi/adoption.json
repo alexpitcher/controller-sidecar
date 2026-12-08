@@ -1,0 +1,11 @@
+{
+ "_comment": "Adoption measured on an isolated UniFi Network controller, by model code. adopted = pending within seconds and CONNECTED; not-listed = the controller answered 404 to every inform and never created a pending device. Source: lab pair, issue #4, 2026-12-08 (docs/11-work-lab-evidence.md). Codes not listed here are controller-db: in the controller's hardware database, adoption not yet tried.",
+ "controller": "11.1.61",
+ "codes": {
+  "U2Lv2": "adopted", "U2Sv2": "adopted", "UALR6v2": "adopted", "UALR6v3": "adopted",
+  "UAPA6BE": "adopted", "UAPA6BF": "adopted", "UP1": "adopted", "UP6": "adopted",
+  "U7PG2": "adopted", "U6ENTIW": "adopted", "UAIW6": "adopted", "U7PRO": "adopted", "UAPA6A9": "adopted",
+  "U7HD": "adopted", "UAPA698": "adopted", "UAPA6A6": "adopted", "UAP6MP": "adopted", "U6MP": "adopted",
+  "p2N": "not-listed", "U7Ev2": "not-listed", "U7O": "not-listed"
+ }
+}

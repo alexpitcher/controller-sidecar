@@ -1,0 +1,44 @@
+# Adding hardware: the porting guide
+
+**Status: draft, written from the code as it stands.** The contract has only ever been implemented by AOS-CX and Mist, both written by the author, so it may leak those two. No second vendor is planned now; until one is ported, treat anything here as unproven beyond the fake vendors in the tests.
+
+## A new switch or AP model from a supported vendor (data only)
+
+1. **Switch:** add a row to `mapping/campus-switch-mapping.csv`. The columns the code reads are `lookup_sku`, `sku_aliases`, `candidate_controller_code`, `access_ports`, `source_fixed_cages_including_vc`, `access_fit`, `uplink_fit`, `port_map_evidence`. The paired UniFi model must exist in the controller's hardware database (`internal/emu/model_profiles.json`). A pairing that cannot show every real port is not used; the next-best model that can is.
+2. **AP:** add a row to `mapping/ap-mapping.csv` (`lookup_sku`, `sku_aliases`, `family`, `mist_model`, `unifi_model`, `candidate_controller_code`, `runtime_persona`, `capacity_fit`, `capacity_shortfalls`, `project_evidence`). The AP matches on any of SKU, alias, family or the model string the vendor cloud reports.
+3. Run `go test ./internal/catalog` (every row must resolve) and regenerate the matrix: `go run ./cmd/controller-sidecar support-matrix > docs/24-support-matrix.md`.
+4. The row stays "unverified" until someone with the device adopts it on an isolated controller and logs the evidence (`docs/11-work-lab-evidence.md`).
+
+## A new vendor (one package, one registration line)
+
+1. Create `internal/<vendor>` implementing `connector.SwitchReader` and/or `connector.APReader` (`internal/connector/connector.go`). Rules: read only; return only `internal/model` types; never fabricate a value (unreadable = unavailable); fail with an error and no snapshot; `Close` is safe twice.
+2. Write a test that calls `conformance.RunSwitch` / `conformance.RunAP` against a fake of the device (see `internal/mist/reader_test.go`, `internal/aoscx/reader_test.go`). Passing it is the entry ticket.
+3. Register it in `cmd/controller-sidecar/connectors.go`: `connector.RegisterSwitch("<type>", factory)`.
+4. Add SKU/model rows (above) so a persona can be chosen.
+5. A user selects it with one `sources.devices` entry of that type (see below) and runs `lab -live-switch <type>` or `run`. No edit to `lab.go`, `writeguard`, `render` or `bridge`.
+
+### The device entry a connector receives
+
+```yaml
+sources:
+  devices:
+    - type: <type>              # the name you registered
+      enabled: true
+      base_url: "https://..."   # common fields, passed to the factory only when set:
+      api_version: "..."        #   base_url, api_version, site_id, username, ca_file, pinned_cert_sha256
+      credential_ref: "file:/run/secrets/<type>-secret"   # first line is passed as "secret"
+      settings:                 # the connector's own keys, passed by name; a key here wins over a common field
+        some_key: "value"
+```
+
+The factory gets all of that as `connector.Settings` (string to string) and returns a `connector.SwitchReader`. The service calls `Identify` once to choose the persona (a switch that reports no ports is refused), then polls `Fetch` through the same path the built-in readers use. A device of a type that is not registered is refused at start with the list of registered types.
+
+## Writes
+
+Managed-mode writes are capability interfaces in `internal/connector/write.go` (`PortWriter`, `LinkWriter`, `VLANWriter`, `LEDWriter`, `RadioWriter`, `WLANWriter`, plus the neutral `Scope`). A connector implements the ones its hardware supports and passes the matching `conformance.Run*Writer` suite; `internal/writeguard` supplies allowlists, ownership, audit, read-back and revert for any of them. A connector without a capability makes that managed-mode feature unavailable for its hardware; it never fails open.
+
+## What this does not cover yet
+
+- **Wiring a new vendor's writers into the live service.** Switches: register writers with `connector.RegisterSwitchWriters(name, factory)` returning `connector.SwitchWriters{Port, Link, VLAN, Scope, Close}` (nil transports are unsupported); `lab -cx-writes -live-switch <type>` then uses them through the guard. Only unit-tested against the fake vendor so far. APs: `connector.RegisterAPWriters(name, factory)` returning `connector.APWriters{DeviceID, LED, Radio, WLAN, Actions, Close}` (nil = unsupported); the factory receives the same settings plus `allow`, a comma list of the capabilities wanted, and must build only those. The guards (`APWriter.L`, `RadioWriter.R`, `WLANWriter.T`) take only a transport. Only the Mist implementation exists; `lab -ap-managed` still names the Mist AP in its config slot, so a second AP vendor also needs that selection generalised.
+- **One switch and one AP per service.** A second device of the same kind is refused.
+- **Proof from a real second vendor.** Everything here is proved against fakes and two vendors; an interface designed against two vendors can still leak them.

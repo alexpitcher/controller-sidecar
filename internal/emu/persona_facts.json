@@ -1,0 +1,536 @@
+{
+ "_comment": "One declarative layer over the controller-database profile for every persona that has evidence, keyed by model code. The same engine applies it to any model; there is no per-model code. Every fact carries provenance (status: verified = observed on a controller; spec = from the published spec or the controller's own database; inferred; guess) in `provenance`, keyed by the fact's path. A fact without provenance fails the tests. Models not listed run on the database profile alone, which is unverified. radios.<ng|na|6e> may set ht, nss, radio_caps, radio_caps2, min_txpower, max_txpower, antenna_gain and `extra` (any further radio_table keys); all_radios applies first to every radio.",
+ "models": {
+  "UAPA697": {
+   "version": "8.8.14.20179",
+   "all_radios": {
+    "radio_caps": 50479108,
+    "radio_caps2": 65,
+    "extra": {
+     "is_11ax": true,
+     "is_11be": true
+    }
+   },
+   "radios": {
+    "ng": {
+     "nss": 2
+    },
+    "na": {
+     "nss": 4,
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true,
+      "has_dfs": true,
+      "has_fccdfs": true
+     }
+    },
+    "6e": {
+     "nss": 4,
+     "extra": {
+      "has_ht160": true,
+      "has_eht320": true
+     }
+    }
+   },
+   "provenance": {
+    "version": {
+     "status": "verified",
+     "source": "newest firmware in the 11.1.61 controller's catalog (lab evidence, issue #3)"
+    },
+    "all_radios.radio_caps": {
+     "status": "verified",
+     "source": "without it the 11.1.61 controller drops WPA3-only WLANs; adopted with these bits (lab evidence d424a95 / 2a4fcc6)"
+    },
+    "all_radios.radio_caps2": {
+     "status": "verified",
+     "source": "lab evidence d424a95 / 2a4fcc6"
+    },
+    "radios.ng.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com/unifi/wifi/e7"
+    },
+    "radios.na.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com/unifi/wifi/e7"
+    },
+    "radios.6e.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com/unifi/wifi/e7"
+    },
+    "all_radios.extra.is_11ax": {
+     "status": "verified",
+     "source": "device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, issue #3)"
+    },
+    "all_radios.extra.is_11be": {
+     "status": "verified",
+     "source": "device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, issue #3)"
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+    },
+    "radios.na.extra.has_dfs": {
+     "status": "inferred",
+     "source": "11.1.61 UI channel picker (production-bed bundle reading, issue #3 2026-12-08): without has_dfs on the 5 GHz row every DFS channel (52-144) is hidden and 240 MHz offers none; the real U7 Pro XG row stored in that controller carries has_dfs and has_fccdfs; the AP47 uses DFS. Not captured from an E7 itself."
+    },
+    "radios.na.extra.has_fccdfs": {
+     "status": "inferred",
+     "source": "same as has_dfs: the UI hides DFS channels in FCC regions unless the row has has_fccdfs; the real U7 Pro XG row carries it."
+    },
+    "radios.6e.extra.has_ht160": {
+     "status": "inferred",
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+    },
+    "radios.6e.extra.has_eht320": {
+     "status": "inferred",
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+    }
+   }
+  },
+  "U6ENT": {
+   "all_radios": {
+    "radio_caps": 50479108,
+    "radio_caps2": 65,
+    "extra": {
+     "is_11ax": true
+    }
+   },
+   "provenance": {
+    "all_radios.radio_caps": {
+     "status": "guess",
+     "source": "copied from the E7; bits not verified on this model (lab report B6); personas.ap.radio_caps overrides"
+    },
+    "all_radios.radio_caps2": {
+     "status": "guess",
+     "source": "copied from the E7 (lab report B6)"
+    },
+    "all_radios.extra.is_11ax": {
+     "status": "inferred",
+     "source": "U6-Enterprise is Wi-Fi 6E; without is_11ax the card says Wi-Fi 4/5"
+    },
+    "radios.6e.extra.has_ht160": {
+     "status": "inferred",
+     "source": "controller behaviour verified on the lab AP45 persona: with has_ht160 on the 6 GHz row UniFi pushes ieee_mode 11naht160 and Mist band_6.bandwidth 160 is written and read back (lab pair, issue #4); that the real U6-Enterprise 6 GHz radio does 160 MHz is taken from its Wi-Fi 6E class, not captured"
+    }
+   },
+   "radios": {
+    "6e": {
+     "extra": {
+      "has_ht160": true
+     }
+    }
+   }
+  },
+  "USWF001": {
+   "version": "7.6.11.17272",
+   "ports_add": [
+    {
+     "ifname": "eth28",
+     "name": "Port 29",
+     "port_idx": 29,
+     "media": "GE"
+    }
+   ],
+   "provenance": {
+    "version": {
+     "status": "verified",
+     "source": "newest firmware the 11.1.61 controller's catalog offers for this model, so UniFi shows no update (lab evidence, issue #3)"
+    },
+    "ports_add": {
+     "status": "inferred",
+     "source": "the controller database lists 29 ports (1-24 standard, 25-28 high-speed, a lone port 29 taken to be the 1 GbE RJ45); upstream's profile has 28"
+    }
+   }
+  },
+  "UALR6v2": {
+   "radios": {
+    "ng": {
+     "nss": 4
+    },
+    "na": {
+     "nss": 4,
+     "extra": {
+      "has_ht160": true
+     }
+    }
+   },
+   "provenance": {
+    "radios.ng.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com U6-LR page (https://techspecs.ui.com/unifi/wifi/u6-lr): 4x4 on 2.4 GHz (600 Mbps, BW40) and on 5 GHz (2.4 Gbps, BW160); applied to this hardware revision of the U6-LR"
+    },
+    "radios.na.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com U6-LR page (https://techspecs.ui.com/unifi/wifi/u6-lr): 4x4 on 2.4 GHz (600 Mbps, BW40) and on 5 GHz (2.4 Gbps, BW160); applied to this hardware revision of the U6-LR"
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "5 GHz BW160 on the U6-LR spec page; the has_ht160 row key is what the 11.1.61 controller reads to offer 160 MHz (production-bed and lab-pair evidence, issues #3 and #4); not captured from this model"
+    }
+   }
+  },
+  "UALR6v3": {
+   "radios": {
+    "ng": {
+     "nss": 4
+    },
+    "na": {
+     "nss": 4,
+     "extra": {
+      "has_ht160": true
+     }
+    }
+   },
+   "provenance": {
+    "radios.ng.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com U6-LR page (https://techspecs.ui.com/unifi/wifi/u6-lr): 4x4 on 2.4 GHz (600 Mbps, BW40) and on 5 GHz (2.4 Gbps, BW160); applied to this hardware revision of the U6-LR"
+    },
+    "radios.na.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com U6-LR page (https://techspecs.ui.com/unifi/wifi/u6-lr): 4x4 on 2.4 GHz (600 Mbps, BW40) and on 5 GHz (2.4 Gbps, BW160); applied to this hardware revision of the U6-LR"
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "5 GHz BW160 on the U6-LR spec page; the has_ht160 row key is what the 11.1.61 controller reads to offer 160 MHz (production-bed and lab-pair evidence, issues #3 and #4); not captured from this model"
+    }
+   }
+  },
+  "UAPA6BE": {
+   "radios": {
+    "ng": {
+     "nss": 2
+    },
+    "na": {
+     "nss": 2,
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true
+     }
+    }
+   },
+   "provenance": {
+    "radios.ng.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com U7 Industrial page (https://techspecs.ui.com/unifi/wifi/u7-industrial): 2x2 on 2.4 GHz (688 Mbps, BW40)"
+    },
+    "radios.na.nss": {
+     "status": "spec",
+     "source": "techspecs.ui.com U7 Industrial page (https://techspecs.ui.com/unifi/wifi/u7-industrial): 2x2 on 5 GHz (4.3 Gbps, BW240)"
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "5 GHz BW240 on the spec page implies 160 and 240 MHz; the controller reads has_ht160 / has_eht240 on the row (issues #3 and #4); not captured from this model"
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "5 GHz BW240 on the spec page implies 160 and 240 MHz; the controller reads has_ht160 / has_eht240 on the row (issues #3 and #4); not captured from this model"
+    }
+   }
+  },
+  "UAPA6BF": {
+   "radios": {
+    "ng": {
+     "nss": 2
+    },
+    "na": {
+     "nss": 2,
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true
+     }
+    }
+   },
+   "provenance": {
+    "radios.ng.nss": {
+     "status": "inferred",
+     "source": "the controller database lists the same speeds as the U7 Industrial (2.4 GHz 688, 5 GHz 4324) whose spec is 2x2 on both; no spec page for this model was found"
+    },
+    "radios.na.nss": {
+     "status": "inferred",
+     "source": "the controller database lists the same speeds as the U7 Industrial (2.4 GHz 688, 5 GHz 4324) whose spec is 2x2 on both; no spec page for this model was found"
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "as the U7 Industrial: BW240 implies 160 and 240 MHz"
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "as the U7 Industrial: BW240 implies 160 and 240 MHz"
+    }
+   }
+  },
+  "UP1": {
+   "all_radios": {
+    "max_txpower": 17
+   },
+   "provenance": {
+    "all_radios.max_txpower": {
+     "status": "inferred",
+     "source": "the USP-Plug spec table lists 16.9 dBm maximum on 2.4 GHz (dl.ui.com USP-Plug quick-start page, search result); rounded to 17 for the integer field; the database gives no power for this model and no source states the Strip's, so the Plug's figure is used for both and for the 5 GHz radio the database lists although the spec says 2.4 GHz only"
+    }
+   }
+  },
+  "UP6": {
+   "all_radios": {
+    "max_txpower": 17
+   },
+   "provenance": {
+    "all_radios.max_txpower": {
+     "status": "inferred",
+     "source": "the USP-Plug spec table lists 16.9 dBm maximum on 2.4 GHz (dl.ui.com USP-Plug quick-start page, search result); rounded to 17 for the integer field; the database gives no power for this model and no source states the Strip's, so the Plug's figure is used for both and for the 5 GHz radio the database lists although the spec says 2.4 GHz only"
+    }
+   }
+  },
+  "U2S48": {
+   "no_radios": [
+    "na"
+   ],
+   "provenance": {
+    "no_radios.na": {
+     "status": "spec",
+     "source": "Ubiquiti UAP/UAP-LR quick start guide (dl.ubnt.com/qsg/UAP_UAP-LR): \"Operating Frequency: UAP 2.4 GHz, UAP-LR 2.4 GHz\", 802.11 b/g/n. The controller database lists a 5 GHz radio for this code (the same 300 Mbps entry it gives every 802.11n AP), which the hardware does not have; the curated 10.4.57 profile had 2.4 GHz only."
+    }
+   }
+  },
+  "U2L48": {
+   "no_radios": [
+    "na"
+   ],
+   "provenance": {
+    "no_radios.na": {
+     "status": "spec",
+     "source": "Ubiquiti UAP/UAP-LR quick start guide (dl.ubnt.com/qsg/UAP_UAP-LR): \"Operating Frequency: UAP 2.4 GHz, UAP-LR 2.4 GHz\", 802.11 b/g/n. The controller database lists a 5 GHz radio for this code (the same 300 Mbps entry it gives every 802.11n AP), which the hardware does not have; the curated 10.4.57 profile had 2.4 GHz only."
+    }
+   }
+  },
+  "U2IW": {
+   "no_radios": [
+    "na"
+   ],
+   "provenance": {
+    "no_radios.na": {
+     "status": "spec",
+     "source": "Ubiquiti UAP-IW quick start guide: operating band 2.4 GHz, 802.11 b/g/n, 150 Mbps. The database lists a 5 GHz radio that the hardware lacks; the curated 10.4.57 profile had 2.4 GHz only."
+    }
+   }
+  },
+  "U2O": {
+   "no_radios": [
+    "na"
+   ],
+   "provenance": {
+    "no_radios.na": {
+     "status": "spec",
+     "source": "Ubiquiti UAP-Outdoor quick start guide (dl.ubnt.com/qsg/UAP-Outdoor): \"Operating Frequency UAP-Outdoor 2.4 GHz\", 802.11 b/g/n (the 5 GHz outdoor model is a different code, U5O). The database lists a 5 GHz radio that the hardware lacks."
+    }
+   }
+  },
+  "U2HSR": {
+   "no_radios": [
+    "na"
+   ],
+   "provenance": {
+    "no_radios.na": {
+     "status": "inferred",
+     "source": "No Ubiquiti page for the UAP-Outdoor+ was found; the curated 10.4.57 profile had 2.4 GHz only and the database gives it the same 5 GHz entry it gives the verified 2.4 GHz-only UAP and UAP-LR."
+    }
+   }
+  },
+  "U2Lv2": {
+   "no_radios": [
+    "na"
+   ],
+   "provenance": {
+    "no_radios.na": {
+     "status": "inferred",
+     "source": "No source describing a v2 revision was found; the database entry is identical to the UAP-LR (verified 2.4 GHz only by the Ubiquiti quick start guide) apart from 100 Mbps Ethernet, and the product names are the same line."
+    }
+   }
+  },
+  "U2Sv2": {
+   "no_radios": [
+    "na"
+   ],
+   "provenance": {
+    "no_radios.na": {
+     "status": "inferred",
+     "source": "No source describing a v2 revision was found; the database entry is identical to the UAP (verified 2.4 GHz only by the Ubiquiti quick start guide) apart from 100 Mbps Ethernet, and the product names are the same line."
+    }
+   }
+  },
+  "UAPA6BA": {
+   "all_radios": {
+    "extra": {
+     "is_11be": true
+    }
+   },
+   "provenance": {
+    "all_radios.extra.is_11be": {
+     "status": "spec",
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-pro-xg-wall lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-xg-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-xg-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.6e.extra.has_ht160": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-xg-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.6e.extra.has_eht320": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-xg-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    }
+   },
+   "radios": {
+    "na": {
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true
+     }
+    },
+    "6e": {
+     "extra": {
+      "has_ht160": true,
+      "has_eht320": true
+     }
+    }
+   }
+  },
+  "UAPA6A5": {
+   "all_radios": {
+    "extra": {
+     "is_11be": true
+    }
+   },
+   "provenance": {
+    "all_radios.extra.is_11be": {
+     "status": "spec",
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-iw lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-iw: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-iw: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    }
+   },
+   "radios": {
+    "na": {
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true
+     }
+    }
+   }
+  },
+  "UAPA6B3": {
+   "all_radios": {
+    "extra": {
+     "is_11be": true
+    }
+   },
+   "provenance": {
+    "all_radios.extra.is_11be": {
+     "status": "spec",
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-lr lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+    },
+    "radios.na.nss": {
+     "status": "spec",
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-lr : 5 GHz \"3 x 3 (DL/UL MU-MIMO)\""
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-lr: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-lr: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    }
+   },
+   "radios": {
+    "na": {
+     "nss": 3,
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true
+     }
+    }
+   }
+  },
+  "UAPA69E": {
+   "all_radios": {
+    "extra": {
+     "is_11be": true
+    }
+   },
+   "provenance": {
+    "all_radios.extra.is_11be": {
+     "status": "spec",
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-mesh lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+    },
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-mesh: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-mesh: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    }
+   },
+   "radios": {
+    "na": {
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true
+     }
+    }
+   }
+  },
+  "U7PIW": {
+   "radios": {
+    "na": {
+     "extra": {
+      "has_ht160": true,
+      "has_eht240": true
+     }
+    },
+    "6e": {
+     "extra": {
+      "has_ht160": true,
+      "has_eht320": true
+     }
+    }
+   },
+   "provenance": {
+    "radios.na.extra.has_ht160": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.na.extra.has_eht240": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.6e.extra.has_ht160": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    },
+    "radios.6e.extra.has_eht320": {
+     "status": "inferred",
+     "source": "techspecs.ui.com/unifi/wifi/u7-pro-wall: spec page max data rate \"4.3 Gbps (BW240)\" on 5 GHz and \"5.8 Gbps (BW320)\" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself."
+    }
+   }
+  }
+ }
+}

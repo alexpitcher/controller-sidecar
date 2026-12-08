@@ -1,0 +1,1526 @@
+{
+ "_provenance": {
+  "network_application_version": "11.1.61",
+  "source": "usr/lib/unifi/dl/uidb/uidb.json as installed on the isolated work-lab controller",
+  "uidb_json_sha256": "1aad8a71c2a233e269e504bedd93a3ce5a909bcd316430ccb02e8d8a4f85a337",
+  "uidb_version_field": "7d3608d124f5f86d5918655ab67b243ae3837463"
+ },
+ "models": {
+  "U2HSR": {
+   "sku": "UAP-Outdoor+",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 30,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U2IW": {
+   "sku": "UAP-IW",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 150
+    },
+    "ng": {
+     "gain": 1,
+     "max_power": 18,
+     "max_speed_mbps": 150
+    }
+   },
+   "ports": 3,
+   "min_firmware": "4.0.6"
+  },
+  "U2L48": {
+   "sku": "UAP-LR",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 0,
+     "max_power": 29,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U2Lv2": {
+   "sku": "UAP-LRv2",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 28,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U2O": {
+   "sku": "UAP-Outdoor",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 6,
+     "max_power": 28,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U2S48": {
+   "sku": "UAP",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 0,
+     "max_power": 23,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U2Sv2": {
+   "sku": "UAPv2",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 0,
+     "max_power": 23,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U5O": {
+   "sku": "UAP-Outdoor-5",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 6,
+     "max_power": 27,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U6ENT": {
+   "sku": "U6-Enterprise",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 3,
+     "max_power": 26,
+     "max_speed_mbps": 5765
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 22,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.55.12"
+  },
+  "U6ENTIW": {
+   "sku": "U6-Enterprise-IW",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 5765
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 5,
+   "min_firmware": "5.76.0"
+  },
+  "U6EXT": {
+   "sku": "U6-Extender (U6EXT)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 6,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 20,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.67.0"
+  },
+  "U6IW": {
+   "sku": "U6-IW (U6IW)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 5,
+   "min_firmware": "5.66.0"
+  },
+  "U6M": {
+   "sku": "U6-Mesh (U6M)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.55.10"
+  },
+  "U6MP": {
+   "sku": "U6-Mesh-Pro",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 3,
+     "max_power": 26,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 22,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 2,
+   "min_firmware": "4.0.6"
+  },
+  "U7EDU": {
+   "sku": "UAP-AC-EDU",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 3,
+     "max_power": 22,
+     "max_speed_mbps": 1300
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 22,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7Ev2": {
+   "sku": "UAP-AC",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 3,
+     "max_power": 24,
+     "max_speed_mbps": 1300
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 2,
+   "min_firmware": "4.0.6"
+  },
+  "U7HD": {
+   "sku": "UAP-AC-HD",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 25,
+     "max_speed_mbps": 800
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7IW": {
+   "sku": "UAP-AC-IW",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 1,
+     "max_power": 20,
+     "max_speed_mbps": 867
+    },
+    "ng": {
+     "gain": 2,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 3,
+   "min_firmware": "4.0.6"
+  },
+  "U7IWP": {
+   "sku": "UAP-AC-IW-Pro",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 6,
+     "max_power": 22,
+     "max_speed_mbps": 1300
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 22,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 3,
+   "min_firmware": "4.0.6"
+  },
+  "U7LR": {
+   "sku": "UAP-AC-LR",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 3,
+     "max_power": 22,
+     "max_speed_mbps": 867
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 24,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7LT": {
+   "sku": "UAP-AC-LITE",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 867
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7MP": {
+   "sku": "UAP-AC-M-PRO",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 8,
+     "max_power": 22,
+     "max_speed_mbps": 1300
+    },
+    "ng": {
+     "gain": 8,
+     "max_power": 22,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7MSH": {
+   "sku": "UAP-AC-M",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 20,
+     "max_speed_mbps": 867
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7NHD": {
+   "sku": "UAP-nanoHD",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7O": {
+   "sku": "UAP-AC-Outdoor",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 24,
+     "max_speed_mbps": 1300
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 2,
+   "min_firmware": "4.0.6"
+  },
+  "U7P": {
+   "sku": "UAP-Pro",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 23,
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 30,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 2,
+   "min_firmware": "4.0.6"
+  },
+  "U7PG2": {
+   "sku": "UAP-AC-Pro",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 3,
+     "max_power": 23,
+     "max_speed_mbps": 1300
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 22,
+     "max_speed_mbps": 450
+    }
+   },
+   "ports": 2,
+   "min_firmware": "4.0.6"
+  },
+  "U7PIW": {
+   "sku": "U7-Pro-Wall",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 3,
+     "max_power": 26,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "U7PRO": {
+   "sku": "U7-Pro",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 3,
+     "max_power": 26,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "U7PROMAX": {
+   "sku": "U7-Pro-Max",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "U7SHD": {
+   "sku": "UAP-AC-SHD",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 8,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    },
+    "ng": {
+     "gain": 6,
+     "max_power": 25,
+     "max_speed_mbps": 800
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "U7UKU": {
+   "sku": "UK-Ultra",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 20,
+     "max_speed_mbps": 867
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "UAE6": {
+   "sku": "U6-Extender (UAE6)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.29.0"
+  },
+  "UAIW6": {
+   "sku": "U6-IW (UAIW6)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 5,
+   "min_firmware": "5.29.0"
+  },
+  "UAL6": {
+   "sku": "U6-Lite",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.29.0"
+  },
+  "UALR6": {
+   "sku": "U6-LR-EA",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.29.0"
+  },
+  "UALR6v2": {
+   "sku": "U6-LR (UALR6v2)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.42.0"
+  },
+  "UALR6v3": {
+   "sku": "U6-LR (UALR6v3)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.42.0"
+  },
+  "UALRPL6": {
+   "sku": "U6-PLUS-LR",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 1,
+   "min_firmware": "6.4.4"
+  },
+  "UAM6": {
+   "sku": "U6-Mesh (UAM6)",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.29.0"
+  },
+  "UAP6MP": {
+   "sku": "U6-Pro",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 6,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 6,
+     "max_power": 25,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 1,
+   "min_firmware": "5.44.1"
+  },
+  "UAPA693": {
+   "sku": "U7-Lite",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 5,
+     "max_power": 24,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA697": {
+   "sku": "E7",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 29,
+     "max_speed_mbps": 11528
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 29,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.41"
+  },
+  "UAPA698": {
+   "sku": "E7-Campus",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 29,
+     "max_speed_mbps": 11528
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 29,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.45"
+  },
+  "UAPA699": {
+   "sku": "E7-Audience",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "max_power": 30,
+     "max_speed_mbps": 11528
+    },
+    "na": {
+     "max_power": 30,
+     "max_speed_mbps": 8648
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.45"
+  },
+  "UAPA69E": {
+   "sku": "U7-Mesh",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 24,
+     "max_speed_mbps": 2162
+    },
+    "ng": {
+     "gain": 5,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.64"
+  },
+  "UAPA6A4": {
+   "sku": "U7-Pro-XGS",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 23,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 29,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6A5": {
+   "sku": "U7-IW",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 8,
+     "max_power": 24,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 3,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6A6": {
+   "sku": "U7-Pro-Outdoor",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "max_power": 23,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "max_power": 26,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.64"
+  },
+  "UAPA6A9": {
+   "sku": "U7-Pro-XG",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 23,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6AB": {
+   "sku": "E7-Audience-EU",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "max_power": 30,
+     "max_speed_mbps": 11528
+    },
+    "na": {
+     "max_power": 30,
+     "max_speed_mbps": 8648
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.45"
+  },
+  "UAPA6AC": {
+   "sku": "U7-Pro-XGS-B",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 23,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 29,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6AE": {
+   "sku": "U7-Pro-XG-B",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 23,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6AF": {
+   "sku": "E7-Audience-Indoor",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "max_power": 30,
+     "max_speed_mbps": 11528
+    },
+    "na": {
+     "max_power": 30,
+     "max_speed_mbps": 8648
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.45"
+  },
+  "UAPA6B0": {
+   "sku": "U7-Pro-Outdoor-EU",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_power": 29,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.64"
+  },
+  "UAPA6B1": {
+   "sku": "E7-Campus-EU",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 12,
+     "max_power": 30,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "gain": 9,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.45"
+  },
+  "UAPA6B3": {
+   "sku": "U7-LR",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 23,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 6,
+     "max_power": 29,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6BA": {
+   "sku": "U7-Pro-XG-Wall",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 6,
+     "max_power": 24,
+     "max_speed_mbps": 5765
+    },
+    "na": {
+     "gain": 6,
+     "max_power": 26,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6BC": {
+   "sku": "E7-Campus-Indoor",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "6e": {
+     "gain": 12,
+     "max_power": 30,
+     "max_speed_mbps": 11528
+    },
+    "na": {
+     "gain": 9,
+     "max_power": 23,
+     "max_speed_mbps": 8648
+    },
+    "ng": {
+     "gain": 12,
+     "max_power": 30,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.45"
+  },
+  "UAPA6BE": {
+   "sku": "U7-Industrial",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 5,
+     "max_power": 24,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 4,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPA6BF": {
+   "sku": "U7-Mesh-Wall",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 6,
+     "max_power": 24,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 6,
+     "max_power": 23,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "UAPL6": {
+   "sku": "U6+",
+   "ax": true,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 2400
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 570
+    }
+   },
+   "ports": 1,
+   "min_firmware": "6.4.4"
+  },
+  "UCXG": {
+   "sku": "UAP-XG",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 8,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    },
+    "ng": {
+     "gain": 6,
+     "max_power": 25,
+     "max_speed_mbps": 800
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "UDMB": {
+   "sku": "UAP-BeaconHD",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "UFLHD": {
+   "sku": "UAP-FlexHD",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "UHDIW": {
+   "sku": "UAP-IW-HD",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 4,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 5,
+   "min_firmware": "4.0.6"
+  },
+  "UKPW": {
+   "sku": "U7-Outdoor",
+   "ax": true,
+   "be": true,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 13,
+     "max_power": 26,
+     "max_speed_mbps": 4324
+    },
+    "ng": {
+     "gain": 8,
+     "max_power": 22,
+     "max_speed_mbps": 688
+    }
+   },
+   "ports": 1,
+   "min_firmware": "7.0.0"
+  },
+  "ULTE": {
+   "sku": "U-LTE",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 2,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "ULTEPEU": {
+   "sku": "U-LTE-Backup Pro (ULTEPEU)",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 2,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "ULTEPUS": {
+   "sku": "U-LTE-Backup Pro (ULTEPUS)",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 300
+    },
+    "ng": {
+     "gain": 2,
+     "max_power": 20,
+     "max_speed_mbps": 300
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "UP1": {
+   "sku": "USP-Plug",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 72
+    },
+    "ng": {
+     "max_speed_mbps": 72
+    }
+   },
+   "ports": 1,
+   "min_firmware": "1.1.0"
+  },
+  "UP6": {
+   "sku": "USP-Strip",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "max_speed_mbps": 72
+    },
+    "ng": {
+     "max_speed_mbps": 72
+    }
+   },
+   "ports": 1,
+   "min_firmware": "2.0.0"
+  },
+  "UXBSDM": {
+   "sku": "UWB-XG-BK",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 10,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "UXSDM": {
+   "sku": "UWB-XG",
+   "ax": false,
+   "be": false,
+   "ac": true,
+   "radios": {
+    "na": {
+     "gain": 10,
+     "max_power": 25,
+     "max_speed_mbps": 1733
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  },
+  "p2N": {
+   "sku": "PICOM2HP",
+   "ax": false,
+   "be": false,
+   "ac": false,
+   "radios": {
+    "na": {
+     "gain": 3,
+     "max_power": 22,
+     "max_speed_mbps": 150
+    },
+    "ng": {
+     "gain": 3,
+     "max_power": 22,
+     "max_speed_mbps": 150
+    }
+   },
+   "ports": 1,
+   "min_firmware": "4.0.6"
+  }
+ }
+}

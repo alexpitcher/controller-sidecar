@@ -1,0 +1,57 @@
+# Lab configuration for `controller-sidecar lab` against an ISOLATED test controller.
+# 192.0.2.10 is a documentation address (RFC 5737): replace with your isolated controller.
+# Never put production credentials or device serials in source control.
+
+mode: lab
+read_only: true
+controller:
+  inform_url: "http://192.0.2.10:8080/inform"
+  discovery: false
+  production_controller_allowed: false
+  production_hosts: []   # the PRODUCTION controller's address(es), in your LOCAL config only: lab refuses these outright
+personas:
+  switch:
+    unifi_model: "EAV-XG-24-PoE"
+    fallback_model: "USW-EnterpriseXG-24"
+    uplink_ports: ["1/1/25"]   # site-specific: the real port(s) facing the gateway; only these report is_uplink
+    real_vendor: "hpe-aruba"
+    real_model: "CX 6300M 24SR10"
+  ap:
+    unifi_model: "E7"
+    real_vendor: "juniper-mist"
+    real_model: "AP47"
+sources:
+  aoscx:
+    enabled: false
+    base_url: "https://cx-test.example.invalid"
+    api_version: "v10.18"
+    username: "REPLACE_WITH_READ_ONLY_USER"         # non-secret; password = first line of the credential file
+    credential_ref: "file:/run/secrets/aoscx-password"
+    ca_file: "/run/secrets/aoscx-ca.pem"           # trust anchor for the switch certificate
+    # AOS-CX's default certificate is self-signed with no SANs, so ca_file cannot validate it. Instead of ca_file, pin it
+    # (mutually exclusive; get the SHA-256 from the switch itself, docs/10 D-051):
+    # pinned_cert_sha256: "AA:BB:...64 hex characters..."
+    session_login: true                            # ack: only POST login/logout are ever sent besides GET
+    allow_http_mutations: false
+  mist:
+    enabled: false
+    base_url: "https://api.mist.com"
+    site_id: "REPLACE_WITH_SITE_UUID"
+    ap_mac: "REPLACE_WITH_AP47_MAC"
+    # switch_mac: "<MAC of the switch Mist monitors>"   # optional: read the switch's ports through Mist (lab -live-mist-switch)
+    credential_ref: "file:/run/secrets/mist-token"
+    allow_http_mutations: false
+polling:
+  aoscx_seconds: 30
+  mist_seconds: 60
+  backoff_on_429: true
+# lab_owned:                                        # LOCAL config only, never committed (AGENTS.md 2026-12-07)
+#   ap_mac: "REPLACE_WITH_THE_LAB_OWNED_AP_MAC" # must equal sources.mist.ap_mac; enables `-ap-managed`
+telemetry:
+  # Client insight is ON by default when a live source is configured: the
+  # emulated switch reports the CX's MAC table and LLDP neighbours and the AP's
+  # clients with their radio details, so UniFi can attribute clients and line
+  # them up with the gateway. Set either to false to opt out.
+  client_insights: true
+  include_real_client_names: true   # hostnames and IP addresses
+  redact_sensitive_log_fields: true

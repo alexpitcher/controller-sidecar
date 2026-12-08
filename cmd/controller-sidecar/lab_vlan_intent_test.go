@@ -1,0 +1,120 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/alexpitcher/controller-sidecar/internal/render"
+	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
+)
+
+type fakeVLANW struct {
+	calls    []string
+	fail     bool
+	existing bool // every create answers "already exists"
+}
+
+func (f *fakeVLANW) DoVLAN(_ context.Context, o writeguard.VLANOp, dry bool) writeguard.VLANResult {
+	f.calls = append(f.calls, o.String())
+	r := writeguard.VLANResult{Op: o, DryRun: dry, Applied: !dry}
+	if f.fail {
+		r.Err = errors.New("boom")
+	}
+	if f.existing && o.Action == "create" {
+		r.Err = errors.New("VLAN already exists")
+	}
+	return r
+}
+func (f *fakeVLANW) DoPortVLAN(_ context.Context, o writeguard.PortVLANOp, dry bool) writeguard.PortVLANResult {
+	f.calls = append(f.calls, o.String())
+	r := writeguard.PortVLANResult{Op: o, DryRun: dry, Applied: !dry}
+	if f.fail {
+		r.Err = errors.New("boom")
+	}
+	return r
+}
+func (f *fakeVLANW) RevertPortVLAN(_ context.Context, r writeguard.PortVLANResult) writeguard.PortVLANResult {
+	f.calls = append(f.calls, "revert "+r.Op.Port)
+	r.Reverted = true
+	return r
+}
+
+const vbase = "switch.vlan.1.id=1\nswitch.vlan.1.status=enabled\n"
+const vcfg = vbase + "switch.vlan.2.id=3901\nswitch.vlan.2.status=enabled\nswitch.port.5.pvid=3901\nswitch.vlan.2.port.5.mode=untagged\n" +
+	"switch.port.25.pvid=3901\nswitch.vlan.2.port.25.mode=untagged\n"
+
+func vh(apply bool, w *fakeVLANW) *vlanHandler {
+	pm := &render.PortMap{Ports: []render.PortMapEntry{{Idx: 5, Native: "1/1/5"}, {Idx: 25, Native: "1/1/25", Uplink: true}}}
+	return newVLANHandler(w, pm, apply, func(string, ...any) {})
+}
+
+func TestManagedVLANsBaselineApplyAndRestore(t *testing.T) {
+	w := &fakeVLANW{}
+	h := vh(true, w)
+	ctx := context.Background()
+	h.handle(ctx, vbase)
+	if len(w.calls) != 0 {
+		t.Fatal("baseline must not write")
+	}
+	h.handle(ctx, vcfg)
+	got := strings.Join(w.calls, "|")
+	if got != `vlan create 3901 "hpen-unifi-3901"|port 1/1/5 vlan access 3901` {
+		t.Fatalf("calls = %s (uplink port 25 must never be written)", got)
+	}
+	w.calls = nil
+	h.handle(ctx, vbase)
+	if got := strings.Join(w.calls, "|"); got != `revert 1/1/5|vlan delete 3901 ""` {
+		t.Fatalf("restore calls = %s", got)
+	}
+}
+
+func TestManagedVLANsDryRunNeverWrites(t *testing.T) {
+	w := &fakeVLANW{}
+	h := vh(false, w)
+	h.handle(context.Background(), vbase)
+	h.handle(context.Background(), vcfg)
+	for _, c := range w.calls {
+		_ = c
+	}
+	if h.Counts()["dry_run"] != 2 || h.Counts()["applied"] != 0 {
+		t.Fatalf("counts = %v", h.Counts())
+	}
+}
+
+func TestManagedVLANsFailureIsCounted(t *testing.T) {
+	w := &fakeVLANW{fail: true}
+	h := vh(true, w)
+	h.handle(context.Background(), vbase)
+	h.handle(context.Background(), vcfg)
+	if h.Counts()["failed"] == 0 {
+		t.Fatal("failures must be counted")
+	}
+}
+
+// W7: a VLAN the controller already had at start is created on a lab-owned
+// switch when a port needs it, and the first observation is reconciled.
+func TestLabOwnedSwitchReconcilesBaselineAndEnsuresVLANs(t *testing.T) {
+	w := &fakeVLANW{}
+	h := vh(true, w)
+	h.inRange = func(id int) bool { return id >= 2 && id <= 4094 && id != 1 }
+	h.reconcile = true
+	pre := vbase + "switch.vlan.2.id=26\nswitch.vlan.2.status=enabled\nswitch.port.5.pvid=26\nswitch.vlan.2.port.5.mode=untagged\n"
+	h.handle(context.Background(), pre)
+	got := strings.Join(w.calls, "|")
+	if got != `vlan create 26 "hpen-unifi-26"|port 1/1/5 vlan access 26` {
+		t.Fatalf("calls = %s", got)
+	}
+}
+
+func TestEnsureVLANToleratesAnExistingVLAN(t *testing.T) {
+	w := &fakeVLANW{existing: true}
+	h := vh(true, w)
+	h.inRange = func(id int) bool { return id > 1 }
+	h.handle(context.Background(), vbase)
+	h.handle(context.Background(), vbase+"switch.vlan.2.id=26\nswitch.vlan.2.status=enabled\nswitch.port.5.pvid=26\nswitch.vlan.2.port.5.mode=untagged\n")
+	if !strings.Contains(strings.Join(w.calls, "|"), "port 1/1/5 vlan access 26") {
+		t.Fatalf("the port op must go ahead: %v", w.calls)
+	}
+}

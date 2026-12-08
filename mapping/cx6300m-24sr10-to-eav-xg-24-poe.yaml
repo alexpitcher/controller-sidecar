@@ -1,0 +1,43 @@
+# Port-number translation: real AOS-CX interface -> UniFi persona port_idx.
+# Kept in configuration and audited (docs/04). No implicit mapping.
+#
+# PERSONA NUMBERING (verified against the controller's own device database,
+# uidb.json in Network Application 10.6.109; see testdata/unifi/uidb-extract.json):
+# EAV-XG-24-PoE has 29 ports: 1-24 standard RJ45, 25-28 high-speed, and a lone
+# port 29 (inferred to be the 1 GbE RJ45). Port 29 has no CX counterpart, so it
+# is deliberately unmapped here.
+#
+# MISMATCH (documented, not hidden): the CX high-speed ports are 2x50G-capable
+# + 2x25G-capable; the persona's are 4x100G QSFP28. Reported speed is always
+# the CX's observed negotiated speed. Nothing here presents 100G.
+persona: EAV-XG-24-PoE
+real_model: "CX 6300M 24SR10"
+ports:
+  - {native: "1/1/1",  idx: 1}
+  - {native: "1/1/2",  idx: 2}
+  - {native: "1/1/3",  idx: 3}
+  - {native: "1/1/4",  idx: 4}
+  - {native: "1/1/5",  idx: 5}
+  - {native: "1/1/6",  idx: 6}
+  - {native: "1/1/7",  idx: 7}
+  - {native: "1/1/8",  idx: 8}
+  - {native: "1/1/9",  idx: 9}
+  - {native: "1/1/10", idx: 10}
+  - {native: "1/1/11", idx: 11}
+  - {native: "1/1/12", idx: 12}
+  - {native: "1/1/13", idx: 13}
+  - {native: "1/1/14", idx: 14}
+  - {native: "1/1/15", idx: 15}
+  - {native: "1/1/16", idx: 16}
+  - {native: "1/1/17", idx: 17}
+  - {native: "1/1/18", idx: 18}
+  - {native: "1/1/19", idx: 19}
+  - {native: "1/1/20", idx: 20}
+  - {native: "1/1/21", idx: 21}
+  - {native: "1/1/22", idx: 22}
+  - {native: "1/1/23", idx: 23}
+  - {native: "1/1/24", idx: 24}
+  - {native: "1/1/25", idx: 25, uplink: true}
+  - {native: "1/1/26", idx: 26, uplink: true}
+  - {native: "1/1/27", idx: 27, uplink: true}
+  - {native: "1/1/28", idx: 28, uplink: true}

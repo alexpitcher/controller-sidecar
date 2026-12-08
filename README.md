@@ -1,0 +1,66 @@
+# controller-sidecar
+
+Make non-UniFi network gear show up as **adopted UniFi devices**, without touching its firmware and without sending user traffic anywhere.
+
+controller-sidecar is a small Linux service. It reads a switch or access point through the vendor's own API, speaks the UniFi inform protocol to your UniFi Network controller as if it were a UniFi device, and reports the real device's ports, PoE, radios, clients and health. In the other direction it can turn changes you make in the UniFi UI into writes on the real device, with a dry run, a read-back check, a revert and an audit log for every write.
+
+Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper Mist access points** (Mist cloud API). The vendor code sits behind connector contracts, so another vendor is a new connector, not a rewrite ([docs/23](docs/23-connector-architecture.md), [docs/25](docs/25-adding-a-connector.md)). Only those two have been proven.
+
+> **Status: 0.1, experimental.** It runs unattended against real hardware and real UniFi Network controllers (10.6.109 and 11.1.61) in the author's lab. It is not a supported product. Read [what is verified](docs/19-verification-debt.md) and [what is not real yet](docs/22-production-readiness.md) before you rely on it, and **do not point it at a controller you cannot afford to disturb**.
+
+## What works
+
+- **Adoption.** A switch persona and an AP persona adopt, stay connected through restarts and controller outages, and can be forgotten and re-adopted.
+- **Read.** Port layout, link state, speed, PoE, counters, MAC table and LLDP neighbours from the switch; radios, channels, clients (with signal, band, hostname and IP) and WLANs from the AP. The controller UI shows them as a native UniFi switch and AP, including the topology line between them.
+- **Write from UniFi (optional, off by default).** Port name, PoE, speed, admin state, VLAN access and trunks on the switch; radio channel, power, width and enable/disable, Wi-Fi networks, LED, locate and client block on the AP. Writes are limited to an explicit scope, dry-run first, verified by read-back, reversible, and refused if they cannot be audited. Drift between UniFi and the device is logged, never silently overwritten.
+- **Persona selection.** The AP persona is chosen from your real AP model by a table ([docs/24](docs/24-support-matrix.md)) that never pairs an AP with a newer Wi-Fi generation or a radio it lacks. Persona facts carry their provenance ([docs/27](docs/27-persona-facts.md)).
+- **Observability.** `/metrics` and `/healthz` on loopback, structured logs, an append-only audit log.
+
+## Install
+
+Download `controller-sidecar-linux-amd64` or `-arm64` and `SHA256SUMS` from the release, check them (`sha256sum -c SHA256SUMS --ignore-missing`), then:
+
+```sh
+chmod +x controller-sidecar-linux-amd64
+sudo ./controller-sidecar-linux-amd64 setup     # interactive: controller, switch, Mist, read-only or managed
+sudo controller-sidecar doctor                   # checks everything and tells you the fix for each failure
+```
+
+The new devices appear as pending in the controller's Devices page; adopt them. Full steps, the systemd unit and a container image are in [docs/18](docs/18-install-and-run.md), [docs/21](docs/21-production-runbook.md) and [docs/22-container](docs/22-container.md).
+
+Build from source with Go 1.24 or newer: `make dist` writes both binaries and a checksum file to `dist/`.
+
+## How it stays safe
+
+- **Read-only by default.** The sources are queried with GET only; a transport allowlist enforces it. Writes need explicit acknowledgements, an enabled scope, and pass through one guard per kind of write.
+- **No spoofing on the wire.** It never sends synthetic LLDP, never fakes a physical MAC, never reflashes or reboots a device, and never touches the uplink or management path.
+- **A controller it will not talk to.** Controllers listed as production are refused outright; public addresses are refused unless you say otherwise.
+- **No residue.** `make ci` includes an identifier and secret scan, and `scan-identifiers -history` proves your own denylisted values are in no file and no commit.
+
+## Configuration
+
+`config.example.yaml` (production-style) and `config.lab.example.yaml` (isolated test controller) are annotated. The setup command writes the real thing; secrets live in `0600` files that the config only names.
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/03](docs/03-personas.md), [04](docs/04-architecture.md), [05](docs/05-unifi-protocol.md) | personas, architecture, the UniFi inform protocol |
+| [docs/16](docs/16-switch-data-map.md), [15](docs/15-controller-commands.md), [26](docs/26-ap-unprocessed-inputs.md) | what each side reports, what the controller sends |
+| [docs/23](docs/23-connector-architecture.md), [25](docs/25-adding-a-connector.md) | connectors and how to add one |
+| [docs/24](docs/24-support-matrix.md), [27](docs/27-persona-facts.md) | support matrix and persona facts with provenance |
+| [docs/19](docs/19-verification-debt.md), [22](docs/22-production-readiness.md) | what is verified, what is not |
+| [docs/10-decisions](docs/10-decisions.md), [11](docs/11-evidence-log.md) | decisions and the evidence log |
+
+## Development
+
+```sh
+make ci        # gofmt, vet, race tests, identifier/secret scan, inbox check
+go run ./cmd/controller-sidecar --help
+```
+
+Contributor rules are in [AGENTS.md](AGENTS.md). Fixtures under `testdata/` are scrubbed and carry provenance; never commit a real MAC, serial, address, SSID or token.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The emulator core derives from [unifi-emu](internal/emu/FORK.md), also MIT; its notice is in `internal/emu/LICENSE.upstream`. Not affiliated with or endorsed by Ubiquiti, HPE, Aruba or Juniper.

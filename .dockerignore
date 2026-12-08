@@ -1,0 +1,8 @@
+.git
+dist
+agent-inbox
+local.yaml
+*.seed
+aoscx-password
+mist-token
+unifi-api-key

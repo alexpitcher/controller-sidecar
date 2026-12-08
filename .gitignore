@@ -1,0 +1,10 @@
+# Secrets and local identifiers must never be committed (AGENTS.md).
+config.yaml
+config.local.yaml
+*.key
+*.token
+secrets/
+state/
+*.pcap
+/bin/
+dist

@@ -1,0 +1,93 @@
+# controller-sidecar proposed configuration shape; NOT runnable implementation.
+# Never put production credentials or device serials in source control.
+
+mode: research
+read_only: true
+controller:
+  inform_url: "http://unifi-test-controller.example.invalid:8080/inform"
+  discovery: false
+  production_controller_allowed: false
+  production_hosts: []   # the PRODUCTION controller's address(es), in your LOCAL config only: lab refuses these outright
+  # Optional, mode production only: let the service give the two persona devices their real
+  # hostname as display name while the controller still shows the default model name (it never
+  # replaces a name you set). Leave api_url empty and the controller's REST API is never called.
+  #   api_url: "https://<controller-ip>"
+  #   site: "default"
+  #   api_key_ref: "file:/etc/controller-sidecar/unifi-api-key"    # Network > Settings > Control Plane > Integrations
+  #   api_pinned_cert_sha256: "<64 hex>"                      # or set api_ca_file to a PEM path instead
+personas:
+  switch:
+    unifi_model: "auto"   # chosen from the switch's own ports; name a persona only to override
+    fallback_model: "USW-EnterpriseXG-24"
+    uplink_ports: ["1/1/25"]   # site-specific: the real port(s) facing the gateway; only these report is_uplink
+    real_vendor: "hpe-aruba"
+    real_model: "CX 6300M 24SR10"
+  ap:
+    # takeover_ssids: ["Home", "Home IoT"]   # production only: existing Wi-Fi networks handed to UniFi (docs/10 D-122)
+    unifi_model: "auto"   # chosen from the AP's reported model (AP47 -> E7)
+    real_vendor: "juniper-mist"
+    real_model: "AP47"
+sources:
+  aoscx:
+    enabled: false
+    base_url: "https://cx-test.example.invalid"
+    api_version: "v10.18"
+    username: "REPLACE_WITH_READ_ONLY_USER"         # non-secret; password = first line of the credential file
+    credential_ref: "file:/run/secrets/aoscx-password"
+    ca_file: "/run/secrets/aoscx-ca.pem"           # trust anchor for the switch certificate
+    # AOS-CX's default certificate is self-signed with no SANs, so ca_file cannot validate it. Instead of ca_file, pin it
+    # (mutually exclusive; get the SHA-256 from the switch itself, docs/10 D-051):
+    # pinned_cert_sha256: "AA:BB:...64 hex characters..."
+    session_login: true                            # ack: only POST login/logout are ever sent besides GET
+    allow_http_mutations: false
+  mist:
+    enabled: false
+    base_url: "https://api.mist.com"
+    site_id: "REPLACE_WITH_SITE_UUID"
+    ap_mac: "REPLACE_WITH_AP47_MAC"
+    # switch_mac: "<MAC of the switch Mist monitors>"   # optional: read the switch's ports through Mist (lab -live-mist-switch)
+    credential_ref: "file:/run/secrets/mist-token"
+    allow_http_mutations: false
+  # Equivalent list form (use it INSTEAD of the two slots above, never both). One entry per real device;
+  # types: aoscx, mist-ap, mist-switch. This release serves one switch and one AP.
+  # devices:
+  #   - type: aoscx
+  #     enabled: true
+  #     base_url: "https://192.0.2.10"
+  #     api_version: "v10.17"
+  #     username: "monitor"
+  #     credential_ref: "file:/run/secrets/aoscx-password"
+  #     pinned_cert_sha256: "AA:BB:...64 hex characters..."
+  #     session_login: true
+  #   - type: mist-ap
+  #     enabled: true
+  #     base_url: "https://api.mist.com"
+  #     site_id: "<site uuid>"
+  #     ap_mac: "<AP MAC>"
+  #     credential_ref: "file:/run/secrets/mist-token"
+  #   # any other registered connector (docs/25): its own keys go under settings, read by name
+  #   - type: <registered-type>
+  #     enabled: true
+  #     base_url: "https://switch.example.net"
+  #     credential_ref: "file:/run/secrets/<type>-secret"   # first line is passed to the connector as "secret"
+  #     settings:
+  #       some_key: "value"
+polling:
+  aoscx_seconds: 30
+  mist_seconds: 60
+  backoff_on_429: true
+telemetry:
+  # Client insight is ON by default when a live source is configured: the
+  # emulated switch reports the CX's MAC table and LLDP neighbours and the AP's
+  # clients with their radio details, so UniFi can attribute clients and line
+  # them up with the gateway. Set either to false to opt out.
+  client_insights: true
+  include_real_client_names: true   # hostnames and IP addresses
+  redact_sensitive_log_fields: true
+
+# Lab experiment (no default): what the controller shows per port. Values are not
+# known yet; try them and report what the UI offers.
+# personas:
+#   switch:
+#     port_overrides:
+#       - {from: 25, to: 28, media: "SFP+", speed_caps: 0}

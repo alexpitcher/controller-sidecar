@@ -1,0 +1,34 @@
+[
+ {
+  "name": "EAV-XG-24-PoE",
+  "type": "usw",
+  "model_code": "USWF001",
+  "sysid": "f001",
+  "code_status": "controller-db",
+  "basis": "controller uidb.json sku EAV-XG-24-PoE (shortnames EAV-24-PoE, EAV24P); firmware platform USWF001 also verified by checksum"
+ },
+ {
+  "name": "USW-EnterpriseXG-24",
+  "type": "usw",
+  "model_code": "USXG24",
+  "sysid": "eb29",
+  "code_status": "controller-db",
+  "basis": "controller uidb.json sku USW-EnterpriseXG-24; also present in upstream catalogue"
+ },
+ {
+  "name": "U6-Enterprise",
+  "type": "uap",
+  "model_code": "U6ENT",
+  "sysid": "a654",
+  "code_status": "controller-db",
+  "basis": "controller uidb.json sku U6-Enterprise (shortname U6ENT, minAdoptVersion net 6.3.25, lab issue #4); not yet adopted by this project"
+ },
+ {
+  "name": "E7",
+  "type": "uap",
+  "model_code": "UAPA697",
+  "sysid": "a697",
+  "code_status": "controller-db",
+  "basis": "controller uidb.json sku E7 (minAdoptVersion net 9.2.87); E7-only firmware filename also carries UAPA697"
+ }
+]

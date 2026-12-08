@@ -1,0 +1,110 @@
+{
+ "ports": [
+  {
+   "full_duplex": true,
+   "port_idx": 1,
+   "speed": 1000,
+   "up": true
+  }
+ ],
+ "radio_stats": [
+  {
+   "bw": 20,
+   "channel": 11,
+   "cu_interf": 20,
+   "cu_self_rx": 0,
+   "cu_self_tx": 4,
+   "cu_total": 24,
+   "name": "wifi-ng",
+   "noise": -80,
+   "num_sta": 0,
+   "tx_packets": 76926,
+   "tx_power": 17
+  },
+  {
+   "bw": 40,
+   "channel": 36,
+   "cu_interf": 11,
+   "cu_self_rx": 0,
+   "cu_self_tx": 1,
+   "cu_total": 13,
+   "name": "wifi-na",
+   "noise": -90,
+   "num_sta": 1,
+   "tx_packets": 2479302,
+   "tx_power": 17,
+   "tx_retries": 5413,
+   "tx_retries_pct": 12.39
+  }
+ ],
+ "radios": [
+  {
+   "athstats": {
+    "cu_interf": 20,
+    "cu_self_rx": 0,
+    "cu_self_tx": 4,
+    "cu_total": 24
+   },
+   "channel": 11,
+   "ht": "20",
+   "name": "wifi-ng",
+   "tx_power": 17
+  },
+  {
+   "athstats": {
+    "cu_interf": 11,
+    "cu_self_rx": 0,
+    "cu_self_tx": 1,
+    "cu_total": 13
+   },
+   "channel": 36,
+   "ht": "40",
+   "name": "wifi-na",
+   "tx_power": 17
+  }
+ ],
+ "vaps": [
+  {
+   "bssid": "5c:5b:35:82:98:f2",
+   "bw": 40,
+   "channel": 36,
+   "essid": "Live_demo_only",
+   "id": "user",
+   "is_guest": false,
+   "name": "wlan0",
+   "num_sta": 1,
+   "radio": "na",
+   "radio_name": "wifi-na",
+   "sta_table": [
+    {
+     "assoc_time": 1741152905,
+     "idletime": 5,
+     "is_11ac": true,
+     "is_11n": true,
+     "is_guest": false,
+     "mac": "da:db:fc:12:34:56",
+     "noise": -86,
+     "radio_proto": "ac",
+     "rssi": 47,
+     "rx_bytes": 14451780,
+     "rx_packets": 44175,
+     "rx_rate": 6000,
+     "rx_retries": 2010,
+     "satisfaction": 89,
+     "signal": -39,
+     "tx_bytes": 56364072,
+     "tx_packets": 43685,
+     "tx_rate": 173300,
+     "tx_retries": 5413,
+     "uptime": 104600,
+     "vlan": 1,
+     "wifi_tx_attempts": 49098
+    }
+   ],
+   "state": "RUN",
+   "tx_power": 17,
+   "up": true,
+   "usage": "user"
+  }
+ ]
+}

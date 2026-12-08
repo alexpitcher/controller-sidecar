@@ -1,0 +1,25 @@
+# Allowlist for `controller-sidecar scan-identifiers`: <path glob><TAB><regexp for the allowed MAC>
+#
+# Locally administered MACs (second hex digit 2, 6, a, e) never need an entry:
+# every virtual address this project generates is one. Entries here are for
+# vendor-looking values that are public documentation or third-party test data,
+# each tied to the files where they legitimately appear. Adding a real device's
+# address here defeats the purpose: do not.
+#
+# "**" matches across directories, "*" within one.
+
+# generic documentation / textbook values
+**	00:11:22:33:44:55
+**	00:1b:44:11:3a:b7
+**	01:00:5e:00:00:01
+**	03:00:00:00:00:01
+
+# upstream unifi-emu test fixtures (MIT, forked; see internal/emu/FORK.md)
+internal/emu/*_test.go	(00:15:6d|00:27:22|dc:9f:db):[0-9a-f:]+
+internal/inform/*_test.go	(00:15:6d|00:27:22|dc:9f:db):[0-9a-f:]+
+
+# Mist's official OpenAPI example values (a Juniper OUI) and renderings of them
+internal/mist/*_test.go	5c:5b:35:[0-9a-f:]+
+internal/render/ap_test.go	5c:5b:35:[0-9a-f:]+
+testdata/**	5c:5b:35:[0-9a-f:]+
+testdata/mist/**	d0:07:ca:[0-9a-f:]+

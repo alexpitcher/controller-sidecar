@@ -1,0 +1,525 @@
+// Package config loads and validates the sidecar configuration.
+// Validation fails closed: anything that looks like a write path, a
+// production target, or an inline secret is rejected (AGENTS.md DoD #4).
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/alexpitcher/controller-sidecar/internal/model"
+)
+
+// LabOwned pins the devices the owner declared lab-owned (AGENTS.md,
+// 2026-12-07). Local config only, never committed. Empty means none.
+type LabOwned struct {
+	// CXSerial pins the one switch the owner declared lab-owned. Only a switch
+	// whose chassis serial equals it (read from the device before any write) gets
+	// the widened write scope; every other switch keeps the narrow allowlist.
+	CXSerial string `yaml:"cx_serial"`
+	// APReconcileBaseline applies what the controller already held when the service
+	// first starts (channels, custom power, WLANs) to the lab-owned AP, instead of
+	// only recording it. Widths are never reconciled (they are defaults, not choices).
+	APReconcileBaseline bool `yaml:"ap_reconcile_baseline"`
+	// CXMgmtVLANs are never created, deleted or moved on the lab-owned switch.
+	CXMgmtVLANs []int `yaml:"cx_mgmt_vlans"`
+	// APMAC pins the AP the owner declared lab-owned (any vendor); it must equal the
+	// configured AP source's MAC. MistAPMAC is the older key and means the same.
+	APMAC     string `yaml:"ap_mac"`
+	MistAPMAC string `yaml:"mist_ap_mac"`
+	// PowerDBm overrides what UniFi's low/medium/high tx power mean in dBm on the
+	// managed AP (defaults 8/12/17, the AP's RF template range). Zero keeps the default.
+	PowerDBm struct {
+		Low    int `yaml:"low"`
+		Medium int `yaml:"medium"`
+		High   int `yaml:"high"`
+	} `yaml:"power_dbm"`
+}
+
+type Config struct {
+	LabOwned   LabOwned   `yaml:"lab_owned"`
+	Mode       string     `yaml:"mode"`
+	ReadOnly   bool       `yaml:"read_only"`
+	Controller Controller `yaml:"controller"`
+	Personas   Personas   `yaml:"personas"`
+	Sources    Sources    `yaml:"sources"`
+	Polling    Polling    `yaml:"polling"`
+	Telemetry  Telemetry  `yaml:"telemetry"`
+	Service    Service    `yaml:"service"`
+}
+
+// Service holds what `controller-sidecar run` needs beyond the sources, so a service
+// is started with `run -config <file>` and nothing else (the setup wizard
+// writes this section). Command-line flags still override it.
+type Service struct {
+	DeviceIP string `yaml:"device_ip"` // IP the emulated switch reports
+	APIP     string `yaml:"ap_ip"`     // IP the emulated AP reports
+	// The owner's statements, made once in the wizard and recorded here.
+	AckIsolatedController bool `yaml:"ack_isolated_controller"`
+	AckUnadoptedModelCode bool `yaml:"ack_unadopted_model_code"`
+	AckReadOnlyAccess     bool `yaml:"ack_read_only_access"`
+	AckWriteAccess        bool `yaml:"ack_write_access"`
+	// Managed mode: UniFi becomes the management plane for the real device.
+	ManagedCX    bool `yaml:"managed_cx"`
+	ManagedAP    bool `yaml:"managed_ap"`
+	ManagedApply bool `yaml:"managed_apply"` // false = dry run (logs what it would write)
+}
+
+type Controller struct {
+	InformURL                 string `yaml:"inform_url"`
+	Discovery                 bool   `yaml:"discovery"`
+	ProductionControllerAllow bool   `yaml:"production_controller_allowed"`
+	// ProductionHosts lists the address(es) of the PRODUCTION controller (the
+	// UDM SE). `lab` refuses to inform any of them, with no override: a technical
+	// backstop to -ack-isolated-controller, which is only a promise. Keep real
+	// addresses in your local, git-ignored config; the example leaves it empty.
+	ProductionHosts []string `yaml:"production_hosts"`
+
+	// The controller's own REST API, used for exactly one thing: giving the two
+	// persona devices their real hostname as display name while the controller
+	// still shows the default model name (docs/10 D-118). Leave APIURL empty and
+	// the service never calls the controller's REST API.
+	APIURL           string `yaml:"api_url"`                // https://<controller-ip> (production mode only)
+	Site             string `yaml:"site"`                   // default: "default"
+	APIKeyRef        string `yaml:"api_key_ref"`            // file:<path> holding a Network API key
+	APIPinnedCertSHA string `yaml:"api_pinned_cert_sha256"` // trust exactly this leaf certificate
+	APICAFile        string `yaml:"api_ca_file"`            // or trust this CA (PEM)
+}
+
+// Production reports whether this service informs the owner's real controller
+// (mode: production). Validate guarantees the rest of the config agrees.
+// PinnedAPMAC is the lab-owned AP's pinned MAC (ap_mac, or the older mist_ap_mac).
+func (c *Config) PinnedAPMAC() string {
+	if c.LabOwned.APMAC != "" {
+		return c.LabOwned.APMAC
+	}
+	return c.LabOwned.MistAPMAC
+}
+
+func (c *Config) Production() bool { return c.Mode == "production" }
+
+type Personas struct {
+	Switch SwitchPersona `yaml:"switch"`
+	AP     APPersona     `yaml:"ap"`
+}
+
+type SwitchPersona struct {
+	UnifiModel    string `yaml:"unifi_model"`
+	FallbackModel string `yaml:"fallback_model"`
+	RealVendor    string `yaml:"real_vendor"`
+	RealModel     string `yaml:"real_model"`
+	// UplinkPorts lists the REAL switch ports (native names, e.g. "1/1/25")
+	// that face the gateway. Site-specific, so it is configuration rather than
+	// a property of the hardware mapping: only these ports are reported with
+	// is_uplink. Empty keeps the mapping file's role annotation.
+	UplinkPorts []string `yaml:"uplink_ports"`
+	// ManagementVLANs (production) are VLANs the service never creates, deletes or
+	// puts a port on, besides VLAN 1.
+	ManagementVLANs []int `yaml:"management_vlans"`
+	// PoECaps overrides poe_caps on the persona's PoE ports (lab experiment: which
+	// value makes the controller offer PoE++ / PoE+++; 0 keeps the profile's value).
+	PoECaps int `yaml:"poe_caps"`
+	// PortOverrides sets media and/or speed_caps on a range of persona ports (lab
+	// experiment: which values make the controller show 2.5G/5G copper and 50G
+	// cages). Nothing is guessed: empty keeps the profile's values.
+	PortOverrides []PortOverride `yaml:"port_overrides"`
+}
+
+// PortOverride applies to persona ports From..To (1-based port_idx).
+type PortOverride struct {
+	From      int    `yaml:"from"`
+	To        int    `yaml:"to"`
+	Media     string `yaml:"media"`
+	SpeedCaps int    `yaml:"speed_caps"`
+}
+
+type APPersona struct {
+	// RadioCaps / RadioCaps2 override the persona's radio capability words (they
+	// decide whether the controller offers WPA3); 0 keeps the profile's values.
+	RadioCaps  int `yaml:"radio_caps"`
+	RadioCaps2 int `yaml:"radio_caps2"`
+	// RadioBands maps the controller's radio index to a Mist band ("24", "5", "6")
+	// for a persona whose index order has not been observed yet.
+	RadioBands map[int]string `yaml:"radio_bands"`
+	UnifiModel string         `yaml:"unifi_model"`
+	RealVendor string         `yaml:"real_vendor"`
+	RealModel  string         `yaml:"real_model"`
+	// TakeoverSSIDs (production only) are existing Wi-Fi networks the owner handed
+	// to UniFi: the service creates site-level copies once the Mist organisation
+	// template no longer serves them (AGENTS.md 2026-12-07, D-122).
+	TakeoverSSIDs []string `yaml:"takeover_ssids"`
+}
+
+type Sources struct {
+	AOSCX Source `yaml:"aoscx"`
+	Mist  Source `yaml:"mist"`
+	// Devices is the list form: one typed entry per real device. It is
+	// converted onto the two slots above when the file is read (see
+	// normalizeDevices), so the rest of the service sees one shape. The slots
+	// remain valid on their own; a file may use one form, not both.
+	Devices []Device `yaml:"devices"`
+	// Other holds the devices of a type this package does not know: a connector
+	// registered by cmd/controller-sidecar (docs/25). It is filled from Devices at load;
+	// whether the type is registered is checked where the connector is built.
+	Other []Device `yaml:"-"`
+}
+
+// Device is one entry of sources.devices.
+type Device struct {
+	// Type is "aoscx" (a switch read directly), "mist-ap" (an AP read through
+	// the Mist cloud), "mist-switch" (a switch read through Mist), or the name of
+	// any other registered connector.
+	Type   string `yaml:"type"`
+	Source `yaml:",inline"`
+	// Settings are the connector's own keys, passed to it by name. Only a
+	// connector outside the built-in three reads them.
+	Settings map[string]string `yaml:"settings"`
+}
+
+var deviceTypeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// DeviceTypes are the types sources.devices accepts today.
+var DeviceTypes = []string{"aoscx", "mist-ap", "mist-switch"}
+
+type Source struct {
+	Enabled           bool   `yaml:"enabled"`
+	BaseURL           string `yaml:"base_url"`
+	APIVersion        string `yaml:"api_version"`
+	SiteID            string `yaml:"site_id"`
+	CredentialRef     string `yaml:"credential_ref"`
+	AllowHTTPMutation bool   `yaml:"allow_http_mutations"`
+
+	// AOS-CX only.
+	Username string `yaml:"username"` // non-secret; the password is the first line of credential_ref's file
+	CAFile   string `yaml:"ca_file"`  // PEM trust anchor for the switch's certificate; verification is never disabled
+	// PinnedCertSHA256 trusts exactly one switch certificate by SHA-256
+	// fingerprint, for AOS-CX's default self-signed certificate, which has no
+	// SANs and so cannot pass name verification (docs/10 D-045). Only that exact
+	// leaf, inside its validity period, is accepted. Mutually exclusive with ca_file.
+	PinnedCertSHA256 string `yaml:"pinned_cert_sha256"`
+	// SessionLogin must be true to use AOS-CX. It acknowledges that the only
+	// non-GET requests ever sent are POST .../login and POST .../logout
+	// (docs/10 D-024). There is no token alternative in the HPE docs.
+	SessionLogin bool `yaml:"session_login"`
+
+	// Mist only.
+	APMAC string `yaml:"ap_mac"` // the AP47 to report; clients are filtered to it
+	// SwitchMAC is the switch Mist already monitors, when its port state is
+	// read through Mist instead of directly from the switch. Optional.
+	SwitchMAC string `yaml:"switch_mac"`
+}
+
+type Polling struct {
+	AOSCXSeconds int  `yaml:"aoscx_seconds"`
+	MistSeconds  int  `yaml:"mist_seconds"`
+	BackoffOn429 bool `yaml:"backoff_on_429"`
+}
+
+type Telemetry struct {
+	// ClientInsights reports the real devices' client view to the controller:
+	// the CX's MAC table and LLDP neighbours as the emulated switch's
+	// mac_table and lldp_table, and the AP's clients with their radio details.
+	// DEFAULT ON when a live source is configured: it is the point of the
+	// project (UniFi lines clients up with the gateway only if the devices
+	// report them). Set false to opt out.
+	ClientInsights *bool `yaml:"client_insights"`
+	// IncludeRealClientNames also copies client hostnames and IP addresses.
+	// DEFAULT ON for the same reason; set false to opt out.
+	IncludeRealClientNames *bool `yaml:"include_real_client_names"`
+	RedactSensitiveFields  bool  `yaml:"redact_sensitive_log_fields"`
+	// JoinAPToSwitch shows the real access point on the switch's port under the
+	// AP persona's virtual MAC (MAC table and LLDP), so the controller sees the
+	// adopted AP plugged into that port instead of an unknown client. DEFAULT ON
+	// when both devices are shown; set false to opt out.
+	JoinAPToSwitch *bool `yaml:"join_ap_to_switch"`
+}
+
+// JoinAP reports whether the AP is joined to the switch topology (the default).
+func (t Telemetry) JoinAP() bool { return t.JoinAPToSwitch == nil || *t.JoinAPToSwitch }
+
+// Insights reports whether client insight is on (the default).
+func (t Telemetry) Insights() bool { return t.ClientInsights == nil || *t.ClientInsights }
+
+// Names reports whether client hostnames and IPs are included (the default).
+func (t Telemetry) Names() bool {
+	return t.Insights() && (t.IncludeRealClientNames == nil || *t.IncludeRealClientNames)
+}
+
+var nativePort = regexp.MustCompile(`^\d+/\d+/\d+$`)
+
+// Poll-interval floors. These are conservative project choices, NOT vendor
+// quotas (vendor quotas are unverified; docs/04 says validate them).
+const (
+	MinAOSCXSeconds = 20
+	MinMistSeconds  = 30
+)
+
+// Switch models the project allows as personas (docs/03, D-004..D-006).
+// ECS-24S-PoE is deliberately absent (D-006).
+var allowedSwitchModels = map[string]bool{
+	"EAV-XG-24-PoE":       true,
+	"USW-EnterpriseXG-24": true,
+}
+
+// IsAuto reports whether a persona setting asks for automatic selection: the
+// persona is then chosen from the hardware the tool actually finds (see
+// internal/catalog), which is the default. A named persona is an override.
+func IsAuto(model string) bool { return model == "" || model == "auto" }
+
+// Load parses strictly (unknown keys are errors) and validates.
+func Load(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(b)
+}
+
+func Parse(b []byte) (*Config, error) {
+	var c Config
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("config: parse: %w", err)
+	}
+	if err := c.Sources.normalizeDevices(); err != nil {
+		return nil, err
+	}
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// normalizeDevices converts the list form onto the fixed slots. This release
+// serves one switch and one AP, so a second device of any type is refused with
+// a plain message rather than silently ignored.
+func (s *Sources) normalizeDevices() error {
+	if len(s.Devices) == 0 {
+		return nil
+	}
+	if s.AOSCX.Enabled || s.Mist.Enabled || s.AOSCX.BaseURL != "" || s.Mist.BaseURL != "" {
+		return errors.New("config: sources.devices cannot be combined with sources.aoscx / sources.mist: use one form")
+	}
+	seen := map[string]bool{}
+	var mistSet bool
+	for i, d := range s.Devices {
+		where := fmt.Sprintf("sources.devices[%d]", i)
+		known := false
+		for _, t := range DeviceTypes {
+			known = known || t == d.Type
+		}
+		if !known && !deviceTypeName.MatchString(d.Type) {
+			return fmt.Errorf("config: %s: type %q must be one of %s, or the lowercase name of a registered connector", where, d.Type, strings.Join(DeviceTypes, ", "))
+		}
+		if seen[d.Type] {
+			return fmt.Errorf("config: %s: a second %q device; this release serves one switch and one AP", where, d.Type)
+		}
+		seen[d.Type] = true
+		if !known {
+			s.Other = append(s.Other, d)
+			continue
+		}
+		if len(d.Settings) > 0 {
+			return fmt.Errorf("config: %s: settings are for a connector of another type; %q takes the named fields", where, d.Type)
+		}
+		switch d.Type {
+		case "aoscx":
+			s.AOSCX = d.Source
+		case "mist-ap", "mist-switch":
+			if mistSet && (s.Mist.BaseURL != d.BaseURL || s.Mist.SiteID != d.SiteID || s.Mist.CredentialRef != d.CredentialRef) {
+				return fmt.Errorf("config: %s: mist-ap and mist-switch must share base_url, site_id and credential_ref (one Mist connection)", where)
+			}
+			if !mistSet {
+				s.Mist = d.Source
+				mistSet = true
+			}
+			if d.Type == "mist-ap" {
+				s.Mist.APMAC = d.APMAC
+			} else {
+				s.Mist.SwitchMAC = d.SwitchMAC
+			}
+			s.Mist.Enabled = s.Mist.Enabled || d.Enabled
+		}
+	}
+	return nil
+}
+
+// Validate returns every problem found, not just the first.
+var pinFingerprint = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+func (c *Config) Validate() error {
+	var errs []error
+	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf("config: "+f, a...)) }
+
+	if c.Mode != "research" && c.Mode != "lab" && c.Mode != "production" {
+		bad("mode %q not allowed: use \"production\" (your real controller), \"lab\" (a test controller) or \"research\"", c.Mode)
+	}
+	if !c.ReadOnly {
+		bad("read_only must be true in v1")
+	}
+	if c.Controller.ProductionControllerAllow {
+		bad("controller.production_controller_allowed must be false (M4 needs explicit approval and a separate change)")
+	}
+	if c.Production() && (c.LabOwned.CXSerial != "" || c.LabOwned.APReconcileBaseline || len(c.LabOwned.CXMgmtVLANs) > 0) {
+		bad("mode production never uses lab_owned settings: the wide lab scope is for a spare switch only")
+	}
+	if k := c.Controller; k.APIURL != "" {
+		if !c.Production() {
+			bad("controller.api_url is only used in mode production (the persona rename); remove it in other modes")
+		}
+		if u, err := url.Parse(k.APIURL); err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+			bad("controller.api_url must be https://<controller-address> with no credentials")
+		}
+		if !strings.HasPrefix(k.APIKeyRef, "file:") {
+			bad("controller.api_key_ref must be file:<path> (a 0600 file holding a Network API key) when controller.api_url is set")
+		}
+		if k.APIPinnedCertSHA != "" && k.APICAFile != "" {
+			bad("controller.api_pinned_cert_sha256 and api_ca_file are mutually exclusive")
+		}
+		if k.APIPinnedCertSHA != "" && !pinFingerprint.MatchString(strings.NewReplacer(":", "", " ", "", "-", "").Replace(strings.TrimSpace(k.APIPinnedCertSHA))) {
+			bad("controller.api_pinned_cert_sha256 must be a SHA-256 fingerprint: 64 hex characters")
+		}
+	} else if k.APIKeyRef != "" || k.APIPinnedCertSHA != "" || k.APICAFile != "" || k.Site != "" {
+		bad("controller.api_key_ref, site and the certificate settings do nothing without controller.api_url")
+	}
+	if len(c.Personas.AP.TakeoverSSIDs) > 0 {
+		if !c.Production() {
+			bad("personas.ap.takeover_ssids is only used in mode production")
+		}
+		if len(c.Personas.AP.TakeoverSSIDs) > 8 {
+			bad("personas.ap.takeover_ssids lists more than 8 networks: name only the ones you mean to hand to UniFi")
+		}
+		for _, n := range c.Personas.AP.TakeoverSSIDs {
+			if n == "" || len(n) > 32 || strings.TrimSpace(n) != n {
+				bad("personas.ap.takeover_ssids: %q is not a usable Wi-Fi network name (1 to 32 characters, no leading or trailing space)", n)
+			}
+		}
+	}
+	if c.Controller.Discovery {
+		bad("controller.discovery must be false: use a directed inform URL, no broadcasts (docs/07 M4)")
+	}
+	if u, err := url.Parse(c.Controller.InformURL); err != nil || u.Host == "" ||
+		(u.Scheme != "http" && u.Scheme != "https") || u.User != nil || !strings.HasSuffix(u.Path, "/inform") {
+		bad("controller.inform_url must be http(s)://host[:port]/inform with no credentials")
+	}
+	if !IsAuto(c.Personas.Switch.UnifiModel) && !allowedSwitchModels[c.Personas.Switch.UnifiModel] {
+		bad("personas.switch.unifi_model %q not allowed (EAV-XG-24-PoE or USW-EnterpriseXG-24; ECS-24S-PoE rejected by D-006)", c.Personas.Switch.UnifiModel)
+	}
+	for _, h := range c.Controller.ProductionHosts {
+		if h == "" || strings.ContainsAny(h, "/ \t:@?#") && net.ParseIP(h) == nil {
+			bad("controller.production_hosts entry %q must be a bare host name or IP address", h)
+		}
+	}
+	for _, p := range c.Personas.Switch.UplinkPorts {
+		if !nativePort.MatchString(p) {
+			bad("personas.switch.uplink_ports entry %q must look like 1/1/25", p)
+		}
+	}
+	for _, o := range c.Personas.Switch.PortOverrides {
+		if o.From < 1 || o.To < o.From || (o.Media == "" && o.SpeedCaps == 0) {
+			bad("personas.switch.port_overrides entry %+v needs 1 <= from <= to and a media or speed_caps", o)
+		}
+	}
+	if fb := c.Personas.Switch.FallbackModel; fb != "" && !allowedSwitchModels[fb] {
+		bad("personas.switch.fallback_model %q not allowed", fb)
+	}
+	if !IsAuto(c.Personas.AP.UnifiModel) && c.Personas.AP.UnifiModel != "E7" && c.Personas.AP.UnifiModel != "U6-Enterprise" {
+		bad("personas.ap.unifi_model %q not allowed (E7 or U6-Enterprise)", c.Personas.AP.UnifiModel)
+	}
+
+	restVersion := regexp.MustCompile(`^v\d+\.\d+$`)
+	checkSource := func(name string, s Source, mist bool) {
+		if s.AllowHTTPMutation {
+			bad("sources.%s.allow_http_mutations must be false in v1", name)
+		}
+		if !s.Enabled {
+			return
+		}
+		u, err := url.Parse(s.BaseURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			bad("sources.%s.base_url must be https with no credentials (certificate validation is mandatory)", name)
+		}
+		if !strings.HasPrefix(s.CredentialRef, "file:") || len(s.CredentialRef) == len("file:") {
+			bad("sources.%s.credential_ref must be \"file:<path>\"; inline secrets are rejected", name)
+		}
+		if mist {
+			if s.SiteID == "" || strings.HasPrefix(s.SiteID, "REPLACE") {
+				bad("sources.mist.site_id must be set explicitly when enabled (never assumed)")
+			}
+			if _, ok := model.NormalizeMAC(s.APMAC); !ok {
+				bad("sources.mist.ap_mac must be the AP's MAC when enabled (clients are filtered to it)")
+			}
+			if s.SwitchMAC != "" {
+				if _, ok := model.NormalizeMAC(s.SwitchMAC); !ok {
+					bad("sources.mist.switch_mac must be a MAC address when set")
+				}
+			}
+			if err == nil && !MistHostAllowed(u.Hostname()) {
+				bad("sources.mist.base_url host %q is not an official Mist API host; the API token is only sent to those (see config.MistHosts)", u.Hostname())
+			}
+			return
+		}
+		if s.Username == "" {
+			bad("sources.aoscx.username must be set when enabled")
+		}
+		if !s.SessionLogin {
+			bad("sources.aoscx.session_login must be true: AOS-CX REST has no token auth, so POST login/logout are the only non-GET requests ever sent (docs/10 D-024)")
+		}
+		if s.PinnedCertSHA256 != "" {
+			if s.CAFile != "" {
+				bad("sources.aoscx.pinned_cert_sha256 and ca_file are mutually exclusive: choose one way to trust the switch certificate")
+			}
+			if !pinFingerprint.MatchString(strings.NewReplacer(":", "", " ", "", "-", "").Replace(strings.TrimSpace(s.PinnedCertSHA256))) {
+				bad("sources.aoscx.pinned_cert_sha256 must be a SHA-256 fingerprint: 64 hex characters, optionally colon-separated")
+			}
+		}
+		if !restVersion.MatchString(s.APIVersion) {
+			bad("sources.aoscx.api_version must be an explicit REST version like \"v10.18\"; \"discover\" is not implemented")
+		}
+	}
+	checkSource("aoscx", c.Sources.AOSCX, false)
+	checkSource("mist", c.Sources.Mist, true)
+
+	if c.Polling.AOSCXSeconds < MinAOSCXSeconds {
+		bad("polling.aoscx_seconds %d below floor %d", c.Polling.AOSCXSeconds, MinAOSCXSeconds)
+	}
+	if c.Polling.MistSeconds < MinMistSeconds {
+		bad("polling.mist_seconds %d below floor %d", c.Polling.MistSeconds, MinMistSeconds)
+	}
+	if !c.Polling.BackoffOn429 {
+		bad("polling.backoff_on_429 must be true")
+	}
+	if !c.Telemetry.RedactSensitiveFields {
+		bad("telemetry.redact_sensitive_log_fields must be true")
+	}
+	return errors.Join(errs...)
+}
+
+// MistHosts are the official Mist API hosts, from the servers list of the Mist
+// OpenAPI spec (mistsys/mist_openapi 2610.1.0, retrieved 2026-11-13). The API
+// token is only ever sent to one of these, so a typo or a hostile config
+// cannot leak it elsewhere. Extend this list when Mist adds regions.
+var MistHosts = []string{
+	"api.mist.com", "api.gc1.mist.com", "api.ac2.mist.com", "api.gc2.mist.com",
+	"api.gc4.mist.com", "api.eu.mist.com", "api.gc3.mist.com", "api.ac6.mist.com",
+	"api.gc6.mist.com", "api.ac5.mist.com", "api.gc5.mist.com", "api.gc7.mist.com",
+}
+
+func MistHostAllowed(host string) bool {
+	host = strings.ToLower(host)
+	for _, h := range MistHosts {
+		if h == host {
+			return true
+		}
+	}
+	return false
+}

@@ -1,0 +1,153 @@
+{
+ "_comment": "Physical shape of a persona (ports and radios), keyed by model code. Loaded by one generic loader; no per-model code. port_groups expand to consecutive ports named by name_format (default \"Port N\"). `unverified` lists what no source has settled. Layouts describe the persona, never the real device.",
+ "models": {
+  "U6ENT": {
+   "spec_source": "controller uidb.json sku U6-Enterprise; radio names observed on 11.1.61 (lab issue #4)",
+   "port_groups": [
+    {
+     "first": 1,
+     "last": 1,
+     "role": "uplink",
+     "connector": "RJ45",
+     "is_uplink": true,
+     "name": "eth0"
+    }
+   ],
+   "radios": [
+    {
+     "name": "wifi-ng",
+     "radio": "ng",
+     "band_ghz": "2.4"
+    },
+    {
+     "name": "wifi-na",
+     "radio": "na",
+     "band_ghz": "5"
+    },
+    {
+     "name": "wifi-6e",
+     "radio": "6e",
+     "band_ghz": "6"
+    }
+   ]
+  },
+  "UAPA697": {
+   "spec_source": "https://techspecs.ui.com/unifi/wifi/e7; controller uidb.json (testdata/unifi/uidb-extract.json)",
+   "min_network_version": "9.2.87",
+   "port_groups": [
+    {
+     "first": 1,
+     "last": 1,
+     "role": "uplink",
+     "connector": "RJ45",
+     "speeds_mbps": [
+      100,
+      1000,
+      2500,
+      5000,
+      10000
+     ],
+     "is_uplink": true,
+     "name": "eth0"
+    }
+   ],
+   "unnumbered": [
+    "1 x 1 GbE RJ45 (spec page); controller DB models it via REDUNDANT_ETHERNET_PORT, not as a second port"
+   ],
+   "radios": [
+    {
+     "name": "wifi-ng",
+     "radio": "ng",
+     "band_ghz": "2.4",
+     "nss": 2,
+     "max_width_mhz": 40,
+     "antenna_gain": 4,
+     "max_tx_power": 22,
+     "notes": "spec page says 5 dBi / 23 dBm; controller DB says 4 / 22; DB used"
+    },
+    {
+     "name": "wifi-na",
+     "radio": "na",
+     "band_ghz": "5",
+     "nss": 4,
+     "max_width_mhz": 320,
+     "antenna_gain": 6,
+     "max_tx_power": 29,
+     "notes": "spec page says 30 dBm; DB says 29; DB used. Spec lists 320 MHz; its max-rate row quotes BW240"
+    },
+    {
+     "name": "wifi-6e",
+     "radio": "6e",
+     "band_ghz": "6",
+     "nss": 4,
+     "max_width_mhz": 320,
+     "antenna_gain": 6,
+     "max_tx_power": 29,
+     "notes": "spec page lists 24 / 30 dBm unexplained; DB says 29; DB used"
+    }
+   ],
+   "unverified": [
+    "adoption of model code UAPA697 by a controller (DB listing only)",
+    "radio_caps bitmaps (upstream uses 0 placeholders)",
+    "min_txpower (upstream convention is 5; not from any E7 source)",
+    "ht string for 320 MHz (upstream emits \"20\"/\"40\"/\"80\")",
+    "how a redundant-ethernet-port device presents its second port in the inform payload",
+    "radio table key set Network 9.2.87+ expects from a Wi-Fi 7 device",
+    "AP47 5/5/6 and 5/6/6 channel plans cannot be expressed by this layout"
+   ]
+  },
+  "USWF001": {
+   "spec_source": "https://techspecs.ui.com/unifi/switching/eav-xg-24-poe; controller uidb.json (testdata/unifi/uidb-extract.json)",
+   "port_groups": [
+    {
+     "first": 1,
+     "last": 24,
+     "role": "access",
+     "connector": "RJ45",
+     "speeds_mbps": [
+      10,
+      100,
+      1000,
+      2500,
+      5000,
+      10000
+     ],
+     "poe_max_watts": 90
+    },
+    {
+     "first": 25,
+     "last": 28,
+     "role": "high-speed",
+     "connector": "QSFP28",
+     "speeds_mbps": [
+      40000,
+      100000
+     ]
+    },
+    {
+     "first": 29,
+     "last": 29,
+     "role": "management",
+     "connector": "RJ45",
+     "speeds_mbps": [
+      10,
+      100,
+      1000
+     ]
+    }
+   ],
+   "unnumbered": [
+    "1 x console",
+    "1 x SMA (function not stated)"
+   ],
+   "unverified": [
+    "adoption of model code USWF001 by a controller (DB listing only)",
+    "role of port 29: uidb lists 29 ports and its diagram shows a lone port 29; mapping it to the spec's 1 GbE RJ45 is INFERRED",
+    "which ports the controller treats as uplinks",
+    "media strings (upstream uses 'GE' for the 10G ports as a placeholder, 'SFP28' for 25-28)",
+    "poe_caps bitmask (upstream uses 7 on ports 1-24 as a placeholder)",
+    "minimum UniFi Network version"
+   ]
+  }
+ }
+}

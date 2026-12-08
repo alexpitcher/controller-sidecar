@@ -1,0 +1,24 @@
+# Controller intent rules built ONLY from keys observed on UniFi Network
+# 10.6.109 (docs/15, evidence commit fdca163). Use with `lab -cx-writes
+# -intent-rules mapping/controller-intents.yaml`.
+#
+# Observed and mapped:
+#   switch.port.N.name  -> CX interface description (proven live on the CX)
+#
+# Observed but deliberately NOT mapped (no allowlisted CX writer, and the
+# AOS-CX property names are not confirmed): switch.port.N.autoneg/duplex/speed.
+# PoE: observed on 11.1.61 once the persona advertises port_poe. Not yet confirmed:
+# port disable. Add rules here only when the lab reports the real key names.
+rules:
+  - name: port-description
+    key: '^switch\.port\.(\d+)\.name$'
+    op: description
+  # Observed on 11.1.61 (docs/11, d424a95): with port_poe advertised the baseline
+  # carries switch.port.N.poe=auto on ports 1-24; PoE off writes =shutdown.
+  - name: port-poe
+    key: '^switch\.port\.(\d+)\.poe$'
+    op: poe
+    map: {"auto": "on", "shutdown": "off"}
+  # NOT mapped: switch.port.N.status=disabled. It appeared only together with
+  # port-security=enabled; forward=disabled alone emitted nothing. Whether it
+  # means "port disabled" is unconfirmed (issue #3), so it must not shut a port.

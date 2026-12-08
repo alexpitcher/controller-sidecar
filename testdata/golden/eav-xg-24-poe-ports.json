@@ -1,0 +1,224 @@
+[
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 1",
+  "poe_enable": true,
+  "poe_good": true,
+  "poe_power": "23.10",
+  "port_idx": 1,
+  "rx_bytes": 123456789012,
+  "speed": 10000,
+  "tx_bytes": 987654321098,
+  "up": true
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 2",
+  "poe_enable": true,
+  "poe_good": true,
+  "poe_power": "7.40",
+  "port_idx": 2,
+  "rx_bytes": 5000000,
+  "speed": 2500,
+  "tx_bytes": 7000000,
+  "up": true
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 3",
+  "poe_enable": true,
+  "poe_good": false,
+  "poe_power": "0.00",
+  "port_idx": 3,
+  "rx_bytes": 42,
+  "tx_bytes": 0,
+  "up": false
+ },
+ {
+  "enable": false,
+  "is_uplink": false,
+  "name": "Port 4",
+  "poe_enable": false,
+  "poe_good": false,
+  "port_idx": 4,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 5",
+  "poe_enable": true,
+  "poe_good": false,
+  "poe_power": "0.00",
+  "port_idx": 5,
+  "speed": 10000,
+  "up": true
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 6",
+  "poe_power": "4.20",
+  "port_idx": 6,
+  "speed": 1000,
+  "up": true
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 7",
+  "port_idx": 7,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 8",
+  "port_idx": 8,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 9",
+  "port_idx": 9,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 10",
+  "port_idx": 10,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 11",
+  "port_idx": 11,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 12",
+  "port_idx": 12,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 13",
+  "port_idx": 13,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 14",
+  "port_idx": 14,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 15",
+  "port_idx": 15,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 16",
+  "port_idx": 16,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 17",
+  "port_idx": 17,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 18",
+  "port_idx": 18,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 19",
+  "port_idx": 19,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 20",
+  "port_idx": 20,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 21",
+  "port_idx": 21,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": false,
+  "name": "Port 22",
+  "port_idx": 22,
+  "up": false
+ },
+ {
+  "is_uplink": false,
+  "name": "Port 23",
+  "port_idx": 23
+ },
+ {
+  "is_uplink": false,
+  "name": "Port 24",
+  "port_idx": 24
+ },
+ {
+  "enable": true,
+  "is_uplink": true,
+  "name": "Port 25",
+  "port_idx": 25,
+  "speed": 10000,
+  "up": true
+ },
+ {
+  "enable": false,
+  "is_uplink": true,
+  "name": "Port 26",
+  "port_idx": 26,
+  "up": false
+ },
+ {
+  "enable": true,
+  "is_uplink": true,
+  "name": "Port 27",
+  "port_idx": 27,
+  "rx_bytes": 9999999999,
+  "speed": 25000,
+  "tx_bytes": 8888888888,
+  "up": true
+ },
+ {
+  "enable": true,
+  "is_uplink": true,
+  "name": "Port 28",
+  "port_idx": 28,
+  "speed": 25000,
+  "up": true
+ }
+]

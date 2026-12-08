@@ -1,0 +1,13 @@
+{
+  "macs": [
+    {"port": "1/1/5", "mac": "02:00:5e:00:00:01", "vlan": 10, "static": false},
+    {"port": "1/1/5", "mac": "02:00:5e:00:00:02", "vlan": 10, "static": false},
+    {"port": "1/1/6", "mac": "02:00:5e:00:00:03", "vlan": 20, "static": false},
+    {"port": "1/1/7", "mac": "02:00:5e:00:00:04", "vlan": 10, "static": true},
+    {"port": "1/1/25", "mac": "02:00:5e:00:00:05", "vlan": 10, "static": false}
+  ],
+  "neighbors": [
+    {"port": "1/1/1", "chassis_id": "02:00:5e:00:01:01", "port_id": "eth0", "name": "synthetic-ap", "description": "synthetic access point", "port_description": "uplink", "mgmt_ips": ["192.0.2.50"]},
+    {"port": "1/1/25", "chassis_id": "02:00:5e:00:01:02", "port_id": "te1/0/1", "name": "synthetic-core", "description": "synthetic gateway", "port_description": "to access switch"}
+  ]
+}

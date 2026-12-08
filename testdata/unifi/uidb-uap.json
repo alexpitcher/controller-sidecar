@@ -1,0 +1,3751 @@
+{
+ "_provenance": {
+  "contains_real_device_data": false,
+  "network_application_version": "11.1.61",
+  "note": "Vendor-published catalogue facts, not captured from any device. Every entry whose unifi.network.type is uap; the network block is complete.",
+  "script": "testdata/unifi/uidb-uap-extract.py",
+  "source": "usr/lib/unifi/dl/uidb/uidb.json as installed on the isolated work-lab controller",
+  "uidb_json_sha256": "1aad8a71c2a233e269e504bedd93a3ce5a909bcd316430ccb02e8d8a4f85a337",
+  "uidb_version_field": "7d3608d124f5f86d5918655ab67b243ae3837463"
+ },
+ "devices": {
+  "E7": {
+   "minAdoptVersion": {
+    "net": "9.2.87"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.41",
+    "model": "UAPA697",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 11528
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a697",
+    "type": "uap"
+   },
+   "product": "Access Point E7",
+   "shortnames": [
+    "E7",
+    "E7-R",
+    "E7-US"
+   ],
+   "sysid": "a697"
+  },
+  "E7-Audience": {
+   "minAdoptVersion": {
+    "net": "9.2.87"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.45",
+    "model": "UAPA699",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 11528
+     },
+     "na": {
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 8648
+     }
+    },
+    "systemIdHexadecimal": "a699",
+    "type": "uap"
+   },
+   "product": "Access Point E7 Audience",
+   "shortnames": [
+    "E7-Audience",
+    "E7A",
+    "E7-Audience-R",
+    "E7-Audience-US"
+   ],
+   "sysid": "a699"
+  },
+  "E7-Audience-EU": {
+   "minAdoptVersion": {
+    "net": "9.2.87"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": false
+    },
+    "minimumFirmwareRequired": "7.0.45",
+    "model": "UAPA6AB",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 11528
+     },
+     "na": {
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 8648
+     }
+    },
+    "systemIdHexadecimal": "a6ab",
+    "type": "uap"
+   },
+   "product": "Access Point E7 Audience",
+   "shortnames": [
+    "E7-Audience-EU",
+    "E7AEU"
+   ],
+   "sysid": "a6ab"
+  },
+  "E7-Audience-Indoor": {
+   "minAdoptVersion": {
+    "net": "10.0.162"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": false
+    },
+    "minimumFirmwareRequired": "7.0.45",
+    "model": "UAPA6AF",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 11528
+     },
+     "na": {
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 8648
+     }
+    },
+    "systemIdHexadecimal": "a6af",
+    "type": "uap"
+   },
+   "product": "Access Point E7 Audience Indoor",
+   "shortnames": [
+    "E7-Audience-Indoor",
+    "E7AI",
+    "E7-Audience-Indoor-US"
+   ],
+   "sysid": "a6af"
+  },
+  "E7-Campus": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.45",
+    "model": "UAPA698",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 11528
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a698",
+    "type": "uap"
+   },
+   "product": "Access Point E7 Campus",
+   "shortnames": [
+    "E7-Campus",
+    "E7C",
+    "E7-Campus-US"
+   ],
+   "sysid": "a698"
+  },
+  "E7-Campus-EU": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.45",
+    "model": "UAPA6B1",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 12,
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 9,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6b1",
+    "type": "uap"
+   },
+   "product": "Access Point E7 Campus",
+   "shortnames": [
+    "E7-Campus-EU",
+    "E7CEU"
+   ],
+   "sysid": "a6b1"
+  },
+  "E7-Campus-Indoor": {
+   "minAdoptVersion": {
+    "net": "10.0.162"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "E7_SERIES",
+     "REDUNDANT_ETHERNET_PORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": false
+    },
+    "minimumFirmwareRequired": "7.0.45",
+    "model": "UAPA6BC",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 12,
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 11528
+     },
+     "na": {
+      "gain": 9,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 12,
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6bc",
+    "type": "uap"
+   },
+   "product": "Access Point E7 Campus Indoor",
+   "shortnames": [
+    "E7-Campus-Indoor",
+    "E7CI",
+    "E7-Campus-Indoor-US"
+   ],
+   "sysid": "a6bc"
+  },
+  "PICOM2HP": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100,
+    "features": {
+     "zh": true
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "p2N",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 3,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 150
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 150
+     }
+    },
+    "systemIdHexadecimal": "e302",
+    "type": "uap"
+   },
+   "product": "airMAX PicoStation M2",
+   "shortnames": [
+    "P2N",
+    "PICOM2HP",
+    "p2N",
+    "PicoM2-H",
+    "PicoM2-H(EU)",
+    "PicoM2-H(US)",
+    "PicoM2-H-AR",
+    "PicoM2-H-BR",
+    "PicoM2-H-U"
+   ],
+   "sysid": "e302"
+  },
+  "U-LTE": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ULTE",
+     "ACCESS_POINT",
+     "LTE_MODEM",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "ULTE",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 2,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e611",
+    "type": "uap"
+   },
+   "product": "LTE Backup",
+   "shortnames": [
+    "U-LTE",
+    "U-LTE-US",
+    "ULTE",
+    "U-LTE-US-BETA"
+   ],
+   "sysid": "e611"
+  },
+  "U-LTE-Backup Pro (ULTEPEU)": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ULTE",
+     "ACCESS_POINT",
+     "LTE_MODEM",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "ULTEPEU",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 2,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e612",
+    "type": "uap"
+   },
+   "product": "LTE Backup Pro",
+   "shortnames": [
+    "U-LTE-Pro-EU",
+    "ULTEPEU",
+    "U-LTE-Backup Pro-EU"
+   ],
+   "sysid": "e612"
+  },
+  "U-LTE-Backup Pro (ULTEPUS)": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ULTE",
+     "ACCESS_POINT",
+     "LTE_MODEM",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "ULTEPUS",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 2,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e613",
+    "type": "uap"
+   },
+   "product": "LTE Backup Pro",
+   "shortnames": [
+    "U-LTE-Pro-US",
+    "ULTEPUS",
+    "U-LTE-Backup Pro-US",
+    "U-LTE-Backup Pro-US-EA",
+    "U-LTE-Pro"
+   ],
+   "sysid": "e613"
+  },
+  "U6+": {
+   "minAdoptVersion": {
+    "net": "7.3.76"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": false
+    },
+    "minimumFirmwareRequired": "6.4.4",
+    "model": "UAPL6",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a642",
+    "type": "uap"
+   },
+   "product": "Access Point U6+",
+   "shortnames": [
+    "U6+",
+    "UAPL6",
+    "U6+-EA",
+    "U6+-R",
+    "U6+-US",
+    "U6+-US-EA",
+    "U6+-US-R"
+   ],
+   "sysid": "a642"
+  },
+  "U6-Enterprise": {
+   "minAdoptVersion": {
+    "net": "6.3.25"
+   },
+   "network": {
+    "chipset": "f",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "5.55.12",
+    "model": "U6ENT",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 3,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a654",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Enterprise",
+   "shortnames": [
+    "U6-Enterprise",
+    "U6ENT",
+    "U6-Enterprise-EA",
+    "U6-Enterprise-R",
+    "U6-Enterprise-US",
+    "U6-Enterprise-US-EA",
+    "U6-Enterprise-US-R"
+   ],
+   "sysid": "a654"
+  },
+  "U6-Enterprise-IW": {
+   "minAdoptVersion": {
+    "net": "7.1.35"
+   },
+   "network": {
+    "bleServices": [
+     {
+      "configured": "be99fb0e-4457-4d68-a4a4-e419fcfbf1e6",
+      "default": "417f50af-9ec0-4536-b525-06385c9d9fc9"
+     }
+    ],
+    "chipset": "f",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": false,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "5.76.0",
+    "model": "U6ENTIW",
+    "numberOfPorts": 5,
+    "ports": {
+     "standard": 4
+    },
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a656",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Enterprise In-Wall",
+   "shortnames": [
+    "U6-Enterprise-IW",
+    "U6ENTIW",
+    "U6-Enterprise-IW-EA",
+    "U6-Enterprise-IW-R",
+    "U6-Enterprise-IW-US",
+    "U6-Enterprise-IW-US-EA"
+   ],
+   "sysid": "a656"
+  },
+  "U6-Extender (U6EXT)": {
+   "minAdoptVersion": {
+    "net": "6.3.49"
+   },
+   "network": {
+    "chipset": "f",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "WIRELESS_UPLINK_ONLY"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "5.67.0",
+    "model": "U6EXT",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 6,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a653",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Extender",
+   "shortnames": [
+    "U6EXT",
+    "U6-Extender-EU",
+    "U6-Extender-R",
+    "U6-Extender-US",
+    "U6-Extender-US-R"
+   ],
+   "sysid": "a653"
+  },
+  "U6-Extender (UAE6)": {
+   "minAdoptVersion": {
+    "net": "6.3.49"
+   },
+   "network": {
+    "bleServices": [
+     {
+      "configured": "70f9ce41-e4ea-40e7-9ffe-1f42635d3e52",
+      "default": "c1903f50-9391-44a3-9b27-7b5a370da94f"
+     }
+    ],
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "WIRELESS_UPLINK_ONLY"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "5.29.0",
+    "model": "UAE6",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "a613",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Extender",
+   "shortnames": [
+    "UAE6",
+    "U6-Extender-EU-EA",
+    "U6-Extender-US-EA"
+   ],
+   "sysid": "a613"
+  },
+  "U6-IW (U6IW)": {
+   "minAdoptVersion": {
+    "net": "6.3.47"
+   },
+   "network": {
+    "bleServices": [
+     {
+      "configured": "6ffe1fae-7a9e-4f70-bc82-8fcf530f9ddc",
+      "default": "883133c2-2781-4478-aa68-3338e6f3aa3c"
+     }
+    ],
+    "chipset": "f",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "5.66.0",
+    "model": "U6IW",
+    "numberOfPorts": 5,
+    "ports": {
+     "standard": 4
+    },
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a652",
+    "type": "uap"
+   },
+   "product": "Access Point U6 In-Wall",
+   "shortnames": [
+    "U6IW",
+    "U6-IW-R",
+    "U6-IW-US",
+    "U6-IW-US-R"
+   ],
+   "sysid": "a652"
+  },
+  "U6-IW (UAIW6)": {
+   "minAdoptVersion": {
+    "net": "6.3.47"
+   },
+   "network": {
+    "bleServices": [
+     {
+      "configured": "53860c6c-2ca8-450b-9138-6d8fbb300fb5",
+      "default": "f06176a5-109f-45f0-9734-8d3be87f6db8"
+     }
+    ],
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "5.29.0",
+    "model": "UAIW6",
+    "numberOfPorts": 5,
+    "ports": {
+     "standard": 4
+    },
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "a610",
+    "type": "uap"
+   },
+   "product": "Access Point U6 In-Wall",
+   "shortnames": [
+    "UAIW6",
+    "U6-IW-EA",
+    "U6-IW-US-EA"
+   ],
+   "sysid": "a610"
+  },
+  "U6-LR (UALR6v2)": {
+   "minAdoptVersion": {
+    "net": "6.0.45"
+   },
+   "network": {
+    "bleServices": [
+     {
+      "configured": "3e6e0806-6562-4a01-b6cd-e3409c5f9627",
+      "default": "883ff5a6-f60a-4b56-a0a3-9e22bf1b91f2"
+     }
+    ],
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "5.42.0",
+    "model": "UALR6v2",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "a620",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Long-Range",
+   "shortnames": [
+    "UALR6V2",
+    "UALR6v2"
+   ],
+   "sysid": "a620"
+  },
+  "U6-LR (UALR6v3)": {
+   "minAdoptVersion": {
+    "net": "6.0.45"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "5.42.0",
+    "model": "UALR6v3",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "a638",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Long-Range",
+   "shortnames": [
+    "U6-LR",
+    "UALR6V3",
+    "UALR6v3",
+    "U6-LR-R",
+    "U6-LR-US",
+    "U6-LR-US-R"
+   ],
+   "sysid": "a638"
+  },
+  "U6-LR-EA": {
+   "minAdoptVersion": {
+    "net": "7.3.76"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "5.29.0",
+    "model": "UALR6",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "a614",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Long-Range",
+   "shortnames": [
+    "UALR6"
+   ],
+   "sysid": "a614"
+  },
+  "U6-Lite": {
+   "minAdoptVersion": {
+    "net": "6.0.45"
+   },
+   "network": {
+    "bleServices": [
+     {
+      "configured": "5a65862d-604b-4ff1-8177-940aabca7d21",
+      "default": "1e6e3f47-38e5-429c-a94f-01475e44e9d0"
+     }
+    ],
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "5.29.0",
+    "model": "UAL6",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "a612",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Lite",
+   "shortnames": [
+    "U6-Lite",
+    "UAL6",
+    "U6-Lite-R",
+    "U6-Lite-US",
+    "U6-Lite-US-BETA",
+    "U6-Lite-US-R"
+   ],
+   "sysid": "a612"
+  },
+  "U6-Mesh (U6M)": {
+   "minAdoptVersion": null,
+   "network": {
+    "bleServices": [
+     {
+      "configured": "3be3c588-5b16-463d-9d3d-7a1616de451e",
+      "default": "519dbaaa-123c-4ac7-a906-0d38a500bc54"
+     }
+    ],
+    "chipset": "f",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "5.55.10",
+    "model": "U6M",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a651",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Mesh",
+   "shortnames": [
+    "U6M",
+    "U6-Mesh-AR",
+    "U6-Mesh-AU",
+    "U6-Mesh-BR",
+    "U6-Mesh-EU",
+    "U6-Mesh-R",
+    "U6-Mesh-UK",
+    "U6-Mesh-US",
+    "U6-Mesh-US-R"
+   ],
+   "sysid": "a651"
+  },
+  "U6-Mesh (UAM6)": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL",
+     "POLE",
+     "TABLE"
+    ],
+    "minimumFirmwareRequired": "5.29.0",
+    "model": "UAM6",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "a611",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Mesh",
+   "shortnames": [
+    "U6-Mesh",
+    "UAM6",
+    "U6-Mesh-EU-EA",
+    "U6-Mesh-US-EA"
+   ],
+   "sysid": "a611"
+  },
+  "U6-Mesh-Pro": {
+   "minAdoptVersion": {
+    "net": "8.1.127"
+   },
+   "network": {
+    "chipset": "f",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": false,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "WALL",
+     "POLE"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U6MP",
+    "numberOfPorts": 2,
+    "radios": {
+     "na": {
+      "gain": 3,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a6a1",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Mesh Pro",
+   "shortnames": [
+    "U6 Mesh Pro",
+    "U6-Mesh-Pro",
+    "U6MP",
+    "U6-Mesh-Pro-AR",
+    "U6-Mesh-Pro-AU",
+    "U6-Mesh-Pro-BR",
+    "U6-Mesh-Pro-EU",
+    "U6-Mesh-Pro-R",
+    "U6-Mesh-Pro-UK",
+    "U6-Mesh-Pro-US"
+   ],
+   "sysid": "a6a1"
+  },
+  "U6-PLUS-LR": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": false
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "6.4.4",
+    "model": "UALRPL6",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a643",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Long-Range+",
+   "shortnames": [
+    "U6-PLUS-LR",
+    "UALRPL6",
+    "U6+LR-EA",
+    "U6+LR-US-EA",
+    "U6-LR+"
+   ],
+   "sysid": "a643"
+  },
+  "U6-Pro": {
+   "minAdoptVersion": {
+    "net": "6.1.52"
+   },
+   "network": {
+    "bleServices": [
+     {
+      "configured": "892d0802-4ac4-429b-b937-d0e604ebdee7",
+      "default": "03cb814b-0000-40df-9d6f-7c8271da8a89"
+     }
+    ],
+    "chipset": "f",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "5.44.1",
+    "model": "UAP6MP",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 6,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 2400
+     },
+     "ng": {
+      "gain": 6,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 570
+     }
+    },
+    "systemIdHexadecimal": "a650",
+    "type": "uap"
+   },
+   "product": "Access Point U6 Pro",
+   "shortnames": [
+    "U6-Pro",
+    "UAP6MP",
+    "U6-Pro-BETA",
+    "U6-Pro-R",
+    "U6-Pro-US",
+    "U6-Pro-US-BETA",
+    "U6-Pro-US-R"
+   ],
+   "sysid": "a650"
+  },
+  "U7-IW": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6A5",
+    "numberOfPorts": 3,
+    "ports": {
+     "standard": 2
+    },
+    "radios": {
+     "na": {
+      "gain": 8,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6a5",
+    "type": "uap"
+   },
+   "product": "Access Point U7 In Wall",
+   "shortnames": [
+    "G7IW",
+    "U7-In-Wall",
+    "U7-IW",
+    "U7-IW-R",
+    "U7-IW-US"
+   ],
+   "sysid": "a6a5"
+  },
+  "U7-Industrial": {
+   "minAdoptVersion": {
+    "net": "10.5.0"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6BE",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 5,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6be",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Industrial",
+   "shortnames": [
+    "U7-Industrial",
+    "U7I",
+    "U7-Industrial-US"
+   ],
+   "sysid": "a6be"
+  },
+  "U7-LR": {
+   "minAdoptVersion": {
+    "net": "9.1.120"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": false
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6B3",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6b3",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Long-Range",
+   "shortnames": [
+    "G7LRv2",
+    "U7-LR-R",
+    "U7-LR-US"
+   ],
+   "sysid": "a6b3"
+  },
+  "U7-Lite": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA693",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 5,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a693",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Lite",
+   "shortnames": [
+    "G7LT",
+    "U7-Lite",
+    "U7-Lite-R",
+    "U7-Lite-US"
+   ],
+   "sysid": "a693"
+  },
+  "U7-Mesh": {
+   "minAdoptVersion": {
+    "net": "10.1.85"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.64",
+    "model": "UAPA69E",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 2162
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a69e",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Mesh",
+   "shortnames": [
+    "U7-Mesh",
+    "U7M",
+    "U7-Mesh-AR",
+    "U7-Mesh-AU",
+    "U7-Mesh-BR",
+    "U7-Mesh-EU",
+    "U7-Mesh-UK",
+    "U7-Mesh-US"
+   ],
+   "sysid": "a69e"
+  },
+  "U7-Mesh-Wall": {
+   "minAdoptVersion": {
+    "net": "10.5.0"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "THREAD_BORDER_ROUTER",
+     "WIRELESS_UPLINK_ONLY"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6BF",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 6,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 6,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6bf",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Mesh Wall",
+   "shortnames": [
+    "U7-Mesh-Wall",
+    "U7MW"
+   ],
+   "sysid": "a6bf"
+  },
+  "U7-Outdoor": {
+   "minAdoptVersion": {
+    "net": "8.2.93"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UKPW",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 13,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 8,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a688",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Outdoor",
+   "shortnames": [
+    "UK-Pro",
+    "UKPW",
+    "U7-Outdoor",
+    "U7-Outdoor-R",
+    "U7-Outdoor-US",
+    "U7-Outdoor-US-R"
+   ],
+   "sysid": "a688"
+  },
+  "U7-Pro": {
+   "minAdoptVersion": {
+    "net": "8.0.28"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "U7PRO",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 3,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a682",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro",
+   "shortnames": [
+    "U7-Pro",
+    "U7PRO",
+    "U7-Pro-5",
+    "U7-Pro-R",
+    "U7-Pro-US",
+    "U7-Pro-US-R"
+   ],
+   "sysid": "a682"
+  },
+  "U7-Pro-Max": {
+   "minAdoptVersion": {
+    "net": "8.2.93"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "U7PROMAX",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a696",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro Max",
+   "shortnames": [
+    "U7-Pro-Max",
+    "U7PROMAX",
+    "U7-Pro-Max-R",
+    "U7-Pro-Max-US",
+    "U7-Pro-Max-US-R"
+   ],
+   "sysid": "a696"
+  },
+  "U7-Pro-Outdoor": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.64",
+    "model": "UAPA6A6",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6a6",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro Outdoor",
+   "shortnames": [
+    "U7-Pro-Outdoor",
+    "U7 Pro Outdoor",
+    "U7PO",
+    "U7-Pro-Outdoor-R",
+    "U7-Pro-Outdoor-US"
+   ],
+   "sysid": "a6a6"
+  },
+  "U7-Pro-Outdoor-EU": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "minimumFirmwareRequired": "7.0.64",
+    "model": "UAPA6B0",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6b0",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro Outdoor",
+   "shortnames": [
+    "U7-Pro-Outdoor-EU",
+    "U7 Pro Outdoor EU",
+    "U7POEU"
+   ],
+   "sysid": "a6b0"
+  },
+  "U7-Pro-Wall": {
+   "minAdoptVersion": {
+    "net": "8.1.113"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 2500,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "U7PIW",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 3,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a686",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro Wall",
+   "shortnames": [
+    "U7-Pro-IW",
+    "U7PIW",
+    "U7-Pro-W",
+    "U7-Pro-Wall",
+    "U7-Pro-Wall-R",
+    "U7-Pro-Wall-US",
+    "U7-Pro-Wall-US-R"
+   ],
+   "sysid": "a686"
+  },
+  "U7-Pro-XG": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6A9",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6a9",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro XG",
+   "shortnames": [
+    "U7PROXG",
+    "U7-Pro-XG",
+    "U7-Pro-XG-R",
+    "U7-Pro-XG-US"
+   ],
+   "sysid": "a6a9"
+  },
+  "U7-Pro-XG-B": {
+   "minAdoptVersion": {
+    "net": "9.1.120"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6AE",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6ae",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro XG",
+   "shortnames": [
+    "U7PROXGB",
+    "U7-Pro-XG-B",
+    "U7-Pro-XG-B-US"
+   ],
+   "sysid": "a6ae"
+  },
+  "U7-Pro-XG-Wall": {
+   "minAdoptVersion": {
+    "net": "10.0.162"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "ax": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6BA",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 26,
+      "maxSpeedMegabitsPerSecond": 4324
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6ba",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro XG Wall",
+   "shortnames": [
+    "U7-Pro-XG-Wall",
+    "U7PROXGW",
+    "U7-Pro-XG-Wall-R",
+    "U7-Pro-XG-Wall-US"
+   ],
+   "sysid": "a6ba"
+  },
+  "U7-Pro-XGS": {
+   "minAdoptVersion": {
+    "net": "9.0.114"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6A4",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6a4",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro XGS",
+   "shortnames": [
+    "U7PROXGS",
+    "U7-Pro-XGS",
+    "U7-Pro-XGS-R",
+    "U7-Pro-XGS-US"
+   ],
+   "sysid": "a6a4"
+  },
+  "U7-Pro-XGS-B": {
+   "minAdoptVersion": {
+    "net": "9.1.120"
+   },
+   "network": {
+    "chipset": "r",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 10000,
+    "features": {
+     "atfDisabled": true,
+     "ax": true,
+     "bandsteer": true,
+     "be": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "7.0.0",
+    "model": "UAPA6AC",
+    "numberOfPorts": 1,
+    "radios": {
+     "6e": {
+      "gain": 6,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 5765
+     },
+     "na": {
+      "gain": 6,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 8648
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 688
+     }
+    },
+    "systemIdHexadecimal": "a6ac",
+    "type": "uap"
+   },
+   "product": "Access Point U7 Pro XGS",
+   "shortnames": [
+    "U7PROXGSB",
+    "U7-Pro-XGS-B",
+    "U7-Pro-XGS-B-US"
+   ],
+   "sysid": "a6ac"
+  },
+  "UAP": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U2S48",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 0,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e542",
+    "type": "uap"
+   },
+   "product": "Access Point",
+   "shortnames": [
+    "BZ2",
+    "UAP",
+    "U2S48",
+    "UAP CN",
+    "UAP(EU)",
+    "UAP(US)",
+    "UAP-3",
+    "UAP-3 CN",
+    "UAP-3(EU)",
+    "UAP-3(US)",
+    "UAP-3-AR",
+    "UAP-3-BR",
+    "UAP-3-U",
+    "UAP-AR",
+    "UAP-BR",
+    "UAP-Bulk",
+    "UAP-NP",
+    "UAP-U"
+   ],
+   "sysid": "e542"
+  },
+  "UAP-AC": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "g",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "brcm": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7Ev2",
+    "numberOfPorts": 2,
+    "radios": {
+     "na": {
+      "gain": 3,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 1300
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e920",
+    "type": "uap"
+   },
+   "product": "Access Point AC",
+   "shortnames": [
+    "U7E",
+    "UAP-AC",
+    "U7EV2",
+    "U7Ev2",
+    "U7ev2",
+    "UAP-AC CN",
+    "UAP-AC(EU)",
+    "UAP-AC(US)",
+    "UAP-AC-3",
+    "UAP-AC-3 CN",
+    "UAP-AC-3(EU)",
+    "UAP-AC-3(US)",
+    "UAP-AC-3-AR",
+    "UAP-AC-3-BR",
+    "UAP-AC-3-U",
+    "UAP-AC-AR",
+    "UAP-AC-BR",
+    "UAP-AC-U"
+   ],
+   "sysid": "e920"
+  },
+  "UAP-AC-EDU": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7EDU",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 3,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 1300
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e547",
+    "type": "uap"
+   },
+   "product": "Access Point AC EDU",
+   "shortnames": [
+    "U7EDU",
+    "UAP-AC-EDU",
+    "UAP-AC-EDU-4",
+    "UAP-AC-EDU-4-EU",
+    "UAP-AC-EDU-4-US",
+    "UAP-AC-EDU-AR",
+    "UAP-AC-EDU-BR",
+    "UAP-AC-EDU-EU",
+    "UAP-AC-EDU-U",
+    "UAP-AC-EDU-US"
+   ],
+   "sysid": "e547"
+  },
+  "UAP-AC-HD": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "d",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7HD",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 800
+     }
+    },
+    "systemIdHexadecimal": "e530",
+    "type": "uap"
+   },
+   "product": "Access Point AC HD",
+   "shortnames": [
+    "U7HD",
+    "UAP-AC-HD",
+    "UniFi AC HD",
+    "UAP-AC-HD-5",
+    "UAP-AC-HD-5-US",
+    "UAP-AC-HD-AR",
+    "UAP-AC-HD-AU",
+    "UAP-AC-HD-BR",
+    "UAP-AC-HD-EU",
+    "UAP-AC-HD-U",
+    "UAP-AC-HD-US"
+   ],
+   "sysid": "e530"
+  },
+  "UAP-AC-IW": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7IW",
+    "numberOfPorts": 3,
+    "ports": {
+     "standard": 2
+    },
+    "radios": {
+     "na": {
+      "gain": 1,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 867
+     },
+     "ng": {
+      "gain": 2,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e587",
+    "type": "uap"
+   },
+   "product": "Access Point AC In-Wall",
+   "shortnames": [
+    "U7IW",
+    "UAP-AC-IW",
+    "UniFi AC In Wall",
+    "UAP-AC-IW-5",
+    "UAP-AC-IW-5-US",
+    "UAP-AC-IW-US"
+   ],
+   "sysid": "e587"
+  },
+  "UAP-AC-IW-Pro": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7IWP",
+    "numberOfPorts": 3,
+    "ports": {
+     "standard": 2
+    },
+    "radios": {
+     "na": {
+      "gain": 6,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 1300
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e597",
+    "type": "uap"
+   },
+   "product": "Access Point AC In-Wall Pro",
+   "shortnames": [
+    "U7IWP",
+    "UAP-AC-IW-Pro",
+    "UniFi AC In Wall AP Pro",
+    "UAP-AC-IW-PRO",
+    "UAP-AC-IW-PRO-5",
+    "UAP-AC-IW-PRO-5-US",
+    "UAP-AC-IW-PRO-US"
+   ],
+   "sysid": "e597"
+  },
+  "UAP-AC-LITE": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7LT",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 867
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e517",
+    "type": "uap"
+   },
+   "product": "Access Point AC Lite",
+   "shortnames": [
+    "U7LT",
+    "UAP-AC-LITE",
+    "UAP-AC-LITE-5",
+    "UAP-AC-LITE-5-EU",
+    "UAP-AC-LITE-5-US",
+    "UAP-AC-LITE-AR",
+    "UAP-AC-LITE-AU",
+    "UAP-AC-LITE-BR",
+    "UAP-AC-LITE-EU",
+    "UAP-AC-LITE-U",
+    "UAP-AC-LITE-US"
+   ],
+   "sysid": "e517"
+  },
+  "UAP-AC-LR": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7LR",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 3,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 867
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e527",
+    "type": "uap"
+   },
+   "product": "Access Point AC Long-Range",
+   "shortnames": [
+    "U7LR",
+    "UAP-AC-LR",
+    "UAP-AC-LR-5",
+    "UAP-AC-LR-5-EU",
+    "UAP-AC-LR-5-US",
+    "UAP-AC-LR-AR",
+    "UAP-AC-LR-AU",
+    "UAP-AC-LR-BR",
+    "UAP-AC-LR-EU",
+    "UAP-AC-LR-U",
+    "UAP-AC-LR-US"
+   ],
+   "sysid": "e527"
+  },
+  "UAP-AC-M": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "WALL",
+     "POLE"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7MSH",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 867
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e557",
+    "type": "uap"
+   },
+   "product": "Access Point AC Mesh",
+   "shortnames": [
+    "U7MSH",
+    "UAP-AC-M",
+    "UAP-AC-M-5",
+    "UAP-AC-M-5-US",
+    "UAP-AC-M-AR",
+    "UAP-AC-M-AU",
+    "UAP-AC-M-BR",
+    "UAP-AC-M-EU",
+    "UAP-AC-M-R",
+    "UAP-AC-M-U",
+    "UAP-AC-M-US"
+   ],
+   "sysid": "e557"
+  },
+  "UAP-AC-M-PRO": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "WALL",
+     "POLE"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7MP",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 8,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 1300
+     },
+     "ng": {
+      "gain": 8,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e567",
+    "type": "uap"
+   },
+   "product": "Access Point AC Mesh Pro",
+   "shortnames": [
+    "U7MP",
+    "UAP-AC-M-PRO",
+    "UAP-AC-M-PRO-5",
+    "UAP-AC-M-PRO-5-US",
+    "UAP-AC-M-PRO-AR",
+    "UAP-AC-M-PRO-AU",
+    "UAP-AC-M-PRO-BR",
+    "UAP-AC-M-PRO-EU",
+    "UAP-AC-M-PRO-U",
+    "UAP-AC-M-PRO-US"
+   ],
+   "sysid": "e567"
+  },
+  "UAP-AC-Outdoor": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "g",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "brcm": true,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "WALL",
+     "POLE"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7O",
+    "numberOfPorts": 2,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 24,
+      "maxSpeedMegabitsPerSecond": 1300
+     },
+     "ng": {
+      "gain": 4,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e910",
+    "type": "uap"
+   },
+   "product": "Access Point AC Outdoor",
+   "shortnames": [
+    "U7O",
+    "UAP-AC-Outdoor",
+    "UAP-AC Outdoor",
+    "UAP-AC Outdoor CN",
+    "UAP-AC Outdoor(EU)",
+    "UAP-AC Outdoor(US)",
+    "UAP-AC Outdoor-AR",
+    "UAP-AC Outdoor-BR",
+    "UAP-AC Outdoor-U"
+   ],
+   "sysid": "e910"
+  },
+  "UAP-AC-Pro": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7PG2",
+    "numberOfPorts": 2,
+    "radios": {
+     "na": {
+      "gain": 3,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 1300
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 22,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e537",
+    "type": "uap"
+   },
+   "product": "Access Point AC Pro",
+   "shortnames": [
+    "U7PG2",
+    "UAP-AC-Pro",
+    "UniFi AC PRO",
+    "UAP-AC-PRO",
+    "UAP-AC-PRO-3",
+    "UAP-AC-PRO-3-US",
+    "UAP-AC-PRO-5",
+    "UAP-AC-PRO-5-EU",
+    "UAP-AC-PRO-5-US",
+    "UAP-AC-PRO-AR",
+    "UAP-AC-PRO-AU",
+    "UAP-AC-PRO-BR",
+    "UAP-AC-PRO-E",
+    "UAP-AC-PRO-E-US",
+    "UAP-AC-PRO-EU",
+    "UAP-AC-PRO-JP",
+    "UAP-AC-PRO-U",
+    "UAP-AC-PRO-US"
+   ],
+   "sysid": "e537"
+  },
+  "UAP-AC-SHD": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "d",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "airTime": true,
+     "airView": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7SHD",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 8,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     },
+     "ng": {
+      "gain": 6,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 800
+     }
+    },
+    "systemIdHexadecimal": "e540",
+    "type": "uap"
+   },
+   "product": "Access Point AC SHD",
+   "shortnames": [
+    "U7SHD",
+    "UAP-AC-SHD",
+    "U7SHDv2",
+    "UAP-AC-SHD-5",
+    "UAP-AC-SHD-5-US",
+    "UAP-AC-SHD-AR",
+    "UAP-AC-SHD-BR",
+    "UAP-AC-SHD-EU",
+    "UAP-AC-SHD-US"
+   ],
+   "sysid": "e540"
+  },
+  "UAP-BeaconHD": {
+   "minAdoptVersion": {
+    "net": "8.2.61"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT",
+     "WIRELESS_UPLINK_ONLY"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "atfDisabled": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "UDMB",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "ec25",
+    "type": "uap"
+   },
+   "product": "Access Point BeaconHD",
+   "shortnames": [
+    "UAP-BeaconHD",
+    "UDMB",
+    "UAP-BeaconHD-US",
+    "UDM-B"
+   ],
+   "sysid": "ec25"
+  },
+  "UAP-FlexHD": {
+   "minAdoptVersion": {
+    "net": "6.0.45"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "atfDisabled": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "WALL",
+     "POLE",
+     "TABLE"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "UFLHD",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "ec26",
+    "type": "uap"
+   },
+   "product": "Access Point FlexHD",
+   "shortnames": [
+    "UAP-FlexHD",
+    "UFLHD",
+    "UAP-FlexHD-AR",
+    "UAP-FlexHD-AU",
+    "UAP-FlexHD-BR",
+    "UAP-FlexHD-EU",
+    "UAP-FlexHD-US",
+    "UAP-FlexHD-US-BETA"
+   ],
+   "sysid": "ec26"
+  },
+  "UAP-IW": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100,
+    "features": {
+     "zh": true
+    },
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U2IW",
+    "numberOfPorts": 3,
+    "ports": {
+     "standard": 2
+    },
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 150
+     },
+     "ng": {
+      "gain": 1,
+      "maxPower": 18,
+      "maxSpeedMegabitsPerSecond": 150
+     }
+    },
+    "systemIdHexadecimal": "e592",
+    "type": "uap"
+   },
+   "product": "Access Point In-Wall",
+   "shortnames": [
+    "U2IW",
+    "UAP-IW",
+    "UniFi AP In Wall",
+    "UAP-IW-5",
+    "UAP-IW-5-US",
+    "UAP-IW-US"
+   ],
+   "sysid": "e592"
+  },
+  "UAP-IW-HD": {
+   "minAdoptVersion": {
+    "net": "6.0.45"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "ACCESS_POINT_SWITCH",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "atfDisabled": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "WALL"
+    ],
+    "hybrid": "uap+usw",
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "UHDIW",
+    "numberOfPorts": 5,
+    "ports": {
+     "standard": 4
+    },
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "ec22",
+    "type": "uap"
+   },
+   "product": "Access Point In-Wall HD",
+   "shortnames": [
+    "UAP-IW-HD",
+    "UHDIW",
+    "UAP-IW-HD-US"
+   ],
+   "sysid": "ec22"
+  },
+  "UAP-LR": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U2L48",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 0,
+      "maxPower": 29,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e552",
+    "type": "uap"
+   },
+   "product": "Access Point Long-Range",
+   "shortnames": [
+    "BZ2LR",
+    "UAP-LR",
+    "U2L48",
+    "UAP-LR CN",
+    "UAP-LR(EU)",
+    "UAP-LR(US)",
+    "UAP-LR-3",
+    "UAP-LR-3 CN",
+    "UAP-LR-3(EU)",
+    "UAP-LR-3(US)",
+    "UAP-LR-3-AR",
+    "UAP-LR-3-BR",
+    "UAP-LR-3-U",
+    "UAP-LR-AR",
+    "UAP-LR-BR",
+    "UAP-LR-Bulk",
+    "UAP-LR-U"
+   ],
+   "sysid": "e552"
+  },
+  "UAP-LRv2": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100,
+    "features": {
+     "zh": true
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U2Lv2",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 28,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e582",
+    "type": "uap"
+   },
+   "product": "Access Point Long-Range",
+   "shortnames": [
+    "U2LV2",
+    "U2Lv2",
+    "UAP-LRv2"
+   ],
+   "sysid": "e582"
+  },
+  "UAP-Outdoor": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100,
+    "features": {
+     "outdoorModeSupport": true,
+     "zh": true
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U2O",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 6,
+      "maxPower": 28,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e532",
+    "type": "uap"
+   },
+   "product": "Access Point Outdoor",
+   "shortnames": [
+    "U2O",
+    "UAP-Outdoor",
+    "UniFi AP Outdoor",
+    "UniFi Mesh Outdoor",
+    "UAP-Outdoor(EU)",
+    "UAP-Outdoor(US)",
+    "UAP-Outdoor-AR",
+    "UAP-Outdoor-BR",
+    "UAP-Outdoor-U"
+   ],
+   "sysid": "e532"
+  },
+  "UAP-Outdoor+": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100,
+    "features": {
+     "outdoorModeSupport": true,
+     "zh": true
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U2HSR",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e562",
+    "type": "uap"
+   },
+   "product": "Access Point Outdoor+",
+   "shortnames": [
+    "U2HSR",
+    "UAP-Outdoor+",
+    "UAP-Outdoor+ AR",
+    "UAP-Outdoor+ BR",
+    "UAP-Outdoor+ CN",
+    "UAP-Outdoor+ EU",
+    "UAP-Outdoor+ U",
+    "UAP-Outdoor+ US"
+   ],
+   "sysid": "e562"
+  },
+  "UAP-Outdoor-5": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100,
+    "features": {
+     "dfs": true,
+     "outdoorModeSupport": true,
+     "zh": true
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U5O",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 6,
+      "maxPower": 27,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e515",
+    "type": "uap"
+   },
+   "product": "Access Point Outdoor 5",
+   "shortnames": [
+    "U5O",
+    "UAP-Outdoor-5",
+    "UAP-Outdoor-5 CN",
+    "UAP-Outdoor-5(EU)",
+    "UAP-Outdoor-5(US)",
+    "UAP-Outdoor-5-AR",
+    "UAP-Outdoor-5-BR",
+    "UAP-Outdoor-5-U"
+   ],
+   "sysid": "e515"
+  },
+  "UAP-Pro": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "bandsteer": true,
+     "dfs": true,
+     "zh": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7P",
+    "numberOfPorts": 2,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 5,
+      "maxPower": 30,
+      "maxSpeedMegabitsPerSecond": 450
+     }
+    },
+    "systemIdHexadecimal": "e507",
+    "type": "uap"
+   },
+   "product": "Access Point Pro",
+   "shortnames": [
+    "U7P",
+    "UAP-Pro",
+    "UAP-Pro CN",
+    "UAP-Pro(EU)",
+    "UAP-Pro(US)",
+    "UAP-Pro-3",
+    "UAP-Pro-3 CN",
+    "UAP-Pro-3(EU)",
+    "UAP-Pro-3(US)",
+    "UAP-Pro-3-AR",
+    "UAP-Pro-3-BR",
+    "UAP-Pro-3-U",
+    "UAP-Pro-AR",
+    "UAP-Pro-BR",
+    "UAP-Pro-U"
+   ],
+   "sysid": "e507"
+  },
+  "UAP-XG": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "d",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "WALL",
+     "POLE"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "UCXG",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 8,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     },
+     "ng": {
+      "gain": 6,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 800
+     }
+    },
+    "systemIdHexadecimal": "e560",
+    "type": "uap"
+   },
+   "product": "Access Point XG",
+   "shortnames": [
+    "UAP-XG",
+    "UCXG",
+    "UAP-XG-AR",
+    "UAP-XG-AU",
+    "UAP-XG-BR",
+    "UAP-XG-EU",
+    "UAP-XG-US"
+   ],
+   "sysid": "e560"
+  },
+  "UAP-nanoHD": {
+   "minAdoptVersion": {
+    "net": "6.0.45"
+   },
+   "network": {
+    "chipset": "c",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "atfDisabled": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7NHD",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "ec20",
+    "type": "uap"
+   },
+   "product": "Access Point Nano HD",
+   "shortnames": [
+    "U7NHD",
+    "UAP-nanoHD",
+    "UAP-nanoHD-3",
+    "UAP-nanoHD-3-US",
+    "UAP-nanoHD-5",
+    "UAP-nanoHD-5-US",
+    "UAP-nanoHD-AR",
+    "UAP-nanoHD-AU",
+    "UAP-nanoHD-BR",
+    "UAP-nanoHD-EU",
+    "UAP-nanoHD-JP",
+    "UAP-nanoHD-R",
+    "UAP-nanoHD-US"
+   ],
+   "sysid": "ec20"
+  },
+  "UAPv2": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 100,
+    "features": {
+     "zh": true
+    },
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U2Sv2",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 300
+     },
+     "ng": {
+      "gain": 0,
+      "maxPower": 23,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "e572",
+    "type": "uap"
+   },
+   "product": "Access Point",
+   "shortnames": [
+    "U2SV2",
+    "U2Sv2",
+    "UAPv2"
+   ],
+   "sysid": "e572"
+  },
+  "UK-Ultra": {
+   "minAdoptVersion": {
+    "net": "7.5.187"
+   },
+   "network": {
+    "chipset": "b",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "CEILING",
+     "WALL",
+     "POLE",
+     "TABLE"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "U7UKU",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 4,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 867
+     },
+     "ng": {
+      "gain": 3,
+      "maxPower": 20,
+      "maxSpeedMegabitsPerSecond": 300
+     }
+    },
+    "systemIdHexadecimal": "dca8",
+    "type": "uap"
+   },
+   "product": "Swiss Army Knife",
+   "shortnames": [
+    "U7UKU",
+    "UK-Ultra",
+    "UK-Ultra-R",
+    "UK-Ultra-US"
+   ],
+   "sysid": "dca8"
+  },
+  "USP-Plug": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "o",
+    "deviceCapabilities": [
+     "SMART_POWER",
+     "ACCESS_POINT",
+     "SMART_OUTLET",
+     "MCU_BASED",
+     "AUTOLINK_ELEMENT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "minimumFirmwareRequired": "1.1.0",
+    "model": "UP1",
+    "numberOfPorts": 1,
+    "outletsDiagram": [
+     "01"
+    ],
+    "primaryOutletGroupCount": 1,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 72
+     },
+     "ng": {
+      "maxSpeedMegabitsPerSecond": 72
+     }
+    },
+    "systemIdHexadecimal": "ee73",
+    "type": "uap"
+   },
+   "product": "SmartPower Plug",
+   "shortnames": [
+    "UP1",
+    "USP-Plug",
+    "USP-Plug-US"
+   ],
+   "sysid": "ee73"
+  },
+  "USP-Strip": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "o",
+    "deviceCapabilities": [
+     "SMART_POWER",
+     "ACCESS_POINT",
+     "SMART_OUTLET",
+     "MCU_BASED",
+     "AUTOLINK_ELEMENT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "minimumFirmwareRequired": "2.0.0",
+    "model": "UP6",
+    "numberOfPorts": 1,
+    "outlets": {
+     "standard": 6,
+     "usb": [
+      7
+     ]
+    },
+    "outletsDiagram": [
+     "01 03 05 07 07",
+     "02 04 06 07 07"
+    ],
+    "primaryOutletGroupCount": 7,
+    "radios": {
+     "na": {
+      "maxSpeedMegabitsPerSecond": 72
+     },
+     "ng": {
+      "maxSpeedMegabitsPerSecond": 72
+     }
+    },
+    "systemIdHexadecimal": "ee74",
+    "type": "uap"
+   },
+   "product": "SmartPower Strip",
+   "shortnames": [
+    "UP6",
+    "USP-Strip",
+    "USP-Strip-US"
+   ],
+   "sysid": "ee74"
+  },
+  "UWB-XG": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "d",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2,
+     "outdoorModeSupport": true
+    },
+    "formFactor": [
+     "DESKTOP"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "UXSDM",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 10,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     }
+    },
+    "systemIdHexadecimal": "e580",
+    "type": "uap"
+   },
+   "product": "WiFi BaseStation XG",
+   "shortnames": [
+    "UWB-XG",
+    "UXSDM",
+    "UWB-XG-AR",
+    "UWB-XG-EU",
+    "UWB-XG-US"
+   ],
+   "sysid": "e580"
+  },
+  "UWB-XG-BK": {
+   "minAdoptVersion": null,
+   "network": {
+    "chipset": "d",
+    "deviceCapabilities": [
+     "ACCESS_POINT",
+     "HAS_CLIENTS",
+     "VPORT"
+    ],
+    "ethernetMaxSpeedMegabitsPerSecond": 1000,
+    "features": {
+     "ac": true,
+     "bandsteer": true,
+     "gen": 2
+    },
+    "formFactor": [
+     "DESKTOP"
+    ],
+    "minimumFirmwareRequired": "4.0.6",
+    "model": "UXBSDM",
+    "numberOfPorts": 1,
+    "radios": {
+     "na": {
+      "gain": 10,
+      "maxPower": 25,
+      "maxSpeedMegabitsPerSecond": 1733
+     }
+    },
+    "systemIdHexadecimal": "e585",
+    "type": "uap"
+   },
+   "product": "WiFi BaseStation XG",
+   "shortnames": [
+    "UWB-XG-BK",
+    "UXBSDM"
+   ],
+   "sysid": "e585"
+  }
+ }
+}

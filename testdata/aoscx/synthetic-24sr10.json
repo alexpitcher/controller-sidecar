@@ -1,0 +1,323 @@
+{
+ "_provenance": "SYNTHETIC. Hand-authored by the project on 2026-11-13. Field names/units follow HPE AOS-CX REST v10.18 reference (see internal/aoscx). Not captured from any device. No real identifiers. 2026-11-13 update: added type, hw_intf_info.max_speed and statistics.rx_bytes/tx_bytes (field names from the AOS-CX REST v10.18 reference); values are invented.",
+ "interfaces": {
+  "1/1/1": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_speed": 10000000000,
+   "link_state": "up",
+   "statistics": {
+    "rx_bytes": 123456789012,
+    "tx_bytes": 987654321098
+   },
+   "type": "system"
+  },
+  "1/1/10": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/11": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/12": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/13": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/14": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/15": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/16": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/17": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/18": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/19": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/2": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_speed": 2500000000,
+   "link_state": "up",
+   "statistics": {
+    "rx_bytes": 5000000,
+    "tx_bytes": 7000000
+   },
+   "type": "system"
+  },
+  "1/1/20": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/21": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/22": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/25": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "50000"
+   },
+   "link_speed": 10000000000,
+   "link_state": "up",
+   "type": "system"
+  },
+  "1/1/26": {
+   "admin": "down",
+   "admin_state": "down",
+   "hw_intf_info": {
+    "max_speed": "50000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/27": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "25000"
+   },
+   "link_speed": 25000000000,
+   "link_state": "up",
+   "statistics": {
+    "rx_bytes": 9999999999,
+    "tx_bytes": 8888888888
+   },
+   "type": "system"
+  },
+  "1/1/28": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "25000"
+   },
+   "link_speed": 25000000000,
+   "link_state": "up",
+   "type": "system"
+  },
+  "1/1/3": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "statistics": {
+    "rx_bytes": 42,
+    "tx_bytes": 0
+   },
+   "type": "system"
+  },
+  "1/1/4": {
+   "admin": "down",
+   "admin_state": "down",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/5": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_speed": 10000000000,
+   "link_state": "up",
+   "type": "system"
+  },
+  "1/1/6": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_speed": 1000000000,
+   "link_state": "up",
+   "type": "system"
+  },
+  "1/1/7": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/8": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "1/1/9": {
+   "admin_state": "up",
+   "hw_intf_info": {
+    "max_speed": "10000"
+   },
+   "link_state": "down",
+   "type": "system"
+  },
+  "2/1/1": {
+   "admin_state": "up",
+   "link_state": "down",
+   "type": "system"
+  },
+  "lag1": {
+   "admin_state": "up",
+   "link_speed": 50000000000,
+   "link_state": "up",
+   "type": "system"
+  }
+ },
+ "poe": {
+  "1/1/1": {
+   "measurements": {
+    "power_drawn": 23.1
+   },
+   "power_mgmt": {
+    "port": {
+     "pse_allocated_power": 30.0
+    }
+   },
+   "status": {
+    "port": {
+     "powering_status": "delivering"
+    }
+   }
+  },
+  "1/1/2": {
+   "measurements": {
+    "power_drawn": 7.4
+   },
+   "power_mgmt": {
+    "port": {
+     "pse_allocated_power": 15.4
+    }
+   },
+   "status": {
+    "port": {
+     "powering_status": "delivering"
+    }
+   }
+  },
+  "1/1/3": {
+   "measurements": {
+    "power_drawn": 0.0
+   },
+   "power_mgmt": {
+    "port": {
+     "pse_allocated_power": 0.0
+    }
+   },
+   "status": {
+    "port": {
+     "powering_status": "searching"
+    }
+   }
+  },
+  "1/1/4": {
+   "status": {
+    "port": {
+     "powering_status": "disabled"
+    }
+   }
+  },
+  "1/1/5": {
+   "measurements": {
+    "power_drawn": 0.0
+   },
+   "power_mgmt": {
+    "port": {
+     "pse_allocated_power": 0.0
+    }
+   },
+   "status": {
+    "port": {
+     "powering_status": "denied"
+    }
+   }
+  },
+  "1/1/6": {
+   "measurements": {
+    "power_drawn": 4.2
+   }
+  }
+ }
+}

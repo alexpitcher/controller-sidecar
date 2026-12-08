@@ -1,0 +1,220 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alexpitcher/controller-sidecar/internal/config"
+)
+
+const mistDir = "../../testdata/mist"
+
+func apOpts(t *testing.T) labOpts {
+	o := goodOpts(t)
+	o.WithAP, o.APIP, o.APMAC, o.MistFixtureDir = true, "10.0.0.10", "02:00:00:aa:00:08", mistDir
+	return o
+}
+
+func TestAPPlanRefusals(t *testing.T) {
+	if _, err := planLab(apOpts(t)); err != nil {
+		t.Fatalf("good AP options must plan: %v", err)
+	}
+	seed := filepath.Join(t.TempDir(), "seed")
+	os.WriteFile(seed, []byte("an-example-seed-value\n"), 0o600)
+
+	cases := map[string]struct {
+		mut  func(*labOpts)
+		want string
+	}{
+		"no ap ip":            {func(o *labOpts) { o.APIP = "" }, "-ap-ip"},
+		"no source":           {func(o *labOpts) { o.MistFixtureDir = "" }, "exactly one of -mist-fixture"},
+		"both sources":        {func(o *labOpts) { o.LiveMist = true }, "exactly one of -mist-fixture"},
+		"live without ack":    {func(o *labOpts) { o.MistFixtureDir, o.LiveMist = "", true }, "ack-read-only-access"},
+		"live, source off":    {func(o *labOpts) { o.MistFixtureDir, o.LiveMist, o.AckReadOnly = "", true, true }, "ap_mac"},
+		"real vendor MAC":     {func(o *labOpts) { o.APMAC = "00:11:22:33:44:55" }, "locally administered"},
+		"same MAC as switch":  {func(o *labOpts) { o.APMAC = o.MAC }, "different virtual MACs"},
+		"no mac, no seed":     {func(o *labOpts) { o.APMAC = "" }, "-seed-file"},
+		"ap flags w/o -with":  {func(o *labOpts) { o.WithAP = false }, "without -with-ap"},
+		"missing fixture dir": {func(o *labOpts) { o.MistFixtureDir = t.TempDir() }, "no such file"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			o := apOpts(t)
+			tc.mut(&o)
+			_, err := planLab(o)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+	// derived AP MAC from the seed works and differs from the switch's
+	o := apOpts(t)
+	o.APMAC, o.MAC, o.SeedFile = "", "", seed
+	if _, err := planLab(o); err != nil {
+		t.Fatalf("seed-derived MACs must plan: %v", err)
+	}
+}
+
+func TestLabBothDevicesAdoptAndReportObservedState(t *testing.T) {
+	mini := newMini(t)
+	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "lab.yaml")
+	b, _ := os.ReadFile("../../config.lab.example.yaml")
+	cfg := strings.Replace(string(b), "http://192.0.2.10:8080/inform", mini.srv.URL+"/inform", 1)
+	os.WriteFile(cfgPath, []byte(cfg), 0o600)
+
+	o := apOpts(t)
+	o.ConfigPath = cfgPath
+	o.Duration = 2500 * time.Millisecond
+
+	var out bytes.Buffer
+	if err := runLab(context.Background(), o, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	for _, want := range []string{"AP persona E7", "UAPA697", "SYNTHETIC", "USWF001"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("banner missing %q:\n%s", want, out.String())
+		}
+	}
+
+	ap := mini.latestModel("UAPA697")
+	if ap == nil {
+		t.Fatalf("the E7 never informed; saw models %v", mini.byModel)
+	}
+	if ap["default"] == true {
+		t.Error("the E7 should have completed adoption")
+	}
+	rt, _ := ap["radio_table"].([]any)
+	if len(rt) != 3 {
+		t.Fatalf("radio_table rows = %d", len(rt))
+	}
+	byName := map[string]map[string]any{}
+	for _, r := range rt {
+		m := r.(map[string]any)
+		byName[m["name"].(string)] = m
+	}
+	if byName["wifi-ng"]["channel"] != float64(11) || byName["wifi-na"]["channel"] != float64(36) {
+		t.Errorf("observed channels must be reported: %v %v", byName["wifi-ng"], byName["wifi-na"])
+	}
+	if _, has := byName["wifi-6e"]["channel"]; has {
+		t.Errorf("the replayed AP has no 6 GHz radio; the E7's must carry no channel: %v", byName["wifi-6e"])
+	}
+	if byName["wifi-na"]["nss"] != float64(4) || byName["wifi-ng"]["nss"] != float64(2) {
+		t.Errorf("corrected E7 spatial streams 2/4/4: %v", byName)
+	}
+	vt, _ := ap["vap_table"].([]any)
+	if len(vt) != 1 {
+		t.Fatalf("exactly the one observed BSSID: %v", vt)
+	}
+	vap := vt[0].(map[string]any)
+	stas, _ := vap["sta_table"].([]any)
+	if vap["radio"] != "na" || len(stas) != 1 || stas[0].(map[string]any)["mac"] != "da:db:fc:12:34:56" {
+		t.Errorf("vap: %v", vap)
+	}
+	// client insight is ON by default: the hostname Mist reports reaches the
+	// station row (the lab replays the vendor's example, so this is not a real name)
+	if !strings.Contains(string(mustJSONMap(ap)), "android-9b228dc33690") {
+		t.Error("client hostnames are part of the default client insight")
+	}
+	// and the station carries the documented radio details
+	sta := stas[0].(map[string]any)
+	for _, k := range []string{"signal", "rssi", "noise", "tx_rate", "rx_rate", "uptime", "radio_proto"} {
+		if sta[k] == nil {
+			t.Errorf("station lacks %s: %v", k, sta)
+		}
+	}
+
+	sw := mini.latestModel("USWF001")
+	if sw == nil || len(sw["port_table"].([]any)) != 29 {
+		t.Fatalf("the EAV must also be informing alongside the E7")
+	}
+}
+
+func TestLabNoVAPFlag(t *testing.T) {
+	mini := newMini(t)
+	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "lab.yaml")
+	b, _ := os.ReadFile("../../config.lab.example.yaml")
+	os.WriteFile(cfgPath, []byte(strings.Replace(string(b), "http://192.0.2.10:8080/inform", mini.srv.URL+"/inform", 1)), 0o600)
+	o := apOpts(t)
+	o.ConfigPath, o.NoVAP, o.Duration = cfgPath, true, 2*time.Second
+	if err := runLab(context.Background(), o, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	ap := mini.latestModel("UAPA697")
+	if vt, _ := ap["vap_table"].([]any); len(vt) != 0 {
+		t.Fatalf("-no-vap must clear VAPs: %v", vt)
+	}
+	if rt, _ := ap["radio_table"].([]any); len(rt) != 3 {
+		t.Fatal("radios are unaffected by -no-vap")
+	}
+}
+
+// The opt-out: telemetry.include_real_client_names: false keeps the client rows
+// and radio details but drops hostnames and IPs.
+func TestLabClientNamesOptOut(t *testing.T) {
+	mini := newMini(t)
+	o := apOpts(t)
+	cfg := labConfigFor(t, mini.srv.URL+"/inform")
+	b, _ := os.ReadFile(cfg)
+	os.WriteFile(cfg, []byte(strings.Replace(string(b), "include_real_client_names: true", "include_real_client_names: false", 1)), 0o600)
+	o.ConfigPath = cfg
+	o.Duration = 2500 * time.Millisecond
+	if err := runLab(context.Background(), o, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	ap := mini.latestModel("UAPA697")
+	text := string(mustJSONMap(ap))
+	if strings.Contains(text, "android-9b228dc33690") {
+		t.Error("the opt-out must drop client hostnames")
+	}
+	if !strings.Contains(text, "da:db:fc:12:34:56") {
+		t.Error("the station itself stays")
+	}
+}
+
+func TestReplayAPModelReadsTheFixture(t *testing.T) {
+	m, err := replayAPModel("../../testdata/mist")
+	if err != nil || m != "AP43" {
+		t.Fatalf("model=%q err=%v", m, err)
+	}
+	if _, err := replayAPModel(t.TempDir()); err == nil {
+		t.Fatal("a directory without the fixture must be an error")
+	}
+}
+
+// A replayed fixture's AP gets the persona its model maps to, exactly as a live
+// AP's does; a fixture with no model is refused rather than guessed.
+func TestFixtureAPPersonaComesFromItsModel(t *testing.T) {
+	cfg, err := config.Load("../../config.lab.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Personas.AP.UnifiModel = "auto"
+	o := labOpts{APIP: "192.0.2.10", APMAC: "02:00:00:00:00:02", MistFixtureDir: "../../testdata/mist", AckUnadopted: true}
+	if _, err := planAP(o, cfg, "02:00:00:00:00:01", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Personas.AP.UnifiModel; got != "U6-LR" {
+		t.Fatalf("the AP43 example chose %q", got)
+	}
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ap-device-stats.example.json"), []byte(`{"data":[{"mac":"5c5b35d0077b"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "wireless-clients.example.json"), []byte(`{"data":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg2, _ := config.Load("../../config.lab.example.yaml")
+	cfg2.Personas.AP.UnifiModel = "auto"
+	o.MistFixtureDir = dir
+	if _, err := planAP(o, cfg2, "02:00:00:00:00:01", nil); err == nil || !strings.Contains(err.Error(), "no model") {
+		t.Fatalf("a fixture without a model must be refused: %v", err)
+	}
+}

@@ -1,0 +1,14 @@
+{
+ "_provenance": "SYNTHETIC. Hand-built 2026-11-13 from testdata/aoscx/synthetic-24sr10.json so the two sources describe one switch. Device list shaped like stats_switch.",
+ "data": [
+  {
+   "last_seen": 1741257505,
+   "mac": "020000000c01",
+   "model": "CX 6300M",
+   "name": "sw-test",
+   "status": "connected",
+   "type": "switch",
+   "uptime": 1000000
+  }
+ ]
+}

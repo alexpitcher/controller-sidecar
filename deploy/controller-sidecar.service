@@ -1,0 +1,56 @@
+# systemd unit for the unattended controller-sidecar sidecar (`controller-sidecar run`).
+#
+# Install (as root), after reading docs/18-install-and-run.md:
+#   install -m 0755 controller-sidecar /usr/local/bin/controller-sidecar
+#   useradd --system --no-create-home --shell /usr/sbin/nologin controller-sidecar
+#   install -d -m 0755 /etc/controller-sidecar /usr/share/controller-sidecar
+#   cp -r mapping /usr/share/controller-sidecar/
+#   install -m 0600 -o controller-sidecar -g controller-sidecar local.yaml /etc/controller-sidecar/config.yaml
+#   install -m 0600 -o controller-sidecar -g controller-sidecar aoscx-password /etc/controller-sidecar/aoscx-password   (and mist-token)
+# (A static user, not DynamicUser: the credential files must be owned by it and
+# the sidecar refuses a secret file readable by group or other. Verified by the
+# lab agent 2026-12-07: mode 0640 is rejected.)
+#   systemctl enable --now controller-sidecar
+#
+# The acknowledgements below are the owner's statements, not defaults: remove
+# none of them without understanding AGENTS.md. -ack-isolated-controller means
+# the inform URL in the config is an ISOLATED test controller.
+[Unit]
+Description=controller-sidecar: UniFi compatibility sidecar for Aruba CX and Mist
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=controller-sidecar
+Group=controller-sidecar
+StateDirectory=controller-sidecar
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/controller-sidecar run \
+  -config /etc/controller-sidecar/config.yaml \
+  -mapping-dir /usr/share/controller-sidecar/mapping \
+  -device-ip 192.0.2.11 -ap-ip 192.0.2.12 \
+  -ack-isolated-controller -ack-unadopted-model-code -ack-read-only-access
+Restart=on-failure
+RestartSec=10
+# Hardening: it needs the network and its own state directory, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Credentials are read from files named in the config (file:/etc/controller-sidecar/...)
+ReadOnlyPaths=/etc/controller-sidecar /usr/share/controller-sidecar
+
+[Install]
+WantedBy=multi-user.target

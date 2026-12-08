@@ -1,0 +1,53 @@
+# controller-sidecar under Docker Compose. Written for Compose v2 and v5 (no
+# `version:` key; only long-standing keys). See docs/22-container.md.
+#
+#   docker compose -f deploy/container/compose.yaml build
+#   docker compose -f deploy/container/compose.yaml run --rm setup     # first time, interactive
+#   docker compose -f deploy/container/compose.yaml up -d controller-sidecar
+name: controller-sidecar
+
+services:
+  controller-sidecar:
+    image: controller-sidecar:${SIDECAR_VERSION:-dev}
+    build:
+      context: ../..
+      args:
+        VERSION: ${SIDECAR_VERSION:-dev}
+    # Host networking is required: the service learns the switch port that faces
+    # its host from the switch's MAC table, so it must present the host's own
+    # address and MAC. A bridge network would hide that and NAT the controller
+    # connection. (`ports:` must not be combined with host networking.)
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    volumes:
+      # Credentials and config: read-only, owned by uid 65532, mode 0600.
+      - ${SIDECAR_CONFIG_DIR:-/etc/controller-sidecar}:/etc/controller-sidecar:ro
+      # Adoption state, identity seed, audit logs, write backups: keep this volume.
+      - state:/var/lib/controller-sidecar
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/controller-sidecar", "healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+  # Interactive first-time setup (writes config.yaml and the secret files).
+  # Needs the config directory WRITABLE, so it is a separate service.
+  setup:
+    image: controller-sidecar:${SIDECAR_VERSION:-dev}
+    profiles: ["setup"]
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stdin_open: true
+    tty: true
+    command: ["setup"]
+    volumes:
+      - ${SIDECAR_CONFIG_DIR:-/etc/controller-sidecar}:/etc/controller-sidecar
+
+volumes:
+  state:

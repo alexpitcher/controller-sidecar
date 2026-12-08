@@ -1,0 +1,187 @@
+package writeguard
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
+	"github.com/alexpitcher/controller-sidecar/internal/connector/conformance"
+)
+
+// The guard's policy, read-back and revert are vendor neutral: they work on any
+// connector.PortWriter, not only AOS-CX.
+func TestGuardWorksOnAnyPortWriter(t *testing.T) {
+	f := conformance.NewFakePortWriter()
+	w := &Writer{V: f, Policy: DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	ctx := context.Background()
+
+	r := w.Do(ctx, Op{Port: "1/1/5", Kind: KindDescription, Value: "via fake"}, false)
+	if r.Err != nil || !r.Applied || !r.Verified {
+		t.Fatalf("%+v", r)
+	}
+	if v, _ := f.ReadPortSetting(ctx, "1/1/5", connector.SettingDescription); v != "via fake" {
+		t.Fatalf("not written: %q", v)
+	}
+	// policy still refuses what it must, before any vendor call
+	if r := w.Do(ctx, Op{Port: "1/1/25", Kind: KindAdmin, Value: "down"}, false); r.Err == nil || r.Applied {
+		t.Fatalf("an uplink write must be refused: %+v", r)
+	}
+	// a writer that ACKs but changes nothing is caught by the read-back
+	w2 := &Writer{V: ignoring{f}, Policy: DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "b.jsonl")}
+	r = w2.Do(ctx, Op{Port: "1/1/6", Kind: KindDescription, Value: "ignored"}, false)
+	if r.Err == nil || r.Verified {
+		t.Fatalf("an ignored write was reported as verified: %+v", r)
+	}
+	if !r.RevertAttempted {
+		t.Fatalf("no revert after a failed verification: %+v", r)
+	}
+}
+
+// ignoring accepts every write and changes nothing.
+type ignoring struct{ *conformance.FakePortWriter }
+
+func (ignoring) WritePortSetting(context.Context, string, connector.PortSetting, string) error {
+	return nil
+}
+
+// Link speed policy and revert are vendor neutral too: the guard drives any LinkWriter.
+func TestGuardDrivesAnyLinkWriter(t *testing.T) {
+	f := conformance.NewFakeLinkWriter()
+	w := &Writer{LV: f, Policy: DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	ctx := context.Background()
+	r := w.DoLink(ctx, LinkOp{Port: "1/1/5", Speed: "1000", Duplex: "full"}, false)
+	if r.Err != nil || !r.Applied || !r.Verified {
+		t.Fatalf("%+v", r)
+	}
+	if r := w.DoLink(ctx, LinkOp{Port: "1/1/5", Speed: "2500", Duplex: "full"}, false); r.Err == nil || r.Applied {
+		t.Fatalf("a speed the port does not report must be refused: %+v", r)
+	}
+	if r := w.DoLink(ctx, LinkOp{Port: "1/1/25", Speed: "100", Duplex: "full"}, false); r.Err == nil || r.Applied {
+		t.Fatalf("an uplink must be refused: %+v", r)
+	}
+}
+
+// VLAN policy, read-back and revert are vendor neutral too.
+func TestGuardDrivesAnyVLANWriter(t *testing.T) {
+	f := conformance.NewFakeVLANWriter()
+	w := &Writer{VV: f, Policy: DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	ctx := context.Background()
+	if r := w.DoVLAN(ctx, VLANOp{Action: "create", ID: 3901, Name: "hpen-test"}, false); r.Err != nil || !r.Applied || !r.Verified {
+		t.Fatalf("create: %+v", r)
+	}
+	r := w.DoPortVLAN(ctx, PortVLANOp{Port: "1/1/5", Mode: "access", VLAN: 3901}, false)
+	if r.Err != nil || !r.Applied || !r.Verified {
+		t.Fatalf("port: %+v", r)
+	}
+	if r := w.DoVLAN(ctx, VLANOp{Action: "delete", ID: 3901}, false); r.Err == nil || r.Applied {
+		t.Fatalf("a VLAN a port still uses must not be deleted: %+v", r)
+	}
+	// revert restores the saved state
+	if rr := w.RevertPortVLAN(ctx, r); rr.Err != nil || !rr.Reverted {
+		t.Fatalf("revert: %+v", rr)
+	}
+	if u, _ := f.VLANUsers(ctx, 3901); len(u) != 0 {
+		t.Fatalf("still in use after revert: %v", u)
+	}
+	// outside the allowed range: refused before any vendor call
+	if r := w.DoVLAN(ctx, VLANOp{Action: "create", ID: 10, Name: "hpen-x"}, false); r.Err == nil || r.Applied {
+		t.Fatalf("out-of-range VLAN must be refused: %+v", r)
+	}
+}
+
+// The LED guard (backup, audit, read-back, revert) is vendor neutral.
+func TestGuardDrivesAnyLEDWriter(t *testing.T) {
+	f := conformance.NewFakeLEDWriter()
+	dir := t.TempDir()
+	w := &APWriter{L: f, Audit: filepath.Join(dir, "a.jsonl"), Backup: filepath.Join(dir, "bk")}
+	ctx := context.Background()
+	r := w.Do(ctx, APOp{Kind: KindLED, Value: "off"}, false)
+	if r.Err != nil || !r.Applied || !r.Verified || r.BackupFile == "" {
+		t.Fatalf("%+v", r)
+	}
+	if on, _ := f.LiveLED(ctx); on {
+		t.Fatal("the LED is still on")
+	}
+	rr := w.Revert(ctx, r)
+	if rr.Err != nil || !rr.Reverted || !rr.OverrideLeft {
+		t.Fatalf("revert (the fake, like Mist, leaves an equal override): %+v", rr)
+	}
+	if on, _ := f.LiveLED(ctx); !on {
+		t.Fatal("not restored")
+	}
+	if r := w.Do(ctx, APOp{Kind: "brightness", Value: "10"}, false); r.Err == nil || r.Applied {
+		t.Fatalf("a non-allowlisted kind must be refused: %+v", r)
+	}
+}
+
+// The radio guard (allowlist, backup, audit, read-back, revert) is vendor neutral.
+func TestGuardDrivesAnyRadioWriter(t *testing.T) {
+	f := conformance.NewFakeRadioWriter("157")
+	dir := t.TempDir()
+	w := &RadioWriter{R: f, Audit: filepath.Join(dir, "a.jsonl"), Backup: filepath.Join(dir, "bk"), AcceptOverrideLeft: true}
+	ctx := context.Background()
+	r := w.Do(ctx, RadioOp{Band: "5", Setting: "channel", Value: "36"}, false)
+	if r.Err != nil || !r.Applied || !r.Verified || !r.OthersUnchanged || r.BackupFile == "" {
+		t.Fatalf("%+v", r)
+	}
+	if st, _ := f.ReadRadio(ctx, "5", "channel"); st.Value != "36" {
+		t.Fatalf("not written: %q", st.Value)
+	}
+	if rr := w.Revert(ctx, r); rr.Err != nil || !rr.Reverted {
+		t.Fatalf("revert: %+v", rr)
+	}
+	if st, _ := f.ReadRadio(ctx, "5", "channel"); st.Value != "157" {
+		t.Fatalf("not restored: %q", st.Value)
+	}
+	if r := w.Do(ctx, RadioOp{Band: "5", Setting: "channel", Value: "999"}, false); r.Err == nil || r.Applied {
+		t.Fatalf("an out-of-range channel must be refused: %+v", r)
+	}
+	// a writer that ACKs and changes nothing is caught by the read-back
+	w2 := &RadioWriter{R: ignoringRadio{conformance.NewFakeRadioWriter("157")}, Audit: filepath.Join(dir, "b.jsonl"), Backup: filepath.Join(dir, "bk2")}
+	if r := w2.Do(ctx, RadioOp{Band: "5", Setting: "channel", Value: "36"}, false); r.Err == nil || r.Verified {
+		t.Fatalf("an ignored write was reported as verified: %+v", r)
+	}
+}
+
+type ignoringRadio struct{ *conformance.FakeRadioWriter }
+
+func (ignoringRadio) ApplyRadio(context.Context, connector.RadioState, string, string, string) error {
+	return nil
+}
+
+// The Wi-Fi network guard (SSID scope, ownership, audit, read-back, revert) is vendor neutral.
+func TestGuardDrivesAnyWLANWriter(t *testing.T) {
+	f := conformance.NewFakeWLANWriter()
+	dir := t.TempDir()
+	w := &WLANWriter{T: f, APDeviceID: "ap-1", Audit: filepath.Join(dir, "a.jsonl")}
+	ctx := context.Background()
+	r := w.Do(ctx, WLANOp{Action: "create", SSID: "hpen-test-x", VLAN: 3901, Band: "24"}, false)
+	if r.Err != nil || !r.Applied || !r.Verified || r.ID == "" {
+		t.Fatalf("create: %+v", r)
+	}
+	// an edit is verified, and a revert restores the exact earlier value
+	e := w.Do(ctx, WLANOp{Action: "set", SSID: "hpen-test-x", Key: "enabled", Value: "false"}, false)
+	if e.Err != nil || !e.Verified {
+		t.Fatalf("set: %+v", e)
+	}
+	if st, _ := f.ReadWLANSetting(ctx, r.ID, "enabled"); st.Value != "false" {
+		t.Fatalf("not written: %q", st.Value)
+	}
+	if rv := w.Revert(ctx, e); rv.Err != nil || !rv.Reverted {
+		t.Fatalf("revert: %+v", rv)
+	}
+	if st, _ := f.ReadWLANSetting(ctx, r.ID, "enabled"); st.Value != "true" {
+		t.Fatalf("not restored: %q", st.Value)
+	}
+	// policy refuses before any vendor call
+	if d := w.Do(ctx, WLANOp{Action: "set", SSID: "OfficeWiFi", Key: "enabled", Value: "false"}, false); d.Err == nil || d.Applied {
+		t.Fatalf("a network outside the allowlist must be refused: %+v", d)
+	}
+	if d := w.Do(ctx, WLANOp{Action: "set", SSID: "hpen-test-x", Key: "vlan_id", Value: "5000"}, false); d.Err == nil || d.Applied {
+		t.Fatalf("an out-of-range VLAN must be refused: %+v", d)
+	}
+	if d := w.Do(ctx, WLANOp{Action: "delete", SSID: "hpen-test-x"}, false); d.Err != nil || !d.Verified {
+		t.Fatalf("delete: %+v", d)
+	}
+}
