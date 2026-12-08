@@ -6,7 +6,7 @@ The container is the primary way to run controller-sidecar; `docs/21-production-
 - **Docker and Compose are yours to install** (on Ubuntu: `sudo apt install docker.io docker-compose-v2`; on other systems follow Docker's own instructions). Every `docker` command below needs `sudo`, or your user in the `docker` group; without one of them the first `docker compose pull` fails with `permission denied ... Docker daemon socket`.
 - **Only when you build from source: BuildKit is recommended, not required.** Docker 23+ has it by default; Ubuntu's `docker.io` packages build without the `buildx` plugin and Compose prints a warning (`configured to build using Bake, but buildx isn't installed`) that can be ignored. Without BuildKit `COPY --chmod` is ignored; the service tightens its own state directory to 0700 if that happens.
 - Linux host (amd64 or arm64), Docker Engine with **Compose v2 or v5** (`docker compose version`). The file has no `version:` key and uses only keys common to both.
-- The host is on the same network as the switch and the AP's clients, and can reach the controller (8080), the switch (443) and Mist's cloud.
+- The host can reach the controller (8080), the switch (443) and Mist's cloud. That is all the read path uses (directed HTTP only, no discovery broadcasts). For writes the service must know which switch port leads back to this host: it looks for the host's MAC and its default gateway's MAC in the switch's MAC table, and on a production or lab-owned switch writes are held until one is found. On a host the switch does not carry (routed from elsewhere), set `personas.switch.uplink_ports` instead. Every run recorded here had the host on the switch's own network; a routed host is untested.
 
 ## Why host networking
 The service finds the switch port facing its host from the switch's MAC table, and presents the host's address to the controller. A bridge network would hide the host's identity behind NAT. So the service runs with `network_mode: host` (and therefore no `ports:`). `/healthz` and `/metrics` stay on the host's `127.0.0.1:9109`.
@@ -22,7 +22,7 @@ docker compose -f deploy/container/compose.yaml run --rm setup    # same questio
 docker compose -f deploy/container/compose.yaml up -d controller-sidecar
 docker compose -f deploy/container/compose.yaml exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 ~~~
-The repository is cloned only for the Compose file. `SIDECAR_VERSION` selects the release and defaults to 0.1.0; `sudo` drops exported variables, so with sudo write `sudo SIDECAR_VERSION=0.1.0 docker compose ...` on every command.
+The repository is cloned only for the Compose file; the README has the same file without the `build:` block to copy instead, and with it the commands need no `-f`. `SIDECAR_VERSION` selects the release and defaults to 0.1.0; `sudo` drops exported variables, so with sudo write `sudo SIDECAR_VERSION=0.1.0 docker compose ...` on every command.
 
 ### Build from source instead
 Replace the `pull` line with a build; everything after it is the same. The image is built from your checkout and tagged with the same name, and `version` prints the `SIDECAR_VERSION` you gave.
