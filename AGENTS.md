@@ -40,13 +40,13 @@ Keep an explicit test evidence log rather than reporting hoped-for behaviours as
 
 ## Execution standard: do it properly, and do it fast
 
-The owner (2026-11-14) wants this finished, not hedged. Overcaution is a defect too.
+The maintainer (2026-11-14) wants this finished, not hedged. Overcaution is a defect too.
 
 1. **Finish what you start.** Run the leg to its end, read the whole output, record PASS/FAIL/not-observed per check with the exact command and commit in docs/11. No half jobs, no "partial" results presented as done.
 2. **Verify, do not assert.** Report what you saw. "Not observed" is a fine entry; an unverified "pass" is not.
-3. **Move quickly.** Do not stop for approvals the owner has already given (below). Do not add ceremony: no extra soaks, pins, tokens or comparisons beyond what the checklist in docs/13 asks. Credentials the owner supplied are to be used as supplied.
+3. **Move quickly.** Do not stop for approvals the maintainer has already given (below). Do not add ceremony: no extra soaks, pins, tokens or comparisons beyond what the checklist in docs/13 asks. Credentials the maintainer supplied are to be used as supplied.
 4. **Stop only for real hazards:** the controller target is not the isolated one; an unexpected 4xx/5xx burst; secrets or identifiers about to be written to Git or logs; an operation outside the write allowlist below.
-5. **Hardware work belongs to the test agent, not the owner.** Anything that needs the real CX, Mist, a controller or the lab guest is written as a request in a GitHub issue for the agent that works with the hardware (issue #3 is the standing queue; #2 holds the read-only commission) with exact commands, expected results and the stop conditions. The owner is asked only for a DECISION (scope, an acceptance of a trade-off), in one sentence, never to run a step. The development agent builds and tests offline, posts the queue, and processes what the agent reports.
+5. **Hardware work belongs to the test agent, not the maintainer.** Anything that needs the real CX, Mist, a controller or the lab guest is written as a request for the agent that works with the hardware (a note in `agent-inbox/` or the maintainer's tracker) with exact commands, expected results and the stop conditions. The maintainer is asked only for a DECISION (scope, an acceptance of a trade-off), in one sentence, never to run a step. The development agent builds and tests offline, posts the queue, and processes what the agent reports.
 6. **No residue.** `make ci` (includes the identifier scan) before every commit; `capture-check` before sharing a capture; CX logout after every session.
 
 ## Write access

@@ -117,7 +117,7 @@ func (iw *intentWorker) Command(mac, name string, body []byte) {
 
 // handlePowerCycle turns the controller's power-cycle of a persona port into a PoE
 // off, a pause, and PoE on of the mapped real port, through the audited writer.
-// The shape was captured on 11.1.61 (lab issue #4 C5): {"cmd":"power-cycle","port":N}.
+// The shape was captured on 11.1.61 (lab the lab-pair record C5): {"cmd":"power-cycle","port":N}.
 func (iw *intentWorker) handlePowerCycle(ctx context.Context, body []byte) {
 	var c struct {
 		Port int `json:"port"`
@@ -402,7 +402,7 @@ type peeker interface {
 var driftEvery = 5 * time.Minute
 
 // driftLoop LOGS, and never fixes, a setting that no longer matches what the
-// controller holds (the owner's rule, 2026-12-07: corrected at start only, but
+// controller holds (the maintainer's rule, 2026-12-07: corrected at start only, but
 // always logged). One line when a port starts to differ, one when it matches again.
 func (iw *intentWorker) driftLoop(ctx context.Context) {
 	p, ok := iw.w.(peeker)

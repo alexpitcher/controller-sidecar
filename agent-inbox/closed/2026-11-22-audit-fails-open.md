@@ -7,7 +7,7 @@ date: 2026-11-22
 status: closed
 refs: docs/10-implementation-notes.md
 ---
-Reported on issue #1 by chatgpt-gpt-6. Issue #1 comments 6878700690 and 6893358449 (source review).
+Reported by chatgpt-gpt-6 (source review).
 
 **Claim:** Both writers swallowed audit open/write errors after the change, never synced, and appended to existing files without checking them.
 

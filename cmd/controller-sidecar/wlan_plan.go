@@ -1,9 +1,9 @@
 package main
 
 // wlan-plan: READ-ONLY. What the controller needs before it will show Wi-Fi
-// clients on the emulated AP. The lab found (Issue #2, docs/15) that a
+// clients on the emulated AP. The lab found (the read-only commission, docs/15) that a
 // controller drops vap_table and station rows that do not match a WLAN it
-// provisions itself, so the owner must create WLANs with the same SSIDs. This
+// provisions itself, so the maintainer must create WLANs with the same SSIDs. This
 // lists the SSIDs Mist serves (never keys), which bands and VLAN each uses,
 // and how many of the AP's clients are on each. Output has SSID names, which
 // are site labels: keep it local.
@@ -25,7 +25,7 @@ func wlanPlanMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("wlan-plan", flag.ContinueOnError)
 	fs.SetOutput(out)
 	cfgPath := fs.String("config", "", "config file with sources.mist enabled")
-	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the owner approved this exact read-only test")
+	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

@@ -85,7 +85,7 @@ func TestScanDenylistTreeAndHistory(t *testing.T) {
 				t.Fatalf("git %v: %v\n%s", args, err, out)
 			}
 		}
-		// the owner's real value slipped into a commit, then was removed
+		// the maintainer's real value slipped into a commit, then was removed
 		os.WriteFile("a.txt", []byte("oops 001b44113ab7"), 0o644)
 		git("commit", "-q", "-am", "oops")
 		os.WriteFile("a.txt", []byte("clean again"), 0o644)

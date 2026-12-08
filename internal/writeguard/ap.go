@@ -16,7 +16,7 @@ package writeguard
 // {"led": null} as a literal null key (which leaves the AP's effective LED
 // undefined in its live stats) instead of deleting the key, and no allowlisted
 // request can delete it. So the revert writes an explicit value equal to the
-// inherited one and reports OverrideLeft; the owner can remove the override in
+// inherited one and reports OverrideLeft; the maintainer can remove the override in
 // the Mist UI. A null the AP already had is restored as null.
 
 import (
@@ -239,7 +239,7 @@ func (w *APWriter) Do(ctx context.Context, o APOp, dryRun bool) (res APResult) {
 		}
 		return
 	}
-	// FAIL CLOSED (review, issue #1): a write that cannot be undone is refused
+	// FAIL CLOSED (review, an external review): a write that cannot be undone is refused
 	// before any request is sent.
 	if !before.Undoable {
 		res.Err = errNoInherited

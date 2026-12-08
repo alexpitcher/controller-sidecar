@@ -47,7 +47,7 @@ type Env struct {
 
 // Result is what was decided; Render turns it into files.
 type Result struct {
-	Production        bool // the controller is the owner's real one: mode production, write scope only
+	Production        bool // the controller is the maintainer's real one: mode production, write scope only
 	InformHost        string
 	ProductionHosts   []string
 	CXBase, CXUser    string

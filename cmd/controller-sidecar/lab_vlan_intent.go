@@ -151,7 +151,7 @@ func (h *vlanHandler) handle(ctx context.Context, text string) {
 		return
 	}
 	// A VLAN the controller wants on a port that is outside what this tool may write
-	// is never written; say so once, when it changes (the owner's real VLANs are all
+	// is never written; say so once, when it changes (the maintainer's real VLANs are all
 	// outside the range, so this is not repeated on every push).
 	for p, what := range cur.Outside {
 		if prev.Outside[p] != what {

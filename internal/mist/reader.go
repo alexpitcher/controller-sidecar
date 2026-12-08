@@ -33,7 +33,7 @@ type APReader struct {
 // ClientIdleAge is how long a station's last_seen may stand still while Mist still lists
 // it. Mist's stats/clients ignores its duration parameter and returns the AP's live
 // station table, dropping a departed client within about two minutes (lab evidence,
-// issue #3, 2026-12-08), while an idle associated phone's last_seen stops moving until
+// the test-bed record, 2026-12-08), while an idle associated phone's last_seen stops moving until
 // Mist's own inactivity deauth after about 30 minutes: ten minutes made a sleeping,
 // associated phone vanish from the controller.
 const ClientIdleAge = 35 * time.Minute

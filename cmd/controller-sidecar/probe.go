@@ -1,7 +1,7 @@
 package main
 
 // probe-aoscx / probe-mist: one read-only look at the real thing, printed in
-// summary form (no client MACs or names). This is how the owner checks the
+// summary form (no client MACs or names). This is how the maintainer checks the
 // adapters against real firmware/cloud data (docs/07 M2, M3) before any
 // emulated device reports it.
 
@@ -22,7 +22,7 @@ import (
 func probeFlags(name string, args []string) (cfgPath string, ack bool, err error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.StringVar(&cfgPath, "config", "", "config file")
-	fs.BoolVar(&ack, ackReadOnlyAccess, false, "confirm the owner approved this exact read-only test")
+	fs.BoolVar(&ack, ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	if err = fs.Parse(args); err != nil {
 		return
 	}

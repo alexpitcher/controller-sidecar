@@ -248,7 +248,7 @@ func TestExistingNullIsRestoredAsNull(t *testing.T) {
 	}
 }
 
-// Review finding (issue #1): with no device-level override and no known
+// Review finding (an external review): with no device-level override and no known
 // inherited value the write cannot be undone, so it must be refused BEFORE any
 // PUT, in dry run too (so the operator learns it early).
 func TestUnknownInheritedValueRefusesBeforeAnyPut(t *testing.T) {

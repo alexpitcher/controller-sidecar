@@ -5,7 +5,7 @@ package aoscx
 // AOS-CX ships a self-signed certificate (CN "switch,SN=...") with no
 // Subject Alternative Names. Go ignores the CN, so ordinary verification can
 // never succeed for that certificate, whatever the trust anchor is. Rather than
-// ask the owner to reissue a certificate on a production switch, the client may
+// ask the maintainer to reissue a certificate on a production switch, the client may
 // instead trust exactly ONE certificate, identified by its SHA-256 fingerprint
 // (docs/10 D-045).
 //
@@ -89,7 +89,7 @@ func leafTLSConfig(verify func(tls.ConnectionState) error) *tls.Config {
 // FetchLeafFingerprint connects to hostport (host:port) and returns the SHA-256
 // fingerprint (lowercase hex) and subject of the certificate the switch
 // presents, WITHOUT trusting it: nothing but the handshake is sent, no
-// credentials, no request. It exists so the setup wizard can show the owner the
+// credentials, no request. It exists so the setup wizard can show the maintainer the
 // fingerprint to confirm before it is pinned (trust on first use, confirmed by
 // a person).
 func FetchLeafFingerprint(ctx context.Context, hostport string) (fingerprint, subject string, err error) {

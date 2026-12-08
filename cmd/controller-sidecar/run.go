@@ -14,7 +14,7 @@ package main
 //   - client insight is on (telemetry.client_insights).
 //
 // It still refuses without -ack-isolated-controller: the production controller
-// stays out of reach until the owner approves that exact step.
+// stays out of reach until the maintainer approves that exact step.
 
 import (
 	"context"
@@ -60,12 +60,12 @@ func runMain(args []string) error {
 	fs.StringVar(&rf.Metrics, "metrics-addr", "127.0.0.1:9109", "serve /metrics and /healthz here (loopback); \"off\" disables")
 	fs.BoolVar(&rf.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, never the production UDM SE")
 	fs.BoolVar(&rf.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts still run): a database-listed model code is allowed with a warning")
-	fs.BoolVar(&rf.AckReadOnly, ackReadOnlyAccess, false, "confirm the owner approved reading the real CX and Mist")
+	fs.BoolVar(&rf.AckReadOnly, ackReadOnlyAccess, false, "confirm the maintainer approved reading the real CX and Mist")
 	fs.BoolVar(&rf.APManaged, "ap-managed", false, "UniFi-managed lab-owned AP (needs lab_owned.ap_mac in the config and -"+ackWriteAccess+"); dry run unless -ap-managed-apply")
 	fs.BoolVar(&rf.APManagedApply, "ap-managed-apply", false, "with -ap-managed: actually write to the lab-owned AP")
 	fs.BoolVar(&rf.CXManaged, "cx-managed", false, "UniFi-managed switch: port names, PoE and test VLANs set in the controller are written to the real CX (needs -live-aoscx sources and -"+ackWriteAccess+"); dry run unless -cx-managed-apply")
 	fs.BoolVar(&rf.CXManagedApply, "cx-managed-apply", false, "with -cx-managed: actually write to the CX")
-	fs.BoolVar(&rf.AckWrite, ackWriteAccess, false, "confirm the owner approved writing (only needed with -ap-managed)")
+	fs.BoolVar(&rf.AckWrite, ackWriteAccess, false, "confirm the maintainer approved writing (only needed with -ap-managed)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -179,7 +179,7 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 	}
 	if st.Mode().Perm()&0o077 != 0 {
 		// A directory we own that is too open (an image build that ignored COPY --chmod,
-		// lab agent F, 2026-12-08) is tightened, never trusted as it is. One we do not own is refused.
+		// lab tester F, 2026-12-08) is tightened, never trusted as it is. One we do not own is refused.
 		if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) == os.Geteuid() {
 			if err := os.Chmod(rf.StateDir, 0o700); err != nil {
 				return o, fmt.Errorf("state directory %s is accessible to others and could not be tightened: %v", rf.StateDir, err)
@@ -209,7 +209,7 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 	o.APAudit, o.APBackup = filepath.Join(rf.StateDir, "ap-managed-audit.jsonl"), filepath.Join(rf.StateDir, "ap-managed-backup")
 	// The controller keeps switch_caps (and so offers port edits) only when the
 	// inform carries BOTH the OOB-port capability bit and a udapi_version
-	// (lab agent, 2026-12-06, controller 10.6.109). Service mode sends both.
+	// (lab tester, 2026-12-06, controller 10.6.109). Service mode sends both.
 	o.ExpSwitchFeatureCaps, o.ExpUDAPIVersion = 536870912, "2.0.0"
 	o.Interval = 10 * time.Second // the lab default inform interval
 	o.MaxAge = time.Minute

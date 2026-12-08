@@ -7,7 +7,7 @@ date: 2026-11-22
 status: closed
 refs: docs/10-implementation-notes.md
 ---
-Reported on issue #1 by chatgpt-gpt-6. Issue #1 comment 6878700165 (source review of 48560e7).
+Reported by chatgpt-gpt-6 (source review of 48560e7).
 
 **Claim:** The CX writer reused the caller's context for recovery and set Reverted after an ACK without a read-back; -revert-after is only an in-process timer.
 

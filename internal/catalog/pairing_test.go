@@ -140,7 +140,7 @@ func TestSpillNoteComesWithEveryChoicePath(t *testing.T) {
 }
 
 // Lab sweep: the persona name was the bare code for models whose database
-// profile has no product name. It now comes from the owner's table.
+// profile has no product name. It now comes from the maintainer's table.
 func TestPersonaNameIsAProductNameNotABareCode(t *testing.T) {
 	for _, code := range []string{"USWED72", "USWF004", "USWF006", "USWF066", "USWF069"} {
 		n := ProductNameFor(code)

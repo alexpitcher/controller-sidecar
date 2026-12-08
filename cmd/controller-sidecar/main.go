@@ -61,7 +61,7 @@ func run(args []string) error {
 			return err
 		}
 		if c.Production() {
-			fmt.Println("config OK: PRODUCTION MODE (the owner's real controller; writes inside the write scope only)")
+			fmt.Println("config OK: PRODUCTION MODE (the maintainer's real controller; writes inside the write scope only)")
 		} else {
 			fmt.Println("config OK (no production target)")
 		}

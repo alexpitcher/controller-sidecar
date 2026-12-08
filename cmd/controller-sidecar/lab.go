@@ -49,7 +49,7 @@ type labOpts struct {
 	ClientsFixture                   string // synthetic MAC table and LLDP neighbours (fixture replay only)
 	IP, MAC, SeedFile                string
 	AckUnadopted, AckIsolated        bool
-	Production                       bool // controller.home_production_ack: the owner's home controller, write scope only
+	Production                       bool // controller.home_production_ack: the maintainer's home controller, write scope only
 	LiveAOSCX, AckReadOnly           bool
 	// LiveSwitch names a registered switch connector other than the built-in
 	// aoscx / mist-switch (docs/25): the switch is read through the registry from
@@ -97,7 +97,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.BoolVar(&o.AckPublicController, "ack-public-controller", false, "allow a controller address outside private/loopback ranges (an isolated lab controller normally is not on a public address)")
 	fs.BoolVar(&o.LiveAOSCX, "live-aoscx", false, "report REAL state read from the configured AOS-CX instead of replaying the fixture")
 	fs.StringVar(&o.LiveSwitch, "live-switch", "", "report REAL state read through another registered switch connector (the sources.devices entry of that type); read-only")
-	fs.BoolVar(&o.AckReadOnly, ackReadOnlyAccess, false, "with -live-aoscx: confirm the owner approved this exact read-only test")
+	fs.BoolVar(&o.AckReadOnly, ackReadOnlyAccess, false, "with -live-aoscx: confirm the maintainer approved this exact read-only test")
 	fs.BoolVar(&o.WithAP, "with-ap", false, "also run one synthetic E7 reporting a Mist AP")
 	fs.StringVar(&o.APIP, "ap-ip", "", "with -with-ap: IPv4 address the synthetic AP reports as its own")
 	fs.StringVar(&o.APMAC, "ap-mac", "", "with -with-ap: virtual MAC for the AP (or derive it from -seed-file)")
@@ -117,7 +117,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.BoolVar(&o.CXVLANs, "cx-vlans", false, "with -cx-writes: also act on the controller's VLAN and port membership lines (11.1.61 switch.vlan.*, switch.port.N.pvid), test VLAN range only; a dry run unless -cx-writes-apply")
 	fs.BoolVar(&o.CXLinks, "cx-links", false, "with -cx-writes: also act on forced speed/duplex set in the controller (switch.port.N.autoneg/duplex/speed); a dry run unless -cx-writes-apply")
 	fs.BoolVar(&o.CXWritesApply, "cx-writes-apply", false, "with -cx-writes: actually write (default is a dry run that logs what would change)")
-	fs.BoolVar(&o.AckWrite, ackWriteAccess, false, "confirm the owner approved writing to the CX (AGENTS.md Write access)")
+	fs.BoolVar(&o.AckWrite, ackWriteAccess, false, "confirm the maintainer approved writing to the CX (AGENTS.md Write access)")
 	fs.StringVar(&o.IntentRules, "intent-rules", "", "with -cx-writes: rules file (see mapping/controller-intents.example.yaml) mapping controller system_cfg lines to allowlisted CX writes; the keys come from docs/15, never guessed")
 	fs.BoolVar(&o.APManaged, "ap-managed", false, "UniFi-managed mode for the lab-owned AP: apply the controller's AP config (radio channel, WLANs) to the real Mist AP; needs -with-ap -live-mist -ack-write-access and lab_owned.ap_mac in the config; a dry run unless -ap-managed-apply")
 	fs.BoolVar(&o.APManagedApply, "ap-managed-apply", false, "with -ap-managed: actually write (default is a dry run that logs what would change)")
@@ -439,7 +439,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		if err := checkProduction(informURL, plan.cfg.Controller.ProductionHosts); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "  *** PRODUCTION MODE: informing the owner's real controller (approved in config). Writes stay inside the write scope: switch ports 2-24 (never uplinks, cages or the port facing this host), any VLAN except VLAN 1 and the management VLANs, Wi-Fi networks created here and hpen-test-*, the AP's radios; settings that existed before start are never overwritten. Stop the service (systemctl stop controller-sidecar, or docker compose stop controller-sidecar) ***\n")
+		fmt.Fprintf(out, "  *** PRODUCTION MODE: informing the maintainer's real controller (approved in config). Writes stay inside the write scope: switch ports 2-24 (never uplinks, cages or the port facing this host), any VLAN except VLAN 1 and the management VLANs, Wi-Fi networks created here and hpen-test-*, the AP's radios; settings that existed before start are never overwritten. Stop the service (systemctl stop controller-sidecar, or docker compose stop controller-sidecar) ***\n")
 		log.Printf("PRODUCTION MODE active; scope=home; controller=%s", informURL)
 	} else if err := checkControllerBoundary(informURL, plan.cfg.Controller.ProductionHosts, o.AckPublicController); err != nil {
 		return err
@@ -1086,12 +1086,12 @@ func learnUplinks(ctx context.Context, rs *aoscx.Session, layout []aoscx.PortSpe
 		if pcfg, err := rs.FetchPortConfig(cctx); err == nil {
 			switch {
 			case lab:
-				// A lab-owned switch is the owner's to configure: only the port facing this
+				// A lab-owned switch is the maintainer's to configure: only the port facing this
 				// host and aggregated links are protected. Cages and trunks are not, or the
 				// ports this tool configures itself would freeze (lab report A2).
 				ups = append(ups, aoscx.LAGMembers(pcfg)...)
 			case first:
-				// a trunk this service made itself (a port the owner put on tagged VLANs in
+				// a trunk this service made itself (a port the maintainer put on tagged VLANs in
 				// UniFi) is not an uplink: it must stay editable and restorable
 				mine := managedPortsFromState()
 				for _, u := range aoscx.DetectUplinks(layout, pcfg) {

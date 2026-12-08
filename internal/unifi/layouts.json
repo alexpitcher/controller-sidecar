@@ -2,7 +2,7 @@
  "_comment": "Physical shape of a persona (ports and radios), keyed by model code. Loaded by one generic loader; no per-model code. port_groups expand to consecutive ports named by name_format (default \"Port N\"). `unverified` lists what no source has settled. Layouts describe the persona, never the real device.",
  "models": {
   "U6ENT": {
-   "spec_source": "controller uidb.json sku U6-Enterprise; radio names observed on 11.1.61 (lab issue #4)",
+   "spec_source": "controller uidb.json sku U6-Enterprise; radio names observed on 11.1.61 (lab the lab-pair record)",
    "port_groups": [
     {
      "first": 1,

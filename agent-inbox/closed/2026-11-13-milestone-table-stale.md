@@ -7,7 +7,7 @@ date: 2026-11-13
 status: closed
 refs: docs/11-evidence-log.md
 ---
-Reported on issue #1 by chatgpt-gpt-6.
+Reported by chatgpt-gpt-6.
 
 **Claim:** docs/11 still said M3 NOT STARTED although Mist code, E7 rendering and loopback tests exist.
 

@@ -7,7 +7,7 @@ import "encoding/json"
 // declared, as pointers where the spec allows null, so absent never equals zero.
 
 type RadioStat struct {
-	Bandwidth  *int    `json:"bandwidth"` // MHz; spec enum lists 0,20,40,80,160; 320 (Wi-Fi 7, 6 GHz) is accepted by Mist per the owner
+	Bandwidth  *int    `json:"bandwidth"` // MHz; spec enum lists 0,20,40,80,160; 320 (Wi-Fi 7, 6 GHz) is accepted by Mist per the maintainer
 	Channel    *int    `json:"channel"`
 	MAC        string  `json:"mac"`
 	NoiseFloor *int    `json:"noise_floor"` // dBm
@@ -17,7 +17,7 @@ type RadioStat struct {
 	TxBytes    *int64  `json:"tx_bytes"`
 	Usage      *string `json:"usage"`    // operating band: "24", "5" or "6"
 	UtilAll    *int    `json:"util_all"` // percent
-	// Airtime split (percent). Seen on a real AP47 (issue #3, 2026-12-07): tx, rx in
+	// Airtime split (percent). Seen on a real AP47 (the test-bed record, 2026-12-07): tx, rx in
 	// our BSS, rx from other BSSs, unknown/undecodable Wi-Fi, non-Wi-Fi.
 	UtilTx              *int   `json:"util_tx"`
 	UtilRxInBSS         *int   `json:"util_rx_in_bss"`

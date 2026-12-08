@@ -6,7 +6,7 @@ package emu
 // count (numberOfPorts). Nothing here names a model.
 //
 // The data is a reduction of testdata/unifi/uidb-uap.json (the 11.1.61
-// controller's uidb.json, captured by the lab pair, issue #4); a test checks
+// controller's uidb.json, captured by the lab pair, the lab-pair record); a test checks
 // the embedded file is exactly that reduction. Regenerate with
 // `go run ./cmd/controller-sidecar ap-uidb testdata/unifi/uidb-uap.json > internal/emu/ap_uidb.json`.
 

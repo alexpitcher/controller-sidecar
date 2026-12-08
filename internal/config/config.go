@@ -18,10 +18,10 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
-// LabOwned pins the devices the owner declared lab-owned (AGENTS.md,
+// LabOwned pins the devices the maintainer declared lab-owned (AGENTS.md,
 // 2026-12-07). Local config only, never committed. Empty means none.
 type LabOwned struct {
-	// CXSerial pins the one switch the owner declared lab-owned. Only a switch
+	// CXSerial pins the one switch the maintainer declared lab-owned. Only a switch
 	// whose chassis serial equals it (read from the device before any write) gets
 	// the widened write scope; every other switch keeps the narrow allowlist.
 	CXSerial string `yaml:"cx_serial"`
@@ -31,7 +31,7 @@ type LabOwned struct {
 	APReconcileBaseline bool `yaml:"ap_reconcile_baseline"`
 	// CXMgmtVLANs are never created, deleted or moved on the lab-owned switch.
 	CXMgmtVLANs []int `yaml:"cx_mgmt_vlans"`
-	// APMAC pins the AP the owner declared lab-owned (any vendor); it must equal the
+	// APMAC pins the AP the maintainer declared lab-owned (any vendor); it must equal the
 	// configured AP source's MAC. MistAPMAC is the older key and means the same.
 	APMAC     string `yaml:"ap_mac"`
 	MistAPMAC string `yaml:"mist_ap_mac"`
@@ -62,7 +62,7 @@ type Config struct {
 type Service struct {
 	DeviceIP string `yaml:"device_ip"` // IP the emulated switch reports
 	APIP     string `yaml:"ap_ip"`     // IP the emulated AP reports
-	// The owner's statements, made once in the wizard and recorded here.
+	// The maintainer's statements, made once in the wizard and recorded here.
 	AckIsolatedController bool `yaml:"ack_isolated_controller"`
 	AckUnadoptedModelCode bool `yaml:"ack_unadopted_model_code"`
 	AckReadOnlyAccess     bool `yaml:"ack_read_only_access"`
@@ -94,7 +94,7 @@ type Controller struct {
 	APICAFile        string `yaml:"api_ca_file"`            // or trust this CA (PEM)
 }
 
-// Production reports whether this service informs the owner's real controller
+// Production reports whether this service informs the maintainer's real controller
 // (mode: production). Validate guarantees the rest of the config agrees.
 // PinnedAPMAC is the lab-owned AP's pinned MAC (ap_mac, or the older mist_ap_mac).
 func (c *Config) PinnedAPMAC() string {
@@ -152,7 +152,7 @@ type APPersona struct {
 	UnifiModel string         `yaml:"unifi_model"`
 	RealVendor string         `yaml:"real_vendor"`
 	RealModel  string         `yaml:"real_model"`
-	// TakeoverSSIDs (production only) are existing Wi-Fi networks the owner handed
+	// TakeoverSSIDs (production only) are existing Wi-Fi networks the maintainer handed
 	// to UniFi: the service creates site-level copies once the Mist organisation
 	// template no longer serves them (AGENTS.md 2026-12-07, D-122).
 	TakeoverSSIDs []string `yaml:"takeover_ssids"`

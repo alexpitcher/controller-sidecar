@@ -45,7 +45,7 @@ func TestScenarioNewDeviceOnAnAccessPort(t *testing.T) {
 	}
 }
 
-// S2: a client port's VLAN changes (a write the owner approved): the same MAC
+// S2: a client port's VLAN changes (a write the maintainer approved): the same MAC
 // shows the new VLAN on the next poll, and the port's VLAN configuration moves.
 func TestScenarioPortVLANChangeShowsOnTheNextPoll(t *testing.T) {
 	a := clientSnap()

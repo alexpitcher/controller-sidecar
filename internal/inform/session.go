@@ -81,7 +81,7 @@ func (s *Session) EncodeInform(now time.Time) ([]byte, error) {
 // payload, encrypted like a regular inform.
 func (s *Session) EncodeNotif(now time.Time, event map[string]any) ([]byte, error) {
 	// Built on the full regular payload, the shape proven to be accepted by 11.1.61
-	// (issue #3, 2026-12-07: a trimmed identity-only body was dropped with
+	// (the test-bed record, 2026-12-07: a trimmed identity-only body was dropped with
 	// "invalid inform_ip null"), with the notification keys added.
 	var m map[string]any
 	if err := json.Unmarshal(s.BuildPayload(now), &m); err != nil {
@@ -179,7 +179,7 @@ func (s *Session) BuildPayload(now time.Time) []byte {
 		case "uap":
 			m["radio_table"] = radioTable(s.desc)
 			// 11.1.61 hides the 6 GHz row of the device card, Air Stats and the radio
-			// settings unless the AP reports this top-level flag (issue #3 decompile).
+			// settings unless the AP reports this top-level flag (the test-bed record decompile).
 			if hasRadio(s.desc, "6e") {
 				m["support_wifi6e"] = true
 			}
@@ -267,13 +267,13 @@ func (s *Session) Apply(now time.Time, body []byte) []Effect {
 	case "setstate":
 		return s.applySetstate(body, r.Cfgversion)
 	case "reboot":
-		// controller-sidecar (Issue #2, observed on a real 10.6.109 controller): a
+		// controller-sidecar (the read-only commission, observed on a real 10.6.109 controller): a
 		// restart from the controller arrives as a top-level _type "reboot"
 		// (reboot_type "soft"), not as a cmd. Emulate the reboot like the cmd form.
 		s.bootTime = now
 		return []Effect{{Kind: EffectRebooted}}
 	case "setdefault", "set-default":
-		// Observed on a real 10.6.109 controller (lab agent, 2026-12-07): forgetting
+		// Observed on a real 10.6.109 controller (lab tester, 2026-12-07): forgetting
 		// a device answers its next inform with a TOP-LEVEL _type "setdefault".
 		// Treat it exactly like the cmd form: drop the key and re-enter ADOPTING.
 		return s.applyCmd(now, informResponse{Type: "cmd", Cmd: "setdefault"})

@@ -49,7 +49,7 @@ func (s DeviceState) String() string {
 type DeviceSpec struct {
 	// ResyncOnStart (controller-sidecar) makes an already-adopted device report a stale
 	// cfgversion on its first inform after start, so the controller re-sends its
-	// whole configuration (lab issue #4 F4: a differing cfgversion does that). A
+	// whole configuration (lab the lab-pair record F4: a differing cfgversion does that). A
 	// lab-owned device uses it to reconcile with the controller without waiting for
 	// the next edit. Not serialised.
 	ResyncOnStart bool   `json:"-" yaml:"-"`
@@ -81,7 +81,7 @@ type DeviceSpec struct {
 	// Nil leaves the built-in alone; 0 reports the key as zero.
 	FWCaps *int `json:"fwcaps" yaml:"fwcaps"`
 	// SwitchFeatureCaps and UDAPIVersion are EXPERIMENTS (controller-sidecar), off by
-	// default. Issue #2 found that a 10.6.109 controller marks the EAV's
+	// default. the read-only commission found that a 10.6.109 controller marks the EAV's
 	// 29th port out-of-band while the persona reports no
 	// UNIFI_SWITCH_CAP_OOB_PORT bit (536870912, switch_caps.feature_caps), and
 	// then rejects every device edit with api.err.OobPortNotSupported. These let

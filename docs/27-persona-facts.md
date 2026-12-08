@@ -135,7 +135,7 @@ Applied before the researched facts below, by one generic step, from `internal/e
 | `all_radios.radio_caps` | 50479108 | guess | copied from the E7; bits not verified on this model (lab report B6); personas.ap.radio_caps overrides |
 | `all_radios.radio_caps2` | 65 | guess | copied from the E7 (lab report B6) |
 | `all_radios.extra.is_11ax` | true | inferred | U6-Enterprise is Wi-Fi 6E; without is_11ax the card says Wi-Fi 4/5 |
-| `radios.6e.extra.has_ht160` | true | inferred | controller behaviour verified on the lab AP45 persona: with has_ht160 on the 6 GHz row UniFi pushes ieee_mode 11naht160 and Mist band_6.bandwidth 160 is written and read back (lab pair, issue #4); that the real U6-Enterprise 6 GHz radio does 160 MHz is taken from its Wi-Fi 6E class, not captured |
+| `radios.6e.extra.has_ht160` | true | inferred | controller behaviour verified on the lab AP45 persona: with has_ht160 on the 6 GHz row UniFi pushes ieee_mode 11naht160 and Mist band_6.bandwidth 160 is written and read back (lab pair, the lab-pair record); that the real U6-Enterprise 6 GHz radio does 160 MHz is taken from its Wi-Fi 6E class, not captured |
 
 ## U7PIW
 
@@ -166,26 +166,26 @@ Applied before the researched facts below, by one generic step, from `internal/e
 
 | Fact | Value | Status | Source |
 |---|---|---|---|
-| `version` | 8.8.14.20179 | verified | newest firmware in the 11.1.61 controller's catalog (lab evidence, issue #3) |
+| `version` | 8.8.14.20179 | verified | newest firmware in the 11.1.61 controller's catalog (lab evidence, the test-bed record) |
 | `all_radios.radio_caps` | 50479108 | verified | without it the 11.1.61 controller drops WPA3-only WLANs; adopted with these bits (lab evidence d424a95 / 2a4fcc6) |
 | `all_radios.radio_caps2` | 65 | verified | lab evidence d424a95 / 2a4fcc6 |
-| `all_radios.extra.is_11ax` | true | verified | device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, issue #3) |
-| `all_radios.extra.is_11be` | true | verified | device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, issue #3) |
+| `all_radios.extra.is_11ax` | true | verified | device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, the test-bed record) |
+| `all_radios.extra.is_11be` | true | verified | device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, the test-bed record) |
 | `radios.6e.nss` | 4 | spec | techspecs.ui.com/unifi/wifi/e7 |
-| `radios.6e.extra.has_eht320` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
-| `radios.6e.extra.has_ht160` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
+| `radios.6e.extra.has_eht320` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
+| `radios.6e.extra.has_ht160` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
 | `radios.na.nss` | 4 | spec | techspecs.ui.com/unifi/wifi/e7 |
-| `radios.na.extra.has_dfs` | true | inferred | 11.1.61 UI channel picker (production-bed bundle reading, issue #3 2026-12-08): without has_dfs on the 5 GHz row every DFS channel (52-144) is hidden and 240 MHz offers none; the real U7 Pro XG row stored in that controller carries has_dfs and has_fccdfs; the AP47 uses DFS. Not captured from an E7 itself. |
-| `radios.na.extra.has_eht240` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
+| `radios.na.extra.has_dfs` | true | inferred | 11.1.61 UI channel picker (production-bed bundle reading, the test-bed record 2026-12-08): without has_dfs on the 5 GHz row every DFS channel (52-144) is hidden and 240 MHz offers none; the real U7 Pro XG row stored in that controller carries has_dfs and has_fccdfs; the AP47 uses DFS. Not captured from an E7 itself. |
+| `radios.na.extra.has_eht240` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
 | `radios.na.extra.has_fccdfs` | true | inferred | same as has_dfs: the UI hides DFS channels in FCC regions unless the row has has_fccdfs; the real U7 Pro XG row carries it. |
-| `radios.na.extra.has_ht160` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
+| `radios.na.extra.has_ht160` | true | inferred | 11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself. |
 | `radios.ng.nss` | 2 | spec | techspecs.ui.com/unifi/wifi/e7 |
 
 ## UAPA69E
 
 | Fact | Value | Status | Source |
 |---|---|---|---|
-| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-mesh lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3). |
+| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-mesh lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record). |
 | `radios.na.extra.has_eht240` | true | inferred | techspecs.ui.com/unifi/wifi/u7-mesh: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
 | `radios.na.extra.has_ht160` | true | inferred | techspecs.ui.com/unifi/wifi/u7-mesh: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
 
@@ -193,7 +193,7 @@ Applied before the researched facts below, by one generic step, from `internal/e
 
 | Fact | Value | Status | Source |
 |---|---|---|---|
-| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-iw lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3). |
+| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-iw lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record). |
 | `radios.na.extra.has_eht240` | true | inferred | techspecs.ui.com/unifi/wifi/u7-iw: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
 | `radios.na.extra.has_ht160` | true | inferred | techspecs.ui.com/unifi/wifi/u7-iw: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
 
@@ -201,7 +201,7 @@ Applied before the researched facts below, by one generic step, from `internal/e
 
 | Fact | Value | Status | Source |
 |---|---|---|---|
-| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-lr lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3). |
+| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-lr lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record). |
 | `radios.na.nss` | 3 | spec | https://techspecs.ui.com/unifi/wifi/u7-lr : 5 GHz "3 x 3 (DL/UL MU-MIMO)" |
 | `radios.na.extra.has_eht240` | true | inferred | techspecs.ui.com/unifi/wifi/u7-lr: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
 | `radios.na.extra.has_ht160` | true | inferred | techspecs.ui.com/unifi/wifi/u7-lr: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
@@ -210,7 +210,7 @@ Applied before the researched facts below, by one generic step, from `internal/e
 
 | Fact | Value | Status | Source |
 |---|---|---|---|
-| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-pro-xg-wall lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3). |
+| `all_radios.extra.is_11be` | true | spec | https://techspecs.ui.com/unifi/wifi/u7-pro-xg-wall lists "WiFi Standard: WiFi 7". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record). |
 | `radios.6e.extra.has_eht320` | true | inferred | techspecs.ui.com/unifi/wifi/u7-pro-xg-wall: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz and "5.8 Gbps (BW320)" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
 | `radios.6e.extra.has_ht160` | true | inferred | techspecs.ui.com/unifi/wifi/u7-pro-xg-wall: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz and "5.8 Gbps (BW320)" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
 | `radios.na.extra.has_eht240` | true | inferred | techspecs.ui.com/unifi/wifi/u7-pro-xg-wall: spec page max data rate "4.3 Gbps (BW240)" on 5 GHz and "5.8 Gbps (BW320)" on 6 GHz; the 11.1.61 controller offers 160/240/320 MHz from has_ht160, has_eht240 and has_eht320 on the radio row (issues #3 and #4); lab pair 2026-12-08: without them these personas were clamped to 80 MHz. Not captured from the device itself. |
@@ -250,6 +250,6 @@ Applied before the researched facts below, by one generic step, from `internal/e
 
 | Fact | Value | Status | Source |
 |---|---|---|---|
-| `version` | 7.6.11.17272 | verified | newest firmware the 11.1.61 controller's catalog offers for this model, so UniFi shows no update (lab evidence, issue #3) |
+| `version` | 7.6.11.17272 | verified | newest firmware the 11.1.61 controller's catalog offers for this model, so UniFi shows no update (lab evidence, the test-bed record) |
 | `ports_add` | port 29 (Port 29, GE) | inferred | the controller database lists 29 ports (1-24 standard, 25-28 high-speed, a lone port 29 taken to be the 1 GbE RJ45); upstream's profile has 28 |
 

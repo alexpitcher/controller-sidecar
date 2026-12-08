@@ -8,7 +8,7 @@ import (
 // association: they restart at a reconnect and vanish when a client leaves) into
 // the per-VAP counters a real AP reports (cumulative since boot, never decreasing).
 // The controller builds its Client activity, Network performance and TX-retries
-// charts from the per-VAP counters (issue #3, 11.1.61: vap_table[].rx_bytes,
+// charts from the per-VAP counters (the test-bed record, 11.1.61: vap_table[].rx_bytes,
 // tx_bytes, rx_packets, tx_packets, tx_retries, wifi_tx_attempts, ...).
 type vapCounters struct {
 	mu    sync.Mutex

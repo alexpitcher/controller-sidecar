@@ -131,7 +131,7 @@ func AP(s model.APSnapshot, l unifi.Layout, now time.Time, maxAge time.Duration,
 			stat["noise"] = v
 		}
 		// airtime split and traffic counters that the controller's radio screens read
-		// (issue #3, 2026-12-07: all were missing or zero before)
+		// (the test-bed record, 2026-12-07: all were missing or zero before)
 		if v, ok := or.r.UtilTxPct.Get(); ok {
 			stat["cu_self_tx"] = v
 		}
@@ -159,7 +159,7 @@ func AP(s model.APSnapshot, l unifi.Layout, now time.Time, maxAge time.Duration,
 				res.Warnings = append(res.Warnings, fmt.Sprintf("%s GHz: Mist radio stat says %d clients, %d are attributed in the client list", b, v, clientsOn[b]))
 			}
 		}
-		// The controller (11.1.61, issue #3 bytecode read) takes the airtime split from
+		// The controller (11.1.61, the test-bed record bytecode read) takes the airtime split from
 		// radio_table[].athstats and the neighbours from radio_table[].scan_table; the
 		// same numbers stay in radio_table_stats as well.
 		ath := map[string]any{}
@@ -298,7 +298,7 @@ func scanTable(s model.APSnapshot, byBand map[string]obsRadio, persona map[strin
 
 // listedWidth limits a neighbour's channel width to the widths the controller's
 // Environment screen knows for the band (11.1.61 UI: 2.4 GHz 20/40, 5 GHz 20/40/80,
-// 6 GHz 20): a row with any other width is hidden by the screen (issue #3).
+// 6 GHz 20): a row with any other width is hidden by the screen (the test-bed record).
 func listedWidth(band string, w int) int {
 	max := 20
 	switch band {
@@ -493,7 +493,7 @@ func stationRow(c model.APClient) map[string]any {
 		st["satisfaction"] = v
 	}
 	// The controller reads a station's Wi-Fi generation from these flags, not from
-	// radio_proto (issue #3, 11.1.61): without them 5/6 GHz shows WiFi 2 and 2.4 GHz WiFi 3.
+	// radio_proto (the test-bed record, 11.1.61): without them 5/6 GHz shows WiFi 2 and 2.4 GHz WiFi 3.
 	switch c.Proto {
 	case "be":
 		st["is_11be"], st["is_11ax"], st["is_11ac"], st["is_11n"] = true, true, true, true

@@ -13,7 +13,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/mapping"
 )
 
-// APRow is one row of the owner's AP table (mapping/ap-mapping.csv): a real AP
+// APRow is one row of the maintainer's AP table (mapping/ap-mapping.csv): a real AP
 // (by SKU, aliases and the model string its vendor cloud reports) and the UniFi
 // model chosen for it, with the recorded capacity fit and project evidence.
 type APRow struct {
@@ -99,7 +99,7 @@ type APChoice struct {
 	Note     string // what an operator should know (fit shortfalls, unadopted)
 }
 
-// ChooseAPPersona picks the UniFi persona for a real AP model from the owner's
+// ChooseAPPersona picks the UniFi persona for a real AP model from the maintainer's
 // table: the persona the project has adopted for it if there is one, otherwise
 // the table's candidate model if the controller's hardware database carries it.
 // A model not in the table is refused: a radio map cannot be guessed.

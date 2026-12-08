@@ -5,7 +5,7 @@ package writeguard
 // durable pre-operation "intent" record has been written and synced; if the
 // result record cannot be written afterwards the writer HALTS (no further
 // change is made) and the failure is reported in the result. (Review finding,
-// issue #1, 2026-11-14/15.)
+// an external review, 2026-11-14/15.)
 
 import (
 	"encoding/json"

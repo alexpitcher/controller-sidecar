@@ -3,7 +3,7 @@ package main
 // clients: the unified, read-only client view of the real network. GET only,
 // against the CX (MAC table, IP neighbours, LLDP) and Mist (wired and wireless
 // clients), joined by internal/clients, with disagreements between sources
-// reported. Shows REAL identifiers (it is the owner's own diagnostic); the
+// reported. Shows REAL identifiers (it is the maintainer's own diagnostic); the
 // -summary form prints counts only and is safe to paste.
 
 import (
@@ -27,7 +27,7 @@ func clientsMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("clients", flag.ContinueOnError)
 	fs.SetOutput(out)
 	cfgPath := fs.String("config", "", "config file with sources enabled")
-	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the owner approved this exact read-only test")
+	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	asJSON := fs.Bool("json", false, "machine-readable output (real identifiers)")
 	summary := fs.Bool("summary", false, "counts only: no MACs, addresses or names")
 	if err := fs.Parse(args); err != nil {

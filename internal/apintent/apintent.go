@@ -87,7 +87,7 @@ type State struct {
 
 // internalVAP matches the hidden networks the controller adds itself when wireless
 // meshing / element adoption is on (element-<16 hex>, vwire-<16 hex>); they are not the
-// owner's Wi-Fi networks and must never reach Mist (issue #3, 2026-12-07).
+// owner's Wi-Fi networks and must never reach Mist (the test-bed record, 2026-12-07).
 var internalVAP = regexp.MustCompile(`^(element|vwire)-[0-9a-fA-F]+$`)
 
 // Parse keeps only the lines this package understands.

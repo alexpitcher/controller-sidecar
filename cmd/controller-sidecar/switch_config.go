@@ -23,7 +23,7 @@ func switchConfigMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("switch-config", flag.ContinueOnError)
 	fs.SetOutput(out)
 	cfgPath := fs.String("config", "", "config file with sources.aoscx enabled")
-	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the owner approved this exact read-only test")
+	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	summary := fs.Bool("summary", false, "counts only: no port labels, VLAN ids or names")
 	if err := fs.Parse(args); err != nil {
 		return err

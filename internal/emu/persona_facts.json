@@ -35,7 +35,7 @@
    "provenance": {
     "version": {
      "status": "verified",
-     "source": "newest firmware in the 11.1.61 controller's catalog (lab evidence, issue #3)"
+     "source": "newest firmware in the 11.1.61 controller's catalog (lab evidence, the test-bed record)"
     },
     "all_radios.radio_caps": {
      "status": "verified",
@@ -59,23 +59,23 @@
     },
     "all_radios.extra.is_11ax": {
      "status": "verified",
-     "source": "device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, issue #3)"
+     "source": "device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, the test-bed record)"
     },
     "all_radios.extra.is_11be": {
      "status": "verified",
-     "source": "device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, issue #3)"
+     "source": "device card shows Wi-Fi 7 from is_11ax and is_11be on the radio row (production-bed UI-code reading, the test-bed record)"
     },
     "radios.na.extra.has_ht160": {
      "status": "inferred",
-     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
     },
     "radios.na.extra.has_eht240": {
      "status": "inferred",
-     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
     },
     "radios.na.extra.has_dfs": {
      "status": "inferred",
-     "source": "11.1.61 UI channel picker (production-bed bundle reading, issue #3 2026-12-08): without has_dfs on the 5 GHz row every DFS channel (52-144) is hidden and 240 MHz offers none; the real U7 Pro XG row stored in that controller carries has_dfs and has_fccdfs; the AP47 uses DFS. Not captured from an E7 itself."
+     "source": "11.1.61 UI channel picker (production-bed bundle reading, the test-bed record 2026-12-08): without has_dfs on the 5 GHz row every DFS channel (52-144) is hidden and 240 MHz offers none; the real U7 Pro XG row stored in that controller carries has_dfs and has_fccdfs; the AP47 uses DFS. Not captured from an E7 itself."
     },
     "radios.na.extra.has_fccdfs": {
      "status": "inferred",
@@ -83,11 +83,11 @@
     },
     "radios.6e.extra.has_ht160": {
      "status": "inferred",
-     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
     },
     "radios.6e.extra.has_eht320": {
      "status": "inferred",
-     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, issue #3); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
+     "source": "11.1.61 controller: the UI's Channel Width choices and the backend width clamp read has_ht160 / has_eht240 / has_eht320 booleans on the radio_table row (production-bed bundle and ace.jar reading, the test-bed record); the same keys on a real Wi-Fi 7 AP (U7 Pro XG) stored in that controller; the E7 spec page lists 320 MHz on 6 GHz. Not captured from an E7 itself."
     }
    }
   },
@@ -114,7 +114,7 @@
     },
     "radios.6e.extra.has_ht160": {
      "status": "inferred",
-     "source": "controller behaviour verified on the lab AP45 persona: with has_ht160 on the 6 GHz row UniFi pushes ieee_mode 11naht160 and Mist band_6.bandwidth 160 is written and read back (lab pair, issue #4); that the real U6-Enterprise 6 GHz radio does 160 MHz is taken from its Wi-Fi 6E class, not captured"
+     "source": "controller behaviour verified on the lab AP45 persona: with has_ht160 on the 6 GHz row UniFi pushes ieee_mode 11naht160 and Mist band_6.bandwidth 160 is written and read back (lab pair, the lab-pair record); that the real U6-Enterprise 6 GHz radio does 160 MHz is taken from its Wi-Fi 6E class, not captured"
     }
    },
    "radios": {
@@ -138,7 +138,7 @@
    "provenance": {
     "version": {
      "status": "verified",
-     "source": "newest firmware the 11.1.61 controller's catalog offers for this model, so UniFi shows no update (lab evidence, issue #3)"
+     "source": "newest firmware the 11.1.61 controller's catalog offers for this model, so UniFi shows no update (lab evidence, the test-bed record)"
     },
     "ports_add": {
      "status": "inferred",
@@ -372,7 +372,7 @@
    "provenance": {
     "all_radios.extra.is_11be": {
      "status": "spec",
-     "source": "https://techspecs.ui.com/unifi/wifi/u7-pro-xg-wall lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-pro-xg-wall lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record)."
     },
     "radios.na.extra.has_ht160": {
      "status": "inferred",
@@ -415,7 +415,7 @@
    "provenance": {
     "all_radios.extra.is_11be": {
      "status": "spec",
-     "source": "https://techspecs.ui.com/unifi/wifi/u7-iw lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-iw lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record)."
     },
     "radios.na.extra.has_ht160": {
      "status": "inferred",
@@ -444,7 +444,7 @@
    "provenance": {
     "all_radios.extra.is_11be": {
      "status": "spec",
-     "source": "https://techspecs.ui.com/unifi/wifi/u7-lr lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-lr lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record)."
     },
     "radios.na.nss": {
      "status": "spec",
@@ -478,7 +478,7 @@
    "provenance": {
     "all_radios.extra.is_11be": {
      "status": "spec",
-     "source": "https://techspecs.ui.com/unifi/wifi/u7-mesh lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, issue #3)."
+     "source": "https://techspecs.ui.com/unifi/wifi/u7-mesh lists \"WiFi Standard: WiFi 7\". The 11.1.61 database lists this code without the be feature (its entries for the other U7 models carry it); the card shows Wi-Fi 7 from is_11be on the radio row (production-bed reading, the test-bed record)."
     },
     "radios.na.extra.has_ht160": {
      "status": "inferred",

@@ -23,8 +23,8 @@ The controller pushes configuration as `setparam` with multiline `system_cfg` (d
 ## Build order (today)
 
 1. Record scope and plan (this document, AGENTS.md). Done.
-2. Issue #3: capture experiments for the unobserved rows (networks/VLANs, port profiles, PoE and disable with advertised capability bits, AP SSID security and VLAN lines), on the test controller, scrubbed.
+2. Test-bed capture experiments for the unobserved rows (networks/VLANs, port profiles, PoE and disable with advertised capability bits, AP SSID security and VLAN lines), on the test controller, scrubbed.
 3. Lab-owned policy in code: identity pinned in local config, refuses any target that does not match, management path and credentials protected. Broad writers behind it.
 4. AP managed mode: `radio.N.*` and `wireless.N.*` diffs to Mist radio_config and site WLAN writes on the lab AP, with read-back and the controller's `vap_table` showing the result.
 5. Switch managed mode for the rows that become observable.
-6. Re-run everything on the spare pair when the owner has wired it; then promote what held to the production pair under the narrow scope only if the owner says so.
+6. Re-run everything on the spare pair when the maintainer has wired it; then promote what held to the production pair under the narrow scope only if the maintainer says so.

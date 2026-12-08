@@ -93,7 +93,7 @@
    "sysid": "f001"
   },
   "U6-Enterprise": {
-   "_note": "fields from the 11.1.61 uidb.json as read by the work-lab agent (issue #4); only what tests need",
+   "_note": "fields from the 11.1.61 uidb.json as read by the work-lab tester (the lab-pair record); only what tests need",
    "minAdoptVersion": {
     "net": "6.3.25"
    },

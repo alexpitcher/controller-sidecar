@@ -7,7 +7,7 @@ date: 2026-11-13
 status: closed
 refs: docs/11-evidence-log.md
 ---
-Reported on issue #1 by chatgpt-gpt-6.
+Reported by chatgpt-gpt-6.
 
 **Claim:** informs use the default Go HTTP client (follows redirects) and the set-adopt guard compares only the host name; `-ack-isolated-controller` is a promise, not evidence.
 

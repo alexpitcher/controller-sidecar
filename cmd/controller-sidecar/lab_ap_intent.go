@@ -2,7 +2,7 @@ package main
 
 // AP managed mode (docs/20-product-plan.md): what the UniFi controller wants for
 // the emulated AP (system_cfg of its setparam) is applied to the REAL, lab-owned
-// Mist AP. Refused unless the owner pinned the AP in the local config
+// Mist AP. Refused unless the maintainer pinned the AP in the local config
 // (lab_owned.ap_mac, AGENTS.md 2026-12-07). Edge-triggered like the switch
 // worker: the first system_cfg is a baseline. The text carries secrets and is
 // reduced to the understood lines at once (internal/apintent) and never logged.
@@ -83,7 +83,7 @@ type apWorker struct {
 	// keepAtStart names networks (takeover_ssids) that the first push after a start may
 	// never delete or switch off: if the controller does not list one at that moment
 	// (older backup restored, persona re-adopted, partial push), deleting it would take
-	// the household Wi-Fi off the air for good (lab agent A6, 2026-12-08).
+	// the household Wi-Fi off the air for good (lab tester A6, 2026-12-08).
 	keepAtStart func(ssid string) bool
 	handled     bool           // the first push of this process has been seen
 	tries       map[string]int // failed create attempts per SSID
@@ -210,7 +210,7 @@ type duplicateChecker interface {
 
 // checkDuplicates LOGS (never fixes: drift is log-only, D-106) when Mist serves one
 // SSID twice, for instance an organisation template re-attached while the site copy
-// still exists, which puts the network on air twice (lab agent A8, 2026-12-08).
+// still exists, which puts the network on air twice (lab tester A8, 2026-12-08).
 func (w *apWorker) checkDuplicates(ctx context.Context) {
 	dc, ok := w.ops.(duplicateChecker)
 	if !ok {
@@ -291,7 +291,7 @@ func (w *apWorker) handle(ctx context.Context, text string) {
 		// A fresh install has no remembered state, so everything UniFi already holds is
 		// the baseline. The networks this service may create (takeover_ssids, hpen-test-*)
 		// are the exception: a handed-over network sitting in UniFi would otherwise never
-		// be taken over until someone paused and unpaused it (lab agent, 2026-12-08, A1).
+		// be taken over until someone paused and unpaused it (lab tester, 2026-12-08, A1).
 		if w.ensureOK != nil {
 			empty := apintent.State{Width: cur.Width, Power: map[string]string{}, Disabled: map[string]bool{}, Channels: map[string]string{}, WLANs: map[string]apintent.WLAN{}}
 			all, _ := apintent.Diff(empty, cur)
@@ -951,10 +951,10 @@ func (m *mistAP) WLAN(ctx context.Context, o writeguard.WLANOp, dry bool) (strin
 	return fmt.Sprintf("was %s, verified=%v", r.Before, r.Verified), nil
 }
 
-// labOwnedAPCheck refuses managed mode unless the owner pinned this exact AP.
+// labOwnedAPCheck refuses managed mode unless the maintainer pinned this exact AP.
 func labOwnedAPCheck(cfg *config.Config) error {
 	if cfg.Production() {
-		// Production: the owner approved writing his own AP (sources.mist.ap_mac),
+		// Production: the maintainer approved writing his own AP (sources.mist.ap_mac),
 		// inside the hpen-test-* / radio scope; there is no separate lab pin.
 		if _, ok := model.NormalizeMAC(cfg.Sources.Mist.APMAC); !ok {
 			return fmt.Errorf("-ap-managed needs sources.mist.ap_mac in the config")
@@ -963,7 +963,7 @@ func labOwnedAPCheck(cfg *config.Config) error {
 	}
 	pin, ok := model.NormalizeMAC(cfg.PinnedAPMAC())
 	if !ok {
-		return fmt.Errorf("-ap-managed needs lab_owned.ap_mac in the local config: the owner must pin the lab-owned AP (AGENTS.md, 2026-12-07)")
+		return fmt.Errorf("-ap-managed needs lab_owned.ap_mac in the local config: the maintainer must pin the lab-owned AP (AGENTS.md, 2026-12-07)")
 	}
 	have, ok := model.NormalizeMAC(cfg.Sources.Mist.APMAC)
 	if !ok || have != pin {

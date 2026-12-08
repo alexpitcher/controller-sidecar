@@ -43,7 +43,7 @@ Enabling bit `536870912` (`UNIFI_SWITCH_CAP_OOB_PORT`) adds the 7 `switch.oob.*`
 switch.power_source.status=disabled
 switch.managementvlan=1
 switch.wevent.idp=enabled
-switch.wevent.mcip=10.254.33.130
+switch.wevent.mcip=192.0.2.14
 switch.wevent.key=<redacted>
 switch.jumboframes=disabled
 switch.mtu=9216
@@ -66,8 +66,8 @@ switch.port.29.opmode=switch
 # <comment>
 switch.oob.enabled=enabled
 switch.oob.dhcp_enabled=enabled
-switch.oob.ip=10.254.52.173
-switch.oob.mask=10.254.52.173
+switch.oob.ip=192.0.2.11
+switch.oob.mask=192.0.2.11
 switch.oob.speed=1000
 switch.oob.autoneg=enabled
 switch.oob.ipv6.enabled=disabled
@@ -214,13 +214,13 @@ Create open WLAN on `2g` + `5g` (`-1 / +130` lines; SSID replaced with `<TEST_SS
 + bridge.1.port.3.devname=ath1
 + netconf.3.status=enabled
 + netconf.3.devname=ath0
-+ netconf.3.ip=10.254.120.126
++ netconf.3.ip=192.0.2.13
 + netconf.3.autoip.status=disabled
 + netconf.3.promisc=enabled
 + netconf.3.up=enabled
 + netconf.4.status=enabled
 + netconf.4.devname=ath1
-+ netconf.4.ip=10.254.120.126
++ netconf.4.ip=192.0.2.13
 + netconf.4.autoip.status=disabled
 + netconf.4.promisc=enabled
 + netconf.4.up=enabled
@@ -282,7 +282,7 @@ All captures below come from local capture `capture-20261206T210531Z.jsonl` on t
     "_type": "setparam",
     "blocked_sta": "",
     "cfgversion": "877ff23d9c198240",
-    "mgmt_cfg": "capability=notif,fastapply-bg,notif-assoc-stat\ncfgversion=877ff23d9c198240\nled_enabled=true\nmgmt_url=https://10.254.24.171:8443/manage/site/default\nreport_crash=true\nselfrun_guest_mode=pass\nstun_url=stun://10.254.24.171:3478/\nuse_aes_gcm=true",
+    "mgmt_cfg": "capability=notif,fastapply-bg,notif-assoc-stat\ncfgversion=877ff23d9c198240\nled_enabled=true\nmgmt_url=https://192.0.2.12:8443/manage/site/default\nreport_crash=true\nselfrun_guest_mode=pass\nstun_url=stun://192.0.2.12:3478/\nuse_aes_gcm=true",
     "server_time_in_utc": "1796591459670",
     "system_cfg": "# unifi ... (131 lines: # unifi, # system, # users, # vlan, # bridge, # netconf, # dhcpc, # route, # resolv, # switch [switch.power_source.status=disabled, switch.routing_enabled=false, Port 1..24, QSFP28 1..4, MGMT], # sshd, # ntpclient, # misc)"
   }

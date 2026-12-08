@@ -187,7 +187,7 @@ func ChooseSwitchFP(fp Fingerprint, layout []model.PortSpec, realModel string) (
 	shown := best.display
 	if shown == best.code {
 		if n := ProductNameFor(best.code); n != "" {
-			shown = n // the controller database has only the code: use the owner's table name
+			shown = n // the controller database has only the code: use the maintainer's table name
 		}
 	}
 	p := unifi.FromProfile(shown, "usw", best.code, best.verified)

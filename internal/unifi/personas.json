@@ -21,7 +21,7 @@
   "model_code": "U6ENT",
   "sysid": "a654",
   "code_status": "controller-db",
-  "basis": "controller uidb.json sku U6-Enterprise (shortname U6ENT, minAdoptVersion net 6.3.25, lab issue #4); not yet adopted by this project"
+  "basis": "controller uidb.json sku U6-Enterprise (shortname U6ENT, minAdoptVersion net 6.3.25, lab the lab-pair record); not yet adopted by this project"
  },
  {
   "name": "E7",

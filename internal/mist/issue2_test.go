@@ -17,7 +17,7 @@ func TestOptPowerZeroIsUnknown(t *testing.T) {
 	}
 }
 
-// Issue #2: Mist says 0 where a direct CX read omits the counter, for ports
+// the read-only commission: Mist says 0 where a direct CX read omits the counter, for ports
 // that are down and never carried traffic.
 func TestMistZeroCountersOnDownPortsAreUnknown(t *testing.T) {
 	f, tr := false, true

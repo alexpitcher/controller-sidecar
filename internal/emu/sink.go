@@ -23,7 +23,7 @@ func WithSetstateSink(s SetstateSink) Option { return func(e *Emu) { e.sink = s 
 
 // SystemCfgSink is an optional extension of SetstateSink: a sink that also
 // implements it receives the multiline system_cfg text of every setparam. Real
-// 10.6.109 controllers deliver ALL configuration this way (Issue #2, docs/15).
+// 10.6.109 controllers deliver ALL configuration this way (the read-only commission, docs/15).
 // The text can contain secrets (Wi-Fi keys, password hashes): implementations
 // must never log or persist it whole.
 type SystemCfgSink interface {

@@ -1,6 +1,6 @@
 # Production run (owner-approved 2026-12-07, write scope only)
 
-This is the first run against the owner's real home UniFi controller, with changes made in UniFi written to the real home switch and AP47. It exists to find defects, so everything is logged and everything is reversible. It is **not** a release.
+This is the first run against the maintainer's real home UniFi controller, with changes made in UniFi written to the real home switch and AP47. It exists to find defects, so everything is logged and everything is reversible. It is **not** a release.
 
 ## What it can touch (the write scope, nothing wider)
 

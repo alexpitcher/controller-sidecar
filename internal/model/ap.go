@@ -85,7 +85,7 @@ type APSnapshot struct {
 	Ports      []APPort          `json:"ports"`
 	Clients    []APClient        `json:"clients"`
 	// WLANs are the site's enabled WLANs and the bands each is on, so a VAP can be
-	// reported for an SSID that has no client yet (lab issue #4: without VAP rows the
+	// reported for an SSID that has no client yet (lab the lab-pair record: without VAP rows the
 	// controller leaves every radio INIT and says the AP broadcasts nothing).
 	WLANs []APWLAN `json:"wlans,omitempty"`
 	// Neighbors are the other Wi-Fi networks this AP hears (Mist insights/rogues),

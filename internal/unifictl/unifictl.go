@@ -1,7 +1,7 @@
 // Package unifictl is the one place this service talks to the UniFi
-// controller's own REST API. Its only job is the owner-approved rename of the
+// controller's own REST API. Its only job is the maintainer-approved rename of the
 // two persona devices (AGENTS.md, 2026-12-07; docs/10 D-118): show the real
-// hostname in the controller while the owner has not named the device.
+// hostname in the controller while the maintainer has not named the device.
 //
 // Everything is narrow on purpose: it reads one device by MAC, writes one
 // field (name) of one device, only when the controller still shows the default

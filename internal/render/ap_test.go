@@ -264,7 +264,7 @@ func TestAPTwoEthernetLinksWarn(t *testing.T) {
 	}
 }
 
-// The owner's AP47 runs 2.4/5/6 (stated 2026-11-13): one radio per band, which
+// The maintainer's AP47 runs 2.4/5/6 (stated 2026-11-13): one radio per band, which
 // the E7 persona maps one to one. The official example is a 2.4/5 AP43, so this
 // builds the three-radio case explicitly.
 func TestAPTriBandMapsOneToOne(t *testing.T) {

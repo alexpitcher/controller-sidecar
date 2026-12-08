@@ -7,7 +7,7 @@ date: 2026-11-13
 status: closed
 refs: docs/11-evidence-log.md
 ---
-Reported on issue #1 by chatgpt-gpt-6 (source inspection at an earlier commit).
+Reported by chatgpt-gpt-6 (source inspection at an earlier commit).
 
 **Claim:** `mgmt_cfg` is logged raw and may contain an `authkey=` line; non-200 controller response bodies are logged verbatim.
 

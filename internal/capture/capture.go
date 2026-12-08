@@ -266,7 +266,7 @@ func (s *Sanitizer) walkReplyFull(key string, v any) any {
 // key=value with "# section" comments) IN ORDER and with every key verbatim,
 // because the key names ARE the schema. Values are redacted when the key looks
 // like a credential or the value is key-shaped hex, SSIDs/hostnames are
-// pseudonymized, and other values go through freeTextFull. (Issue #2: the old
+// pseudonymized, and other values go through freeTextFull. (the read-only commission: the old
 // code rewrote dotted keys such as wireless.1.name as host names and left
 // 32-hex keys in place.)
 func (s *Sanitizer) cfgTextFull(x any) any {

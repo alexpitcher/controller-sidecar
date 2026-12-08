@@ -222,7 +222,7 @@ func TestUnknownCmdIgnored(t *testing.T) {
 	}
 }
 
-// Issue #2: the controller's restart is a top-level _type "reboot".
+// the read-only commission: the controller's restart is a top-level _type "reboot".
 func TestTopLevelRebootTypeRestartsTheVirtualClock(t *testing.T) {
 	s := NewSession(uapDesc(), testInformURL, testClock)
 	before := s.bootTime

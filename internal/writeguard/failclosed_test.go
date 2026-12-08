@@ -10,7 +10,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 )
 
-// Review findings (issue #1): the audit trail fails CLOSED, backups are never
+// Review findings (an external review): the audit trail fails CLOSED, backups are never
 // overwritten, and recovery does not depend on the caller's context.
 
 func TestAuditUnavailableMeansZeroWrites(t *testing.T) {

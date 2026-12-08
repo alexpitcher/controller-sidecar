@@ -177,7 +177,7 @@ func (h *linkHandler) handle(ctx context.Context, text string) {
 	}
 }
 
-// recoverSpeed handles what lab issue #4 (17:00Z) saw: after a port is held at a
+// recoverSpeed handles what lab the lab-pair record (17:00Z) saw: after a port is held at a
 // lower speed and then restored to automatic, the link can re-train LOWER than it
 // was (5G -> 2.5G) and stay there. If it did, the speed it had is pinned once and
 // the pin is removed again, which the lab showed brings it back. Anything that
@@ -225,7 +225,7 @@ func (h *linkHandler) recoverSpeed(ctx context.Context, port string, want int64)
 		return
 	}
 	// The lab showed that pinning and unpinning is not reliable (the unpin can itself
-	// re-train the link lower, 17:21Z), so nothing more is written: the owner is told.
+	// re-train the link lower, 17:21Z), so nothing more is written: the maintainer is told.
 	h.bump("ignored")
 	h.logf("link intent: WARNING port %s came back at %d Mb/s after the restore but had %d Mb/s before this tool first changed it. The configuration is back to automatic; the pair re-trained lower. Force %d once from UniFi (and back to auto) or bounce the link if it matters", port, got, want, want)
 }

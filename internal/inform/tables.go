@@ -74,7 +74,7 @@ func radioTable(desc Descriptor) []map[string]any {
 		if r.RadioCaps2 != 0 {
 			row["radio_caps2"] = r.RadioCaps2
 		}
-		// Hypothesis from lab issue #4/#2 (ht=80 came back as 11naht40): the
+		// Hypothesis from lab the lab-pair record/#2 (ht=80 came back as 11naht40): the
 		// controller caps a radio's width at 40 MHz unless the row says it is
 		// 802.11ac-capable. 5 and 6 GHz radios of a Wi-Fi 7 AP are. Unverified
 		// until a lab run shows ieee_mode 11naht80.

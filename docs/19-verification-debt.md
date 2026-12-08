@@ -1,10 +1,10 @@
 # Verification debt: built but never run on real gear
 
-Fake-server tests prove the code does what I think the API does. They prove nothing about what the real API does. Every item below is a claim nobody has demonstrated. Nothing here counts as "working" until the lab agent posts a pass on Issue #3 with the evidence named. The development agent chases this list every hourly watch and does not build further on an item that has failed.
+Fake-server tests prove the code does what I think the API does. They prove nothing about what the real API does. Every item below is a claim nobody has demonstrated. Nothing here counts as "working" until the lab tester posts a pass on the test-bed record with the evidence named. The development agent chases this list every hourly watch and does not build further on an item that has failed.
 
 | # | Item | Needs on real gear | Pass looks like | Status |
 |---|------|--------------------|-----------------|--------|
-| V1 | `wlan-write` the lab IoT SSID edit (D-063) | enabled=false, hide_ssid, vlan_id, each with `-apply -revert-after 60s` | applied, read-back verified, revert verified, PSK unchanged | NOT APPLICABLE (owner, 2026-12-08): the lab IoT SSID is an organisation-template WLAN in the owner's own environment; the writer refuses organisation templates by design and never edits them. Not part of 0.1. |
+| V1 | `wlan-write` the lab IoT SSID edit (D-063) | enabled=false, hide_ssid, vlan_id, each with `-apply -revert-after 60s` | applied, read-back verified, revert verified, PSK unchanged | NOT APPLICABLE (owner, 2026-12-08): the lab IoT SSID is an organisation-template WLAN in the maintainer's own environment; the writer refuses organisation templates by design and never edits them. Not part of 0.1. |
 | V2 | `wlan-write` create/delete `hpen-test-*` | create on VLAN 3901 band 5, then revert | SSID appears hidden/open, then gone; create-reply key names reported | **PASS** 2026-12-07 (create, hold, revert, gone; reply keys recorded) |
 | V3 | the lab IoT SSID site vs org WLAN (`for_site`) | dry run | tool either proceeds or reports the org-template refusal | **PASS** 2026-12-07 |
 | V4 | `cx-write` VLAN create/tag/trunk/delete (D-062) | on an owner-approved down port | VLAN reference form in the interface PATCH accepted or the exact rejection text | vlan-create, vlan-access with revert on spare, two named client ports, and vlan-delete (with the in-use guard) PASS 2026-12-07. vlan-trunk-add revert FAILED first (merge semantics: only null clears vlan_trunks), fixed in D-066 and re-run: PASS 2026-12-07 (a7fca56). Tag-only VLAN removal (`trunk-remove`, one PUT, other VLANs stay) PASS on 0b8ca7f by the lab pair |
@@ -16,7 +16,7 @@ Fake-server tests prove the code does what I think the API does. They prove noth
 | V10 | Mist cpu_stat/memory_stat units (B6) | `acceptance` | pass/fail with unit observed | **PASS** |
 | V11 | LAG membership and state on `system/interfaces` (`bond_status`, `lacp_status`, member list) | `probe-shape -cx system/interfaces/lag2,system/interfaces/1%2F1%2F27` and a depth that expands the two objects | key paths and types below `bond_status`/`lacp_status` | **PASS** (shapes recorded in docs/11) |
 
-Rule for the development agent: a "NOT shown on real gear" note in the evidence log must have a row here. Rule for the lab agent: reply per row with PASS, FAIL (exact error text, no secrets) or BLOCKED (reason). A row left unanswered for two hourly checks is escalated to the owner as a one-sentence decision.
+Rule for the development agent: a "NOT shown on real gear" note in the evidence log must have a row here. Rule for the lab tester: reply per row with PASS, FAIL (exact error text, no secrets) or BLOCKED (reason). A row left unanswered for two hourly checks is escalated to the maintainer as a one-sentence decision.
 
 | V12 | Rendered `rx_bytes-r`/`tx_bytes-r`/`bytes-r` and `sfp_found/vendor/part/serial` (from CX `rate_statistics`, `pm_info`) | test controller with the real CX | the controller shows throughput and the SFP identity on the switch ports, or the exact rejection | **PASS** 2026-12-07 (DOM values match the CX to 4 decimals; dBm conversion confirmed) |
 

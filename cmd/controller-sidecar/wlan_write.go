@@ -22,7 +22,7 @@ func wlanWriteMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("wlan-write", flag.ContinueOnError)
 	fs.SetOutput(out)
 	cfgPath := fs.String("config", "", "config file with sources.mist enabled")
-	ack := fs.Bool(ackWriteAccess, false, "confirm the owner approved WRITING WLAN settings")
+	ack := fs.Bool(ackWriteAccess, false, "confirm the maintainer approved WRITING WLAN settings")
 	ssid := fs.String("ssid", "", "a test SSID name (hpen-test-*)")
 	action := fs.String("action", "set", "set | create | delete")
 	set := fs.String("set", "", "set: enabled|hide_ssid|vlan_enabled|vlan_id|bands|max_num_clients=<value>")

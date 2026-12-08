@@ -48,7 +48,7 @@ type Switch struct {
 
 // uplinkIfTable is the switch's eth0 row. The controller only resolves a switch's
 // uplink from its LLDP row when the inform carries an if_table entry named like
-// the "uplink" field (default "eth0"); without it "Connected To" stays "-" (issue #3,
+// the "uplink" field (default "eth0"); without it "Connected To" stays "-" (the test-bed record,
 // decompile). Reported only when an uplink port is observed up.
 func (s *Switch) uplinkIfTable(rows []map[string]any) []map[string]any {
 	if s.MAC == "" {

@@ -1,5 +1,5 @@
 {
- "_comment": "Adoption measured on an isolated UniFi Network controller, by model code. adopted = pending within seconds and CONNECTED; not-listed = the controller answered 404 to every inform and never created a pending device. Source: lab pair, issue #4, 2026-12-08 (docs/11-work-lab-evidence.md). Codes not listed here are controller-db: in the controller's hardware database, adoption not yet tried.",
+ "_comment": "Adoption measured on an isolated UniFi Network controller, by model code. adopted = pending within seconds and CONNECTED; not-listed = the controller answered 404 to every inform and never created a pending device. Source: lab pair, the lab-pair record, 2026-12-08 (docs/11-work-lab-evidence.md). Codes not listed here are controller-db: in the controller's hardware database, adoption not yet tried.",
  "controller": "11.1.61",
  "codes": {
   "U2Lv2": "adopted", "U2Sv2": "adopted", "UALR6v2": "adopted", "UALR6v3": "adopted",

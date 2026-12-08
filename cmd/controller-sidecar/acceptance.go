@@ -61,7 +61,7 @@ func accFlags(args []string, out io.Writer) (accOpts, error) {
 	fs := flag.NewFlagSet("acceptance", flag.ContinueOnError)
 	fs.SetOutput(out)
 	fs.StringVar(&o.ConfigPath, "config", "", "config file (sources.* enabled for the legs you want)")
-	fs.BoolVar(&o.AckRO, ackReadOnlyAccess, false, "confirm the owner approved this exact read-only test")
+	fs.BoolVar(&o.AckRO, ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	fs.StringVar(&o.Legs, "legs", "", "comma list of aoscx,mist-switch,mist-ap,cross,guard (default: every leg the config enables)")
 	fs.StringVar(&o.Uplinks, "expect-uplinks", "", "comma list of ports expected to be uplinks with link up (your records say only 1/1/25 on this switch)")
 	fs.StringVar(&o.PoEPorts, "expect-poe-delivering", "", "comma list of ports expected to be delivering PoE (e.g. the AP's port)")
@@ -288,7 +288,7 @@ func checkAOSCX(ctx context.Context, s *aoscx.Session, o accOpts, add func(strin
 	return &r2.Snapshot
 }
 
-// portsExpect asserts the owner-supplied expectations (nothing is assumed).
+// portsExpect asserts the maintainer-supplied expectations (nothing is assumed).
 func portsExpect(s model.SwitchSnapshot, o accOpts, id string, add func(string, Status, string, ...any)) {
 	by := map[string]model.Port{}
 	for _, p := range s.Ports {

@@ -130,7 +130,7 @@ func (r *Recorder) Record(mac, dir string, body []byte) {
 // without meaning the device's state changed (clocks, byte/packet counters,
 // load). Matching is exact, never by substring: a substring such as "stat"
 // would drop whole meaningful objects like radio_table_stats (review finding,
-// issue #1). Radio statistics such as num_sta, cu_total and noise are state.
+// an external review). Radio statistics such as num_sta, cu_total and noise are state.
 var volatileKeys = map[string]bool{
 	"uptime": true, "_uptime": true, "time": true, "timestamp": true, "last_seen": true, "latency": true,
 	"rx_bytes": true, "tx_bytes": true, "rx_packets": true, "tx_packets": true,

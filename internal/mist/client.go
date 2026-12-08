@@ -80,7 +80,7 @@ type Options struct {
 	// writer after it has read the WLAN.
 	AllowWLANWrite bool
 	// LabWLAN widens the WLAN create shape to any SSID on the one AP (see
-	// ValidLabWLANCreateBody). Only for a lab-owned AP the owner pinned (AGENTS.md).
+	// ValidLabWLANCreateBody). Only for a lab-owned AP the maintainer pinned (AGENTS.md).
 	LabWLAN bool
 }
 

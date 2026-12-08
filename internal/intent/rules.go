@@ -3,11 +3,11 @@ package intent
 // Rule-driven controller intent from the controller's system_cfg text.
 //
 // A 10.6.109 controller delivers configuration as `_type: setparam` with a
-// multiline `system_cfg` (key=value lines; Issue #2, docs/15). Which keys carry
+// multiline `system_cfg` (key=value lines; the read-only commission, docs/15). Which keys carry
 // a port's name, PoE mode or disabled state is NOT known yet (the lab's edits
 // were rejected before any such line could be captured), so nothing is
 // hard-coded: a rules file maps key patterns to the three allowlisted
-// operations. The rules are DATA the owner or the test agent fills from
+// operations. The rules are DATA the maintainer or the test agent fills from
 // `capture-commands -cfg-diff`, not guesses in code.
 //
 // What the engine guarantees whatever the rules say:

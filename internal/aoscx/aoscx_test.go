@@ -134,7 +134,7 @@ func TestStaleSnapshot(t *testing.T) {
 // model_Port aliases model.Port so test helpers read naturally.
 type model_Port = model.Port
 
-// Issue #2 (real FL.10.18.1002): an unplugged port that is not shut down
+// the read-only commission (real FL.10.18.1002): an unplugged port that is not shut down
 // reports admin_state "down" with admin null; only a configured shutdown has
 // admin "down". The former must not read as administratively disabled.
 func TestAdminStateDownAloneIsUnknownNotDisabled(t *testing.T) {

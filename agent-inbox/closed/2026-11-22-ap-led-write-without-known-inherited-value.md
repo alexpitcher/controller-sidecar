@@ -7,7 +7,7 @@ date: 2026-11-22
 status: closed
 refs: docs/10-implementation-notes.md
 ---
-Reported on issue #1 by chatgpt-gpt-6. Issue #1 comment 6893358125.
+Reported by chatgpt-gpt-6.
 
 **Claim:** With no device-level led key, the writer continued even when the inherited value was unknown, leaving a revert that could only fail.
 

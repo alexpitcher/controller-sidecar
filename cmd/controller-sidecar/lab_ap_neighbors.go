@@ -18,7 +18,7 @@ import (
 // neighborLister reads the Wi-Fi networks the AP hears (Mist insights/rogues, one
 // read-only request) at most every two minutes for the controller's RF Environment
 // screen, keeping the last good list if a read fails. Shape seen on a real AP47
-// (issue #3, 2026-12-07): ssid, bssid, channel and bandwidth as strings, ap_mac,
+// (the test-bed record, 2026-12-07): ssid, bssid, channel and bandwidth as strings, ap_mac,
 // avg_rssi, band "24"|"5"|"6", last_seen in milliseconds.
 type neighborLister struct {
 	mu   sync.Mutex
@@ -82,7 +82,7 @@ func parseRogues(list []mistRogue, apMAC string) []model.APNeighbor {
 }
 
 // decodeRogues accepts both shapes: Mist answers insights/rogues with an object
-// {"start","end","limit","results":[...]} (seen live on the owner's AP47, issue #3,
+// {"start","end","limit","results":[...]} (seen live on the maintainer's AP47, the test-bed record,
 // 2026-12-07; the first build expected a bare array and so always heard nothing).
 func decodeRogues(raw []byte) ([]mistRogue, bool) {
 	var env struct {
@@ -118,7 +118,7 @@ type spectrumSeen struct {
 // spectrumKeep is how long a channel Mist stopped returning stays in the table. Mist's
 // rrm/current band endpoint leaves channels out of individual sweeps (the channel the AP
 // serves on most often), and each omission removed that channel from the controller's
-// spectrum table (lab evidence, issue #3, 2026-12-08).
+// spectrum table (lab evidence, the test-bed record, 2026-12-08).
 const spectrumKeep = 30 * time.Minute
 
 // merge folds one sweep into the remembered rows: fresh rows replace their channel,

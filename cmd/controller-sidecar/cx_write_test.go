@@ -145,7 +145,7 @@ func newWriteSwitch(t *testing.T) *writeSwitch {
 					w.ports[port] = map[string]any{}
 				}
 				for k, x := range vb {
-					// real FL.10.18 semantics (lab agent 2026-12-07): vlan_trunks is a
+					// real FL.10.18 semantics (lab tester 2026-12-07): vlan_trunks is a
 					// MERGE: null clears, {} and [] change nothing, a map adds its ids.
 					if k == "vlan_trunks" {
 						if x == nil {
@@ -389,7 +389,7 @@ func writeCfg(t *testing.T, sw *writeSwitch) *config.Config {
 	return cfg
 }
 
-// Review finding (issue #1): a revert that is only ACKed must not be reported
+// Review finding (an external review): a revert that is only ACKed must not be reported
 // as reverted; recovery needs a read-back that shows the previous value.
 func TestRevertIsReportedOnlyAfterReadBackShowsThePreviousValue(t *testing.T) {
 	sw := newWriteSwitch(t)

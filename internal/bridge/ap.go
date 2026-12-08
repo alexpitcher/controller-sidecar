@@ -130,10 +130,10 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 	}
 	if !res.Stale {
 		// The controller shows the RF scan controls only for a device whose wifi_caps
-		// has the scan bits. Values measured on the owner's controller from a real
+		// has the scan bits. Values measured on the maintainer's controller from a real
 		// U7 Pro XG (UAPA6A9), the nearest model with the same scan radio feature set
-		// (issue #3, 2026-12-07); the E7's own bitmap was never captured. UNVERIFIED
-		// for the E7 until the owner sees the Environment tab.
+		// (the test-bed record, 2026-12-07); the E7's own bitmap was never captured. UNVERIFIED
+		// for the E7 until the maintainer sees the Environment tab.
 		if t.Extra == nil {
 			t.Extra = map[string]any{}
 		}
@@ -211,7 +211,7 @@ const (
 // new sighting. The controller drops scan rows older than 30 s but then keeps each one
 // for an hour, and Mist's neighbour list is a roll-up a few minutes behind, so a new
 // sighting is sent once with a small age and left out of later informs until Mist
-// reports a newer last-seen (issue #3, 11.1.61). The controller's "last seen" for a
+// reports a newer last-seen (the test-bed record, 11.1.61). The controller's "last seen" for a
 // neighbour is therefore up to a few minutes fresher than Mist's.
 const neighborReportAge = 20 * time.Second
 

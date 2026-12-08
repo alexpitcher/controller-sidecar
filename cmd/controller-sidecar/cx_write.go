@@ -1,6 +1,6 @@
 package main
 
-// cx-write: the operator/agent entry to the owner-approved CX write path
+// cx-write: the operator/agent entry to the maintainer-approved CX write path
 // (AGENTS.md "Write access"). One allowlisted change per invocation, DRY RUN
 // unless -apply, read-back verified, reverted on failure, audit-logged.
 
@@ -37,7 +37,7 @@ func cxWriteMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("cx-write", flag.ContinueOnError)
 	fs.SetOutput(out)
 	fs.StringVar(&o.ConfigPath, "config", "", "config file with sources.aoscx enabled")
-	fs.BoolVar(&o.Ack, ackWriteAccess, false, "confirm the owner approved WRITING to this switch (AGENTS.md Write access)")
+	fs.BoolVar(&o.Ack, ackWriteAccess, false, "confirm the maintainer approved WRITING to this switch (AGENTS.md Write access)")
 	fs.StringVar(&o.Port, "port", "", "port, e.g. 1/1/5. This operator tool always uses the narrow write scope (test VLANs 3900-3999, ports outside the configured uplinks); it ignores lab_owned and the pin. The lab-owned wider scope applies only to the running service")
 	fs.StringVar(&o.Set, "set", "", "admin=up|down, description=<text>, poe=on|off, or (test VLANs 3900-3999 named hpen-*) vlan-create=<id>:<name>, vlan-delete=<id>, vlan-access=<id> (needs -port), vlan-trunk-add=<id> (needs -port)")
 	fs.BoolVar(&o.Apply, "apply", false, "actually write (default: dry run)")

@@ -289,7 +289,7 @@ func (v *VLANWriter) restoreBody(saved map[string]json.RawMessage) map[string]js
 func (v *VLANWriter) RestorePortVLAN(ctx context.Context, port string, saved map[string]json.RawMessage) error {
 	body := v.restoreBody(saved)
 	path := "system/interfaces/" + url.PathEscape(port)
-	// Observed on FL.10.18.1002 (lab agent, 2026-12-07): a PATCH of vlan_trunks is
+	// Observed on FL.10.18.1002 (lab tester, 2026-12-07): a PATCH of vlan_trunks is
 	// a MERGE. {} and [] change nothing, and a smaller map does not drop the
 	// extra id; only null clears the property. So: clear first when the current
 	// trunks differ from the saved ones, then write the saved ones (if any).

@@ -7,7 +7,7 @@ date: 2026-11-22
 status: closed
 refs: docs/10-implementation-notes.md
 ---
-Reported on issue #1 by chatgpt-gpt-6. Issue #1 comment 6878701187.
+Reported by chatgpt-gpt-6.
 
 **Claim:** ReplyFull kept domain names and IPv6 addresses and capture-check did not look for them.
 

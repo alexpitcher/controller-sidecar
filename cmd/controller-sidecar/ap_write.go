@@ -1,6 +1,6 @@
 package main
 
-// ap-write: the operator/agent entry to the owner-approved AP write path
+// ap-write: the operator/agent entry to the maintainer-approved AP write path
 // (AGENTS.md "Write access"). One allowlisted change per invocation (the AP's
 // indicator LED), DRY RUN unless -apply, full backup first, read-back
 // verified, reverted on failure, audit-logged.
@@ -35,7 +35,7 @@ func apWriteMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("ap-write", flag.ContinueOnError)
 	fs.SetOutput(out)
 	fs.StringVar(&o.ConfigPath, "config", "", "config file with sources.mist enabled")
-	fs.BoolVar(&o.Ack, ackWriteAccess, false, "confirm the owner approved WRITING to this AP (AGENTS.md Write access)")
+	fs.BoolVar(&o.Ack, ackWriteAccess, false, "confirm the maintainer approved WRITING to this AP (AGENTS.md Write access)")
 	fs.StringVar(&o.Set, "set", "", "led=on|off, or radio=<band>:<setting>=<value> (band 24|5|6; setting channel|power|bandwidth|disabled; never auto: auto means leave the AP alone)")
 	fs.BoolVar(&o.AcceptRadioOverride, "accept-radio-override", false, "owner accepts that a radio write creates a device-level radio_config the Mist API cannot delete (only needed when the AP has none for that setting)")
 	fs.BoolVar(&o.Apply, "apply", false, "actually write (default: dry run)")

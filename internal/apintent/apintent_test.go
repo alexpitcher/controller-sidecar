@@ -272,7 +272,7 @@ wireless.3.parent=wifi-na
 	}
 }
 
-// 320 MHz on 6 GHz (Wi-Fi 7): the owner confirms Mist accepts it.
+// 320 MHz on 6 GHz (Wi-Fi 7): the maintainer confirms Mist accepts it.
 func TestSixGHzWidth320IsRead(t *testing.T) {
 	cur := baseline + "radio.1.ieee_mode=11axht320\n"
 	ops, _ := Diff(Parse(baseline), Parse(cur))

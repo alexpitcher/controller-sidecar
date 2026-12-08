@@ -114,7 +114,7 @@ func probeShapeMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("probe-shape", flag.ContinueOnError)
 	fs.SetOutput(out)
 	cfgPath := fs.String("config", "", "config file with the sources enabled")
-	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the owner approved this exact read-only test")
+	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	cx := fs.String("cx", "", "comma list of CX paths, e.g. system,system/interfaces/1%2F1%2F1,system/interfaces/lag2,system/subsystems?depth=2")
 	mist := fs.String("mist", "", "comma list of Mist site paths, e.g. /stats/devices/<id>,/wired_clients/search?limit=5")
 	if err := fs.Parse(args); err != nil {

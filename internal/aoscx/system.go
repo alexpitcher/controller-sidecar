@@ -58,7 +58,7 @@ func (si SystemInfo) Apply(snap *model.SwitchSnapshot) {
 }
 
 // FetchSerial reads the chassis serial number (GET only), used to confirm that
-// a switch is the one the owner pinned as lab-owned before any widened write
+// a switch is the one the maintainer pinned as lab-owned before any widened write
 // scope is granted. It fails closed: no readable serial, no pin match.
 // FetchPartNumber reads the chassis part number (e.g. a JL or R-number SKU).
 func (s *Session) FetchPartNumber(ctx context.Context) (string, error) {
@@ -100,7 +100,7 @@ func (s *Session) FetchSerial(ctx context.Context) (string, error) {
 }
 
 // FetchPoEBudget reads the switch's total PoE power available in watts (GET only):
-// chassis poe_power.available_power (370 on the owner's 6300M, issue #3, 2026-12-07).
+// chassis poe_power.available_power (370 on the maintainer's 6300M, the test-bed record, 2026-12-07).
 func (s *Session) FetchPoEBudget(ctx context.Context) (float64, error) {
 	b, err := s.Get(ctx, "system/subsystems/chassis,1?attributes=poe_power")
 	if err != nil {
@@ -122,7 +122,7 @@ func (s *Session) FetchPoEBudget(ctx context.Context) (float64, error) {
 
 // FetchUtilization reads the management module's CPU and memory use in percent (GET
 // only): subsystems?depth=2 -> "management_module,*".resource_utilization {cpu, memory}
-// (38 and 18 on the owner's 6300M, issue #3, 2026-12-07).
+// (38 and 18 on the maintainer's 6300M, the test-bed record, 2026-12-07).
 func (s *Session) FetchUtilization(ctx context.Context) (cpu, mem float64, err error) {
 	b, err := s.Get(ctx, "system/subsystems?depth=2&attributes=type,state,resource_utilization")
 	if err != nil {

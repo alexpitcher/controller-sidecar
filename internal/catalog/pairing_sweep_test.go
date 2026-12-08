@@ -12,7 +12,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/mapping"
 )
 
-// TestEveryPairingRowSelectsItsPairedModel: the owner's mapping table is the
+// TestEveryPairingRowSelectsItsPairedModel: the maintainer's mapping table is the
 // authority. For every SKU it lists, a switch reporting that SKU gets the
 // paired controller model, whatever the port counts say.
 func TestEveryPairingRowSelectsItsPairedModel(t *testing.T) {
@@ -82,7 +82,7 @@ func TestEveryPairingRowSelectsItsPairedModel(t *testing.T) {
 	}
 }
 
-// The table is the owner's data; this only keeps its known quirks from growing
+// The table is the maintainer's data; this only keeps its known quirks from growing
 // unnoticed. Duplicate lookup_sku values (the first row wins) and rows with no
 // lookup_sku (matched by capability only) are listed; a new one fails the test
 // so it is looked at, not silently accepted.
@@ -114,9 +114,9 @@ func TestPairingTableQuirksAreTheKnownOnes(t *testing.T) {
 	sort.Strings(dups)
 	known := []string{"JL081A", "S4P41A", "S4P42A"}
 	if strings.Join(dups, ",") != strings.Join(known, ",") {
-		t.Errorf("duplicate lookup_sku values are %v, the known ones are %v: tell the owner, whose table it is", dups, known)
+		t.Errorf("duplicate lookup_sku values are %v, the known ones are %v: tell the maintainer, whose table it is", dups, known)
 	}
 	if empty != 5 {
-		t.Errorf("%d rows have no lookup_sku, the known count is 5: tell the owner", empty)
+		t.Errorf("%d rows have no lookup_sku, the known count is 5: tell the maintainer", empty)
 	}
 }

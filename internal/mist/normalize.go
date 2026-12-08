@@ -185,7 +185,7 @@ func NormalizeAP(stats []APStat, clients []WirelessClient, apMAC, source string,
 }
 
 // optPower: Mist reports power 0 on radios in automatic-power mode (real AP47,
-// Issue #2, 2026-12-06: 0 on 2.4 and 5 GHz, 17 on 6 GHz). A 0 dBm transmit
+// the read-only commission, 2026-12-06: 0 on 2.4 and 5 GHz, 17 on 6 GHz). A 0 dBm transmit
 // power is not a measurement, so it is unavailable, not zero.
 // interfPct is everything on the channel that is not ours: other BSSs, unknown or
 // undecodable Wi-Fi and non-Wi-Fi. Unknown unless all four parts are reported.

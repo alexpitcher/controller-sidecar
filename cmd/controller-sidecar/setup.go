@@ -91,7 +91,7 @@ func setupMain(args []string, out io.Writer) error {
 		},
 	}
 	// A prompt blocks on a read that a cancelled context cannot interrupt, so Ctrl-C
-	// (or SIGTERM) used to look ignored (lab agent, 2026-12-08). Until the answers are
+	// (or SIGTERM) used to look ignored (lab tester, 2026-12-08). Until the answers are
 	// complete, a signal ends setup: typing is shown again, and nothing has been written.
 	runDone := make(chan struct{})
 	go func() {

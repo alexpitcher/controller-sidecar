@@ -171,7 +171,7 @@ type WLANWriter struct {
 	// be edited or deleted only if this service created it; the names it created are
 	// kept in this 0600 file. A real Wi-Fi network already in Mist is never touched.
 	OwnedPath string
-	// Takeover names the existing Wi-Fi networks the owner handed to UniFi
+	// Takeover names the existing Wi-Fi networks the maintainer handed to UniFi
 	// (AGENTS.md 2026-12-07, D-122): a site-level copy is created for them, but only
 	// once no organisation-template network of that name is left on the AP, so two
 	// networks never broadcast the same name.
@@ -286,7 +286,7 @@ func (w *WLANWriter) Do(ctx context.Context, o WLANOp, dryRun bool) (res WLANRes
 	if w.Lab {
 		verr = ValidateLabWLAN(o)
 		// production: a network this service created (or an hpen-test-* one) can be
-		// deleted; everything else is refused by the ownership check below (D-109)
+		// deleted; everything else is refused by the maintainership check below (D-109)
 		if o.Action == "delete" && w.OwnedPath != "" && o.SSID != "" && len(o.SSID) <= 32 &&
 			(strings.HasPrefix(o.SSID, w.SSIDPrefix) || w.owns(o.SSID)) {
 			verr = nil
@@ -339,7 +339,7 @@ func (w *WLANWriter) Do(ctx context.Context, o WLANOp, dryRun bool) (res WLANRes
 			return
 		}
 		if ref.SiteKnown && !ref.ForSite {
-			res.Err = fmt.Errorf("the WLAN %q comes from an organisation template (for_site is false): it cannot be edited at site level; change the template or tell the owner", o.SSID)
+			res.Err = fmt.Errorf("the WLAN %q comes from an organisation template (for_site is false): it cannot be edited at site level; change the template or tell the maintainer", o.SSID)
 			return
 		}
 		res.ID = ref.ID
@@ -555,8 +555,8 @@ func (w *WLANWriter) doAuth(ctx context.Context, res *WLANResult, ref wlanRef, d
 	if err := w.tw().WriteWLANAuth(ctx, ref.ID, o.Security, o.PSK); err != nil {
 		if errors.Is(err, connector.ErrNoWriteAccess) {
 			// The credential was refused outright: nothing was written, so there is nothing
-			// to revert, and a "restore by hand" message would send the owner to repair
-			// something that is not broken (lab agent A9, 2026-12-08).
+			// to revert, and a "restore by hand" message would send the maintainer to repair
+			// something that is not broken (lab tester A9, 2026-12-08).
 			res.Err = fmt.Errorf("%w; nothing was written, so nothing needs reverting: the Mist token cannot write (create one with write access)", err)
 			return
 		}

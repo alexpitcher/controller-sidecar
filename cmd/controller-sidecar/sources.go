@@ -78,7 +78,7 @@ const ackWriteAccess = "ack-write-access"
 
 func needAck(ok bool) error {
 	if !ok {
-		return fmt.Errorf("refusing to contact a real device/cloud without -%s: confirm the owner approved this exact read-only test (AGENTS.md)", ackReadOnlyAccess)
+		return fmt.Errorf("refusing to contact a real device/cloud without -%s: confirm the maintainer approved this exact read-only test (AGENTS.md)", ackReadOnlyAccess)
 	}
 	return nil
 }

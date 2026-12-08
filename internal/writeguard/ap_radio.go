@@ -1,7 +1,7 @@
 package writeguard
 
 // AP radio write (owner-approved 2026-12-06): ONE setting of ONE band per
-// operation: channel, power, bandwidth or disabled. Rules from the owner and
+// operation: channel, power, bandwidth or disabled. Rules from the maintainer and
 // from the Mist API findings (docs/13):
 //
 //   - "auto" means LEAVE ALONE: a request for auto/null is refused here, never
@@ -103,7 +103,7 @@ type RadioWriter struct {
 	R                  connector.RadioWriter
 	Audit              string
 	Backup             string
-	AcceptOverrideLeft bool // the owner accepts a device-level radio_config the API cannot remove
+	AcceptOverrideLeft bool // the maintainer accepts a device-level radio_config the API cannot remove
 	aud                *auditor
 	mu                 sync.Mutex
 }
@@ -189,7 +189,7 @@ func (w *RadioWriter) Do(ctx context.Context, o RadioOp, dryRun bool) (res Radio
 	}
 	if needsOverride && !w.AcceptOverrideLeft {
 		res.Err = errors.New("refusing: the AP has no device-level value for this setting; writing one creates an override that the vendor API cannot delete (it can only be set back to a neutral value). " +
-			"If the owner accepts that, pass -accept-radio-override; nothing was written")
+			"If the maintainer accepts that, pass -accept-radio-override; nothing was written")
 		return
 	}
 	if planErr != nil {

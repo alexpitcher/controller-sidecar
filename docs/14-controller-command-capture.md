@@ -2,7 +2,7 @@
 
 Goal: record, completely and exactly, what the UniFi controller sends to the emulated switch (EAV persona) and AP (E7 persona) when someone changes things in the controller. That is the input for the only part not built yet: mapping a controller command to an allowlisted write on the real CX or Mist (docs/13 group F, F3). Do not guess any schema; every row in docs/15 must come from a capture.
 
-Scope: the ISOLATED test controller and the two emulated devices only. Log in with the controller credentials the owner gave you (kept outside Git). Changes are made to the emulated devices in that controller, never on the production UDM SE. Nothing here writes to the CX or Mist; the emulator answers `ack-virtual`.
+Scope: the ISOLATED test controller and the two emulated devices only. Log in with the controller credentials the maintainer gave you (kept outside Git). Changes are made to the emulated devices in that controller, never on the production UDM SE. Nothing here writes to the CX or Mist; the emulator answers `ack-virtual`.
 
 Execution standard: AGENTS.md. Finish the whole matrix; do not stop at the first command that works.
 

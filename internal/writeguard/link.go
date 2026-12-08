@@ -97,7 +97,7 @@ func (w *Writer) lw() connector.LinkWriter {
 }
 
 // linkPlan is the user_config this operation writes, decided from the port's
-// own capabilities (lab probes on FL.10.17/10.18, issue #4 15:22Z): the REST API
+// own capabilities (lab probes on FL.10.17/10.18, the lab-pair record 15:22Z): the REST API
 // stores any speed, but hardware only honours a forced mode for the speeds in
 // forced_speeds; a forced 1000 or 2500 on a copper port takes a live link down.
 // So: speed in forced_speeds -> autoneg off; any other supported speed ->

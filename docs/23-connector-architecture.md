@@ -23,7 +23,7 @@ Owner decision (2026-12-08): 0.1.0 is not the target. The target is a release a 
 5. **Controller compatibility gate:** the service reads the UniFi Network version, logs its support level (verified / unverified / known-bad), and says so in `doctor`. An unverified major version is a warning, not a silent assumption.
 6. **Support matrix** published from data, each cell linking its evidence, unverified cells labelled.
 7. **Clean install by someone who is not the author** on a real Docker daemon and on systemd, using only the docs.
-8. ~~At least two outside testers on non-author hardware.~~ Dropped by the owner (2026-12-08): this is the owner's project, so outside testers are not a release gate.
+8. ~~At least two outside testers on non-author hardware.~~ Dropped by the maintainer (2026-12-08): this is the maintainer's project, so outside testers are not a release gate.
 
 ## Target design
 
@@ -71,20 +71,20 @@ Personas, Mist-model to persona map, switch pairings and port manifests move to 
 
 ## Build order
 
-Each step ships with tests, keeps `make ci` green, and must not change behaviour on the production bed (proved by the existing suite plus the two lab agents re-running their regression items).
+Each step ships with tests, keeps `make ci` green, and must not change behaviour on the production bed (proved by the existing suite plus the two lab testers re-running their regression items).
 
 1. **Contract and conformance suite** (`internal/connector`): interfaces, a fake switch and AP, the suite. *Adapter for AOS-CX read first, because it is the most used and best verified.*
 2. **Mist adapters** (AP and switch) and **`lab.go` reads through the interfaces.** The biggest single change; behaviour identical.
 3. **Catalogue to data** (AP models first; it is the smallest and most wanted), with the "add a model" guide and a capture tool.
 4. **Controller compatibility gate** and the generated support matrix.
-5. **Write contract:** neutral policy, vendor transports, AOS-CX and Mist behind it. The riskiest step, because it touches every write that has been verified live; it goes last among the refactors and is gated on the lab agents re-running every write test.
+5. **Write contract:** neutral policy, vendor transports, AOS-CX and Mist behind it. The riskiest step, because it touches every write that has been verified live; it goes last among the refactors and is gated on the lab testers re-running every write test.
 6. **Config as a list of sources**; `setup` and `doctor` ask the registry, not hard-coded vendors.
 7. **Porting guide** (`docs/25`), checked against fake vendors; a real second vendor is not planned now.
 8. **Outside testers** on the published matrix.
 
 ## What cannot be done from here
 
-- **The contract is proven only against AOS-CX, Mist and fake vendors.** An interface designed against one vendor can leak that vendor. The owner decided (2026-12-08) not to build a second vendor now; the docs must keep saying the contract is unproven outside them.
+- **The contract is proven only against AOS-CX, Mist and fake vendors.** An interface designed against one vendor can leak that vendor. The maintainer decided (2026-12-08) not to build a second vendor now; the docs must keep saying the contract is unproven outside them.
 - **UniFi compatibility cannot be promised.** The device protocol is undocumented and reverse-engineered; a UniFi release can break it. The gate (item 5) reports; it cannot prevent.
 - **Hardware verification needs hardware.** A model added from a spec sheet is "unverified" until someone with that device runs the capture checklist.
 
@@ -95,18 +95,18 @@ Each step ships with tests, keeps `make ci` green, and must not change behaviour
 | 1 Contract and conformance | Done for switch (AOS-CX reader) and AP (fake + Mist AP reader). |
 | 2 Mist adapters, `lab.go` via interfaces | Live AP poll reads through `mist.APReader`; live AOS-CX poll reads through `aoscx.Reader` (the whole poll body moved into it; behaviour intended identical, awaiting the lab regression script). To do: Mist switch reader (Mist reports no layout, so identify needs a design decision) and moving the AP enrichers out of `cmd`. |
 | 3 Catalogue to data | AP table (owner's 31-row `mapping/ap-mapping.csv`) and switch pairing table drive selection; any AP in the table whose model is in the controller database runs (layout derived from the database, unverified, needs `-ack-unadopted-model-code`). To do: the four researched personas and AP radio-capability bits (WPA3 radio_caps, Wi-Fi 6 flags) as data. |
-| 4 Compatibility gate and matrix | Gate done (`internal/compat`, `doctor`); the version read (`/stat/sysinfo`) is confirmed on 11.1.61 by the lab pair (issue #4). Matrix generated: `docs/24-support-matrix.md`. |
+| 4 Compatibility gate and matrix | Gate done (`internal/compat`, `doctor`); the version read (`/stat/sysinfo`) is confirmed on 11.1.61 by the lab pair (the lab-pair record). Matrix generated: `docs/24-support-matrix.md`. |
 | 5 Write contract | Built: every write path in `writeguard` goes through a connector interface (port, link, VLAN, LED, radio, WLAN, scope); lab regression on the latest head pending. |
 | 6 Config as a list of sources | Built: `sources.devices` entries of a registered type carry `settings` and are built through the registry (`lab -live-switch <type>`, and `run` picks one from config); the poll goes through one function for every reader; tested with a fake vendor the product has never heard of. Built-in AOS-CX and Mist still use their dedicated paths and fixed slots. Writes: a registered switch type can register writers (`connector.RegisterSwitchWriters`: port, link and VLAN transports plus a `Scope`); `lab -cx-writes -live-switch <type>` then drives them through the same guard (allowlist, audit, read-back, revert) as AOS-CX. Tested against the fake vendor only, never on hardware; built-in AOS-CX still uses its dedicated path, and AP writers (LED, radio, WLAN and the locate/kick/block actions) are registered the same way (`connector.RegisterAPWriters`; `mist-ap` is the built-in; the guards in `writeguard` take only a transport and no longer import the Mist client), and every command asks the registry for only the capabilities it needs (`allow`). |
-| 7 Porting guide | Written (`docs/25-adding-a-connector.md`); tested against fake vendors only. The owner does not want a second vendor built now (2026-12-08): the contract is kept modular so one can be added later. |
-| 8 Outside testers | Dropped by the owner (2026-12-08): not a release gate. |
+| 7 Porting guide | Written (`docs/25-adding-a-connector.md`); tested against fake vendors only. The maintainer does not want a second vendor built now (2026-12-08): the contract is kept modular so one can be added later. |
+| 8 Outside testers | Dropped by the maintainer (2026-12-08): not a release gate. |
 
 Also done 2026-12-08: Mist switch reader (`mist.SwitchReader`, layout supplied, never guessed); connector registry (`connector.RegisterSwitch/RegisterAP`, built-ins registered in `cmd/controller-sidecar/connectors.go`); `setup` discovers the REST version; porting guide draft `docs/25-adding-a-connector.md`. Everything else in the build order is now done; see the table above.
 
 Write contract, slice 1 (2026-12-08): `connector.PortWriter` (read one port setting, send one change; admin, description, PoE) with a conformance suite and fake; `aoscx.PortWriter` carries the AOS-CX facts; `writeguard.Writer` now does policy, audit, read-back and revert through the interface (`Writer.V`, default AOS-CX), proven vendor-neutral by a test against the fake. **Still on AOS-CX/Mist directly:** link speed (`DoLink`), VLANs (`DoVLAN`, port VLAN), and all Mist writers (LED, radio, WLAN), plus `Policy.Scope` which is still an `aoscx` type. Lab regression rows R2 to R7 cover slice 1 on hardware.
 Also: `sources.devices` list form in config (converted onto the slots at load); per-persona facts with provenance in `internal/emu/persona_facts.json` (one engine for every model; `docs/27-persona-facts.md` is generated from it).
 
-Lab regression on `943627f` (includes the AP reader rewiring): 12 of 12 PASS, identical to the `d3300ac` baseline (issue #4, 2026-12-08 10:31Z). Re-run on `6b9ac7d` (write contract slice 1) requested.
+Lab regression on `943627f` (includes the AP reader rewiring): 12 of 12 PASS, identical to the `d3300ac` baseline (the lab-pair record, 2026-12-08 10:31Z). Re-run on `6b9ac7d` (write contract slice 1) requested.
 
 Write contract, slice 2 (2026-12-08): `connector.LinkWriter` (read link state and capabilities, write a link setting, compare, restore) with conformance suite and fake; `aoscx.LinkWriter` carries the user_config facts; `writeguard.DoLink` plans from the port's reported capabilities and verifies/reverts through the interface (`Writer.LV`). Lab R6 (forced speed and restore) covers it. Still on AOS-CX/Mist directly: VLANs, Mist LED/radio/WLAN writers, `Policy.Scope`.
 

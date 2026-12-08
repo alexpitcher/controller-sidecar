@@ -70,13 +70,13 @@ type Telemetry struct {
 
 	// Notifs are event payloads (AP only) sent as separate notification informs right
 	// after the regular one: the controller fills its per-channel spectrum table from
-	// EVT_AP_QuickScanEvent notifications, not from the periodic inform (issue #3,
+	// EVT_AP_QuickScanEvent notifications, not from the periodic inform (the test-bed record,
 	// proven live on 11.1.61, 2026-12-07).
 	Notifs []map[string]any
 
 	// TotalMaxPower, when set, is a switch's total PoE budget in watts (total_max_power):
 	// without it the controller reads the budget as 0 W and warns every PoE device
-	// on the switch that power is nearly out (issue #3, 2026-12-07).
+	// on the switch that power is nearly out (the test-bed record, 2026-12-07).
 	TotalMaxPower *float64
 
 	// Extra keys merged into an AP's inform as they are (if_table, lldp_table).

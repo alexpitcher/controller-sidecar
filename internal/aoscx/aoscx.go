@@ -8,7 +8,7 @@
 //     (W), status.<port|pair-a|pair-b>.powering_status (enum).
 //   - NOT VERIFIED: collection response envelopes, interface-name URL
 //     encoding, byte-counter field names, authentication scheme, and whether
-//     the deployed firmware serves v10.18 (the owner's switch was recorded on
+//     the deployed firmware serves v10.18 (the maintainer's switch was recorded on
 //     AOS-CX FL.10.15.x on 2026-09-29, a different REST version).
 package aoscx
 
@@ -54,7 +54,7 @@ type Interface struct {
 	Type       string `json:"type"`
 	AdminState string `json:"admin_state"`
 	// Admin and UserConfig.Admin are the CONFIGURED administrative state
-	// ("shutdown" shows as "down"). On real FL.10.18.1002 (Issue #2, 2026-12-06)
+	// ("shutdown" shows as "down"). On real FL.10.18.1002 (the read-only commission, 2026-12-06)
 	// admin_state reads "down" for an unplugged port that is NOT shut down
 	// ("Waiting for link"), while admin is null there and "down" only when the
 	// port is configured shutdown. So admin_state=="down" is ambiguous.
@@ -83,7 +83,7 @@ type Interface struct {
 		RxDropped *int64 `json:"rx_dropped"`
 		TxDropped *int64 `json:"tx_dropped"`
 	} `json:"statistics"`
-	// Observed key names on FL.10.18.1002 (lab agent, 2026-12-06).
+	// Observed key names on FL.10.18.1002 (lab tester, 2026-12-06).
 	RateStatistics *struct {
 		RxBytesPerSecond *float64 `json:"rx_bytes_per_second"`
 		TxBytesPerSecond *float64 `json:"tx_bytes_per_second"`
@@ -95,7 +95,7 @@ type Interface struct {
 	} `json:"pm_info"`
 	// Observed on FL.10.18.1002: common.{temperature,vcc} and a per-lane object
 	// ("1") with rx_power/tx_power (mW), tx_bias (mA). Units confirmed against a
-	// UniFi device reading the same optic (lab agent, 2026-12-07).
+	// UniFi device reading the same optic (lab tester, 2026-12-07).
 	PMMonitor  map[string]map[string]json.RawMessage `json:"pm_monitor"`
 	HWIntfInfo *struct {
 		MaxSpeed  flexString `json:"max_speed"` // Mbps

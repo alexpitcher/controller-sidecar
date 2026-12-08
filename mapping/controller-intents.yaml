@@ -21,4 +21,4 @@ rules:
     map: {"auto": "on", "shutdown": "off"}
   # NOT mapped: switch.port.N.status=disabled. It appeared only together with
   # port-security=enabled; forward=disabled alone emitted nothing. Whether it
-  # means "port disabled" is unconfirmed (issue #3), so it must not shut a port.
+  # means "port disabled" is unconfirmed (the test-bed record), so it must not shut a port.

@@ -299,7 +299,7 @@ func TestDeviceStateString(t *testing.T) {
 	}
 }
 
-// Issue #2: the experimental switch capability override is OFF by default and,
+// the read-only commission: the experimental switch capability override is OFF by default and,
 // when set, reports switch_caps with the feature bitmap (and a UDAPI version).
 func TestExperimentalSwitchCapsAreOffByDefaultAndOptIn(t *testing.T) {
 	base := DeviceSpec{MAC: "02:00:00:aa:00:07", Model: "USWF001", IP: "192.0.2.11"}

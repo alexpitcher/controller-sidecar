@@ -183,7 +183,7 @@ func LAGMembers(cfg map[string]PortConfig) []string {
 
 // PoEFourPair reports whether the first access port's PSE is a 4-pair (802.3bt)
 // one: poe_interface.config.cfg_power_pairs is "alt-a-and-alt-b" (2-pair af/at
-// PSEs report "alt-a"; lab observation on a 24SR10 and 24SR5, issue #3 15:47Z).
+// PSEs report "alt-a"; lab observation on a 24SR10 and 24SR5, the test-bed record 15:47Z).
 // False when it cannot be read.
 func (s *Session) PoEFourPair(ctx context.Context, layout []PortSpec) bool {
 	for _, sp := range layout {

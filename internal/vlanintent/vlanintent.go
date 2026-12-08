@@ -193,7 +193,7 @@ func Diff(prev, cur State) []Op {
 		// (the CX trunk list merges; only a clear drops one). The same restore
 		// puts the port back, then the VLANs it still has are applied again, so
 		// the port ends with exactly what the controller wants and the dropped
-		// VLAN is no longer in use (lab agent V4, 2026-12-08: otherwise a network
+		// VLAN is no longer in use (lab tester V4, 2026-12-08: otherwise a network
 		// deleted in UniFi could never be removed from the switch).
 		if onlyTaggedLost(a, b) {
 			// Only tagged VLANs went away and the native one is unchanged: take just

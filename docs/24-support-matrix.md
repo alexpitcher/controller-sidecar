@@ -14,7 +14,7 @@ Any other version is reported as `unverified` by `doctor`.
 
 ## Access points
 
-From the owner's AP table. "Adopted" means the project adopted that exact pairing on real hardware and logged it; every other row is a spec-sheet pairing that runs with a start-up warning until someone adopts it and the project marks it verified.
+From the maintainer's AP table. "Adopted" means the project adopted that exact pairing on real hardware and logged it; every other row is a spec-sheet pairing that runs with a start-up warning until someone adopts it and the project marks it verified.
 
 | Vendor | AP | Appears as | Controller code | Adopted | Capacity fit | Shortfalls | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -34,8 +34,8 @@ From the owner's AP table. "Adopted" means the project adopted that exact pairin
 | Juniper | AP37-US | E7 | UAPA697 | no | Partial | no equivalent powered data downlink | Catalog candidate only; no verified exact-model runtime selection or adoption |
 | Juniper | AP41-US | UniFi AP-HD | U7HD | no | Partial | no matched accessory module port | Catalog candidate only; no verified exact-model runtime selection or adoption |
 | Juniper | AP41E-US | UniFi AP-HD | U7HD | no | Partial | no matched accessory module port | Catalog candidate only; no verified exact-model runtime selection or adoption |
-| Juniper | AP43-US | U6-LR | UALR6v2;UALR6v3 | no | Partial | one Ethernet port < 2; Ethernet 1000 < 2500 | Catalog candidate only; codes UALR6v2 and UALR6v3 adopt as synthetic personas on an isolated 11.1.61 controller (issue #4); no real-AP adoption |
-| Juniper | AP43E-US | U6-LR | UALR6v2;UALR6v3 | no | Partial | one Ethernet port < 2; Ethernet 1000 < 2500 | Catalog candidate only; codes UALR6v2 and UALR6v3 adopt as synthetic personas on an isolated 11.1.61 controller (issue #4); no real-AP adoption |
+| Juniper | AP43-US | U6-LR | UALR6v2;UALR6v3 | no | Partial | one Ethernet port < 2; Ethernet 1000 < 2500 | Catalog candidate only; codes UALR6v2 and UALR6v3 adopt as synthetic personas on an isolated 11.1.61 controller (the lab-pair record); no real-AP adoption |
+| Juniper | AP43E-US | U6-LR | UALR6v2;UALR6v3 | no | Partial | one Ethernet port < 2; Ethernet 1000 < 2500 | Catalog candidate only; codes UALR6v2 and UALR6v3 adopt as synthetic personas on an isolated 11.1.61 controller (the lab-pair record); no real-AP adoption |
 | Juniper | AP45-US | U6-Enterprise | U6ENT | yes | Partial | 2.4 GHz streams 2 < 4; one Ethernet port < 2; Ethernet 2500 < 5000 | B4/F6 verified AP45 -> U6-Enterprise on real hardware (work-lab pair). |
 | Juniper | AP45E-US | U6-Enterprise | U6ENT | no | Partial | 2.4 GHz streams 2 < 4; one Ethernet port < 2; Ethernet 2500 < 5000 | Catalog candidate only; no verified exact-model runtime selection or adoption |
 | Juniper | AP47-US | E7 | UAPA697 | yes | Partial | 2.4 GHz streams 2 < 4; secondary uplink 1G < 10G; dual-5/dual-6 modes not established | D-080 AP47 -> E7 adopted, Network 11.1.61 |
@@ -52,7 +52,7 @@ From the owner's AP table. "Adopted" means the project adopted that exact pairin
 
 ## Switches
 
-The model comes from the owner's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead). Port-index mapping is the table's own status.
+The model comes from the maintainer's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead). Port-index mapping is the table's own status.
 
 | Vendor | Family | SKU | Appears as | Controller code | Persona adopted by project | Pairing usable | Port map |
 |---|---|---|---|---|---|---|---|

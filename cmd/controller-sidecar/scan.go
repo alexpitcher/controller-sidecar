@@ -5,7 +5,7 @@ package main
 //
 //	controller-sidecar scan-identifiers [-allowlist f] [-denylist f] [-history]
 //
-// -denylist (or $SIDECAR_DENYLIST) names a LOCAL, uncommitted file of the owner's
+// -denylist (or $SIDECAR_DENYLIST) names a LOCAL, uncommitted file of the maintainer's
 // real identifiers, one per line; any occurrence in tracked files is a
 // finding. With -history, every commit is searched too, which is how to prove
 // a scrub worked.

@@ -317,7 +317,7 @@ func readFile(t *testing.T, p string) string {
 	return string(b)
 }
 
-// Review finding (issue #1): a full reply carrying a domain, an IPv6 address
+// Review finding (an external review): a full reply carrying a domain, an IPv6 address
 // and an arbitrary label must not pass on a green check alone.
 func TestFullReplyRedactsDomainsAndIPv6AndTheCheckAgrees(t *testing.T) {
 	s := NewSanitizerWithSalt([]byte("salt"))
@@ -375,7 +375,7 @@ func TestFullReplyCaptureIsLocalOnlyUntilReviewed(t *testing.T) {
 	}
 }
 
-// Review finding (issue #1): a change only in radio statistics is state and
+// Review finding (an external review): a change only in radio statistics is state and
 // must be recorded even at an unsampled inform; counters alone must not be.
 func TestRecorderKeepsRadioStatChangesButNotCounters(t *testing.T) {
 	r, err := NewRecorder(filepath.Join(t.TempDir(), "cap"), san(), map[string]string{vendorMAC(): "ap"})
@@ -405,7 +405,7 @@ func TestRecorderKeepsRadioStatChangesButNotCounters(t *testing.T) {
 	}
 }
 
-// Issue #2: a real controller's system_cfg is multiline key=value text. Keys
+// the read-only commission: a real controller's system_cfg is multiline key=value text. Keys
 // are the schema and must survive, credentials and key-shaped hex must not,
 // and capture-check must not mistake dotted keys for host names.
 func TestSystemCfgKeepsKeysAndRedactsSecrets(t *testing.T) {

@@ -1,5 +1,5 @@
 // Package clients joins every source of client information about the real
-// network into one list, so the owner (and later the UniFi gateway) sees the
+// network into one list, so the maintainer (and later the UniFi gateway) sees the
 // same client the same way: the CX's MAC table (port and VLAN, authoritative
 // for wired), the CX's IP neighbour table (MAC to IP), Mist's wired client
 // search (DHCP hostname, vendor class, IP, VLAN), Mist's wireless client stats

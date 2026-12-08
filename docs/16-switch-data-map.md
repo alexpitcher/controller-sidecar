@@ -1,6 +1,6 @@
 # What the CX 6300M can tell us, and what the emulated switch sends
 
-Written 2026-12-06 from the HPE AOS-CX REST reference (v10.13 pages fetched that day) and the Mist OpenAPI (2610.1.0). "Sent" means it reaches the controller in the inform today. "Key" is the UniFi inform key: **verified** = seen in a real controller's data, **known** = widely used by UniFi (community clients of its API) but not seen by us, **unknown** = we do not know it and will not guess. `probe-shape` prints real key paths and types from the CX and Mist with no values; the test agent's issue #3 asks for the unknown ones to be found in the controller itself.
+Written 2026-12-06 from the HPE AOS-CX REST reference (v10.13 pages fetched that day) and the Mist OpenAPI (2610.1.0). "Sent" means it reaches the controller in the inform today. "Key" is the UniFi inform key: **verified** = seen in a real controller's data, **known** = widely used by UniFi (community clients of its API) but not seen by us, **unknown** = we do not know it and will not guess. `probe-shape` prints real key paths and types from the CX and Mist with no values; the test agent's the test-bed record asks for the unknown ones to be found in the controller itself.
 
 ## 1. Per port
 
@@ -65,4 +65,4 @@ A real UniFi switch **reports state**; its configuration (port profile, native a
 
 - The adopted payload sent **invented** `sys_stats` (CPU 1.5 %, fixed memory) and, for gateways, `system-stats`. They are removed whenever real telemetry is attached; real uptime, and CPU/memory from Mist, replace them. If the controller refuses a payload without them, the lab will show it and the fix is to send observed values only.
 - Port names were always "Port N", the CX label was ignored; duplex was dropped on purpose and never restored; fixed.
-- Link aggregation, STP, optics, throughput, PoE class, temperatures and the fingerprint and insight tables are **not sent**. The CX gives all of them; the missing piece for most is the UniFi key name, which the agent finds in the controller (issue #3).
+- Link aggregation, STP, optics, throughput, PoE class, temperatures and the fingerprint and insight tables are **not sent**. The CX gives all of them; the missing piece for most is the UniFi key name, which the agent finds in the controller (the test-bed record).

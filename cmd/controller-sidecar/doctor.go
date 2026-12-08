@@ -239,7 +239,7 @@ func humanize(err error) string {
 	return s
 }
 
-// mistWriteRoleNote tells the owner when the Mist token is read-only: reading works
+// mistWriteRoleNote tells the maintainer when the Mist token is read-only: reading works
 // (so the check above passed) but managed mode's Wi-Fi writes would be refused (lab
 // agent A9, 2026-12-08). It never fails doctor: read-only mode is a valid choice, and
 // a token whose role cannot be read is simply not judged.

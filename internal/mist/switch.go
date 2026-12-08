@@ -232,7 +232,7 @@ func NormalizeSwitch(stats []SwitchStat, ports []SwitchPort, switchMAC string, l
 			port.SpeedMbps = model.Some(int64(*mp.Speed))
 		}
 		// Mist reports literal 0 byte counters for ports that are down and have
-		// never carried traffic, where a direct AOS-CX read omits them (Issue #2,
+		// never carried traffic, where a direct AOS-CX read omits them (the read-only commission,
 		// real gear, 2026-12-06). A zero counter on a down port is therefore
 		// "no data", not a measurement; a down port with non-zero (historical)
 		// counters keeps them, as the CX does.

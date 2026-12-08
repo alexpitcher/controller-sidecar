@@ -140,7 +140,7 @@ var classes = map[string]Class{
 	"upgrade": ClassLifecycle, "reboot": ClassLifecycle,
 	"setdefault": ClassLifecycle, "set-adopt": ClassLifecycle,
 	"provision": ClassLifecycle, "set-locate": ClassLifecycle,
-	// Observed from a real 10.6.109 controller on 2026-12-06 (Issue #2, docs/15):
+	// Observed from a real 10.6.109 controller on 2026-12-06 (the read-only commission, docs/15):
 	// the controller sends unset-locate after set-locate, and mesh-halt to an AP
 	// when its uplink switch restarts. Both are virtual-only here.
 	"unset-locate": ClassLifecycle, "mesh-halt": ClassLifecycle,

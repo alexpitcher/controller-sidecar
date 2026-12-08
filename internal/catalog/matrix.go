@@ -33,7 +33,7 @@ func SupportMatrix() string {
 	}
 	b.WriteString("\nAny other version is reported as `" + string(compat.Unverified) + "` by `doctor`.\n\n")
 
-	b.WriteString("## Access points\n\nFrom the owner's AP table. \"Adopted\" means the project adopted that exact pairing on real hardware and logged it; every other row is a spec-sheet pairing that runs with a start-up warning until someone adopts it and the project marks it verified.\n\n")
+	b.WriteString("## Access points\n\nFrom the maintainer's AP table. \"Adopted\" means the project adopted that exact pairing on real hardware and logged it; every other row is a spec-sheet pairing that runs with a start-up warning until someone adopts it and the project marks it verified.\n\n")
 	b.WriteString("| Vendor | AP | Appears as | Controller code | Adopted | Capacity fit | Shortfalls | Evidence |\n|---|---|---|---|---|---|---|---|\n")
 	for _, r := range APRows() {
 		shown, adopted := r.UnifiModel, "no"
@@ -48,7 +48,7 @@ func SupportMatrix() string {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", r.Vendor, r.SKU, shown, r.Code, adopted, r.Fit, strings.ReplaceAll(r.Shortfalls, "|", "/"), strings.ReplaceAll(r.Evidence, "|", "/"))
 	}
 
-	b.WriteString("\n## Switches\n\nThe model comes from the owner's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead). Port-index mapping is the table's own status.\n\n")
+	b.WriteString("\n## Switches\n\nThe model comes from the maintainer's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead). Port-index mapping is the table's own status.\n\n")
 	b.WriteString("| Vendor | Family | SKU | Appears as | Controller code | Persona adopted by project | Pairing usable | Port map |\n|---|---|---|---|---|---|---|---|\n")
 	verified := map[string]bool{}
 	for _, p := range unifi.Personas {

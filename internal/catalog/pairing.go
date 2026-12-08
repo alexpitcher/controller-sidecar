@@ -82,7 +82,7 @@ var (
 	nameByCode map[string]string
 )
 
-// ProductNameFor returns the UniFi product name the owner's tables give a
+// ProductNameFor returns the UniFi product name the maintainer's tables give a
 // controller model code ("USWED72" -> "USW-Pro-HD-24-PoE"), for the codes whose
 // profile in the controller database carries only the bare code. "" if none.
 func ProductNameFor(code string) string {

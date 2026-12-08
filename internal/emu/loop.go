@@ -213,7 +213,7 @@ func (d *device) informOnce(ctx context.Context) {
 	d.applyResponse(dec.Payload)
 	// Notifications wait for a settled session: on the inform that completes adoption the
 	// controller is still switching the session's encryption, and a burst sent then lost
-	// all but the first event (issue #3). They are held and sent on a later inform.
+	// all but the first event (the test-bed record). They are held and sent on a later inform.
 	send := d.takeNotifs(wasAdopting, tel)
 	if len(send) > 0 {
 		d.sendNotifs(ctx, send)

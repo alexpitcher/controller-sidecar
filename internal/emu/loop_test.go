@@ -448,7 +448,7 @@ func TestInformStatusHeartbeatWhileStuck(t *testing.T) {
 }
 
 // The heartbeat reports how long the whole run has lasted, not the time since
-// the previous heartbeat (the lab agent saw "13 in a row, 1m0s" at two minutes).
+// the previous heartbeat (the lab tester saw "13 in a row, 1m0s" at two minutes).
 func TestInformHeartbeatReportsTheWholeRunLength(t *testing.T) {
 	var logs lockedBuffer
 	log.SetOutput(&logs)

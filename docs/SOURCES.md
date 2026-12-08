@@ -44,7 +44,7 @@ Research captured **13 November 2026**. Always check version drift and source up
 ## What the evidence supports
 
 **Manufacturer docs:** physical port and radio layouts; existence of vendor GET APIs and minimum controller requirements where specified.  
-**Upstream repo claims:** simulated adoptability and proposed OpenWrt translation; not equivalent to tests on the owner's environment.  
+**Upstream repo claims:** simulated adoptability and proposed OpenWrt translation; not equivalent to tests on the maintainer's environment.  
 **Architecture hypothesis:** sidecar + vendor telemetry + UniFi inform could yield accurate UniFi UI and client view; no project-local end-to-end evidence yet.
 
 **Research discipline:** when moving to implementation, pin exact upstream commits, use test fixtures and verify every external statement. Do not copy entire repositories without license and version reviews.

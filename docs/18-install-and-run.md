@@ -32,7 +32,7 @@ The rest of this page is the manual route (building from source, hand-written co
 
 # Install and run (unattended)
 
-This runs the sidecar as a service on a small Linux host that can reach the **isolated test controller**, the CX's REST interface and the Mist cloud. It reports the real switch and AP to that controller as adopted UniFi devices. It does **not** adopt to the production controller: that needs the owner's explicit approval of that exact step (`controller.production_controller_allowed` stays false and `production_hosts` lists the production address so it can never be informed).
+This runs the sidecar as a service on a small Linux host that can reach the **isolated test controller**, the CX's REST interface and the Mist cloud. It reports the real switch and AP to that controller as adopted UniFi devices. It does **not** adopt to the production controller: that needs the maintainer's explicit approval of that exact step (`controller.production_controller_allowed` stays false and `production_hosts` lists the production address so it can never be informed).
 
 ## What you need
 - A Linux host with systemd, Go 1.24+ to build (or a built `controller-sidecar` binary), network access to the controller's inform port, the CX REST address and `api.*.mist.com`.
@@ -69,7 +69,7 @@ No firmware, reboot or reset on anything. Writes to the CX and Mist exist only a
 
 ## UniFi-managed lab-owned AP (owner-pinned only)
 
-Add to the LOCAL config (never committed) the AP the owner declared lab-owned: `lab_owned: {ap_mac: "<the AP's MAC>"}`; it must equal `sources.mist.ap_mac`. Then add `-ap-managed -ack-write-access` to the `run` command line for a dry run (changes made in UniFi are logged as what would be written), and `-ap-managed-apply` to write them to the AP. Audit: `<state-dir>/ap-managed-audit.jsonl`; device backups: `<state-dir>/ap-managed-backup/`. The mode is refused without the pin.
+Add to the LOCAL config (never committed) the AP the maintainer declared lab-owned: `lab_owned: {ap_mac: "<the AP's MAC>"}`; it must equal `sources.mist.ap_mac`. Then add `-ap-managed -ack-write-access` to the `run` command line for a dry run (changes made in UniFi are logged as what would be written), and `-ap-managed-apply` to write them to the AP. Audit: `<state-dir>/ap-managed-audit.jsonl`; device backups: `<state-dir>/ap-managed-backup/`. The mode is refused without the pin.
 
 **Switch managed mode.** Add `-cx-managed -ack-write-access` to the `run` command line for a dry run, and `-cx-managed-apply` to write. What it carries from UniFi to the real CX: port names (`switch.port.N.name`), PoE (`switch.port.N.poe`), forced speed/duplex (100 or 1000, autoneg off) and test VLANs 3900-3999 with their port membership (access or tagged). The rules come from `mapping/controller-intents.yaml`; a restore after a removed setting uses the values read before the first change. Never written: uplinks and LAG members, any VLAN outside 3900-3999. Audit: `<state-dir>/cx-managed-audit.jsonl`; persisted state: `<state-dir>/adoption/vlan-managed-state.json` (0600). The AP and switch modes are independent; use both for the full product.
 

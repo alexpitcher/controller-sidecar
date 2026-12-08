@@ -176,7 +176,7 @@ func startRename(ctx context.Context, plan *labPlan, stateDir string, out io.Wri
 	r, err := newRenamer(plan.cfg, stateDir)
 	if err != nil {
 		// The rename is optional: a missing or unreadable API key file must not take
-		// the personas offline (lab agent C2, 2026-12-08).
+		// the personas offline (lab tester C2, 2026-12-08).
 		log.Printf("controller rename: not started (%v); the devices keep their default names", err)
 		return nil
 	}

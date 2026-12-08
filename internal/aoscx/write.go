@@ -98,7 +98,7 @@ func HomeScopeSet(set *UplinkSet) Scope {
 	return sc
 }
 
-// ProductionScopeSet is the production switch's scope once the owner asked for
+// ProductionScopeSet is the production switch's scope once the maintainer asked for
 // real management from UniFi (2026-12-07): the narrow PORT allowlist of
 // HomeScopeSet (ports 1/1/2-24, never the uplinks, LAG members, cages or the port
 // facing this host; held until that port is learned) with any VLAN except VLAN 1
@@ -266,7 +266,7 @@ func (s *Session) Patch(ctx context.Context, path string, body []byte) error {
 
 // ---- VLANs (owner-approved experimental scope, 2026-12-06) ----
 //
-// The owner allowed creating VLANs, tagging them on the two named client ports and
+// The maintainer allowed creating VLANs, tagging them on the two named client ports and
 // on down ports, and removing them again. The transport admits exactly:
 //
 //	POST   /rest/<v>/system/vlans            {"id":3900..3999,"name":"hpen-...","admin":"up"|"down"}
