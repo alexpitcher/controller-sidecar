@@ -2,7 +2,7 @@
 
 Make non-UniFi network gear show up as **adopted UniFi devices**, without touching its firmware and without sending user traffic anywhere.
 
-controller-sidecar is a small Linux service. It reads a switch or access point through the vendor's own API, speaks the UniFi inform protocol to your UniFi Network controller as if it were a UniFi device, and reports the real device's ports, PoE, radios, clients and health. In the other direction it can turn changes you make in the UniFi UI into writes on the real device, with a dry run, a read-back check, a revert and an audit log for every write.
+controller-sidecar is a small container (a single static Go binary) that runs on a Linux host. It reads a switch or access point through the vendor's own API, speaks the UniFi inform protocol to your UniFi Network controller as if it were a UniFi device, and reports the real device's ports, PoE, radios, clients and health. In the other direction it can turn changes you make in the UniFi UI into writes on the real device, with a dry run, a read-back check, a revert and an audit log for every write.
 
 Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper Mist access points** (Mist cloud API). The vendor code sits behind connector contracts, so another vendor is a new connector, not a rewrite ([docs/23](docs/23-connector-architecture.md), [docs/25](docs/25-adding-a-connector.md)). Only those two have been proven.
 
@@ -16,19 +16,40 @@ Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper M
 - **Persona selection.** The AP persona is chosen from your real AP model by a table ([docs/24](docs/24-support-matrix.md)) that never pairs an AP with a newer Wi-Fi generation or a radio it lacks. Persona facts carry their provenance ([docs/27](docs/27-persona-facts.md)).
 - **Observability.** `/metrics` and `/healthz` on loopback, structured logs, an append-only audit log.
 
-## Install
+## Run it (Docker Compose)
 
-Download `controller-sidecar-linux-amd64` or `-arm64` and `SHA256SUMS` from the release, check them (`sha256sum -c SHA256SUMS --ignore-missing`), then:
+controller-sidecar ships as a container: one static binary on a distroless, non-root, read-only image, run with Docker Compose. It needs a Linux host (amd64 or arm64) on the same network as the switch, with Docker Engine and Compose v2 or v5. There is no published image yet; you build it from this repository.
+
+```sh
+git clone https://github.com/alexpitcher/controller-sidecar && cd controller-sidecar
+export SIDECAR_VERSION=0.1.0
+sudo install -d -m 0700 -o 65532 -g 65532 /etc/controller-sidecar     # config and secrets, owned by the image's non-root user
+sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml build
+sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml run --rm setup    # interactive: controller, switch, Mist, read-only or managed
+sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml up -d controller-sidecar
+sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml exec controller-sidecar /usr/local/bin/controller-sidecar doctor
+```
+
+The new devices appear as pending in the controller's Devices page; adopt them. Things to know before you run it:
+
+- **Host networking is required.** The service learns which switch port faces its host from the switch's MAC table and presents the host's own address to the controller; a bridge network would hide that behind NAT. So the container has no `ports:`, and `/healthz` and `/metrics` listen on the host's `127.0.0.1:9109`.
+- **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change.
+- **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, config mounted read-only, no secrets in the image.
+- **What has been run.** Build, `setup`, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3; the same up to `up -d` on rootless Podman 4.9.3. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
+
+Full steps, Podman notes and day-to-day commands are in [docs/22-container](docs/22-container.md).
+
+### Without a container
+
+A systemd install is the alternative. Download `controller-sidecar-linux-amd64` or `-arm64` and `SHA256SUMS` from the release, check them (`sha256sum -c SHA256SUMS --ignore-missing`), then:
 
 ```sh
 chmod +x controller-sidecar-linux-amd64
-sudo ./controller-sidecar-linux-amd64 setup     # interactive: controller, switch, Mist, read-only or managed
+sudo ./controller-sidecar-linux-amd64 setup     # interactive, same questions
 sudo controller-sidecar doctor                   # checks everything and tells you the fix for each failure
 ```
 
-The new devices appear as pending in the controller's Devices page; adopt them. Full steps, the systemd unit and a container image are in [docs/18](docs/18-install-and-run.md), [docs/21](docs/21-production-runbook.md) and [docs/22-container](docs/22-container.md).
-
-Build from source with Go 1.24 or newer: `make dist` writes both binaries and a checksum file to `dist/`.
+See [docs/18](docs/18-install-and-run.md) and [docs/21](docs/21-production-runbook.md). Build from source with Go 1.24 or newer: `make dist` writes both binaries and a checksum file to `dist/`.
 
 ## How it stays safe
 
