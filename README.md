@@ -18,24 +18,25 @@ Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper M
 
 ## Run it (Docker Compose)
 
-controller-sidecar ships as a container: one static binary on a distroless, non-root, read-only image, run with Docker Compose. It needs a Linux host (amd64 or arm64) on the same network as the switch, with Docker Engine and Compose v2 or v5. There is no published image yet; you build it from this repository.
+controller-sidecar ships as a container: one static binary on a distroless, non-root, read-only image, run with Docker Compose. It needs a Linux host (amd64 or arm64) on the same network as the switch, with Docker Engine and Compose v2 or v5. The image is published for both architectures at `ghcr.io/alexpitcher/controller-sidecar`; the repository is cloned only for the Compose file.
 
 ```sh
 git clone https://github.com/alexpitcher/controller-sidecar && cd controller-sidecar
-export SIDECAR_VERSION=0.1.0
 sudo install -d -m 0700 -o 65532 -g 65532 /etc/controller-sidecar     # config and secrets, owned by the image's non-root user
-sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml build
-sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml run --rm setup    # interactive: controller, switch, Mist, read-only or managed
-sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml up -d controller-sidecar
-sudo SIDECAR_VERSION=$SIDECAR_VERSION docker compose -f deploy/container/compose.yaml exec controller-sidecar /usr/local/bin/controller-sidecar doctor
+sudo docker compose -f deploy/container/compose.yaml pull              # ghcr.io/alexpitcher/controller-sidecar:0.1.0
+sudo docker compose -f deploy/container/compose.yaml run --rm setup    # interactive: controller, switch, Mist, read-only or managed
+sudo docker compose -f deploy/container/compose.yaml up -d controller-sidecar
+sudo docker compose -f deploy/container/compose.yaml exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 ```
+
+To run another release, set `SIDECAR_VERSION` on every command (`sudo SIDECAR_VERSION=0.1.0 docker compose ...`). To build the image from source instead of pulling it, replace `pull` with `build`.
 
 The new devices appear as pending in the controller's Devices page; adopt them. Things to know before you run it:
 
 - **Host networking is required.** The service learns which switch port faces its host from the switch's MAC table and presents the host's own address to the controller; a bridge network would hide that behind NAT. So the container has no `ports:`, and `/healthz` and `/metrics` listen on the host's `127.0.0.1:9109`.
 - **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change.
 - **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, config mounted read-only, no secrets in the image.
-- **What has been run.** Build, `setup`, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3; the same up to `up -d` on rootless Podman 4.9.3. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
+- **What has been run.** A local build, `setup`, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3; the same up to `up -d` on rootless Podman 4.9.3. The published image has been pulled without credentials and prints its version on amd64 and arm64; the rest of the path has not been repeated with it. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
 
 Full steps, Podman notes and day-to-day commands are in [docs/22-container](docs/22-container.md).
 

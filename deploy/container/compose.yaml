@@ -1,18 +1,23 @@
 # controller-sidecar under Docker Compose. Written for Compose v2 and v5 (no
 # `version:` key; only long-standing keys). See docs/22-container.md.
 #
-#   docker compose -f deploy/container/compose.yaml build
+#   docker compose -f deploy/container/compose.yaml pull
 #   docker compose -f deploy/container/compose.yaml run --rm setup     # first time, interactive
 #   docker compose -f deploy/container/compose.yaml up -d controller-sidecar
+#
+# The image is published at ghcr.io/alexpitcher/controller-sidecar (amd64 and
+# arm64). SIDECAR_VERSION picks the release. To build from source instead of
+# pulling, replace `pull` with `build`.
 name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: controller-sidecar:${SIDECAR_VERSION:-dev}
+    image: ghcr.io/alexpitcher/controller-sidecar:${SIDECAR_VERSION:-0.1.0}
+    # From-source fallback: `docker compose build` builds this tag locally.
     build:
       context: ../..
       args:
-        VERSION: ${SIDECAR_VERSION:-dev}
+        VERSION: ${SIDECAR_VERSION:-0.1.0}
     # Host networking is required: the service learns the switch port that faces
     # its host from the switch's MAC table, so it must present the host's own
     # address and MAC. A bridge network would hide that and NAT the controller
@@ -38,7 +43,7 @@ services:
   # Interactive first-time setup (writes config.yaml and the secret files).
   # Needs the config directory WRITABLE, so it is a separate service.
   setup:
-    image: controller-sidecar:${SIDECAR_VERSION:-dev}
+    image: ghcr.io/alexpitcher/controller-sidecar:${SIDECAR_VERSION:-0.1.0}
     profiles: ["setup"]
     network_mode: host
     cap_drop: [ALL]
