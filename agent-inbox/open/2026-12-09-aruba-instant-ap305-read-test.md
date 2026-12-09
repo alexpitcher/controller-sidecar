@@ -38,7 +38,7 @@ Network path, no device change: TCP 4343 and SSH from the test host to the AP.
 
 ## Everything the test sends to the AP; send nothing else
 
-- CLI over SSH: sign-in, the commands of C1 and C4 (and the answers of C2 and C3 if prompted), and otherwise these only: `show version`, `show aps`, `show stats ap <the AP's own address>`, `show clients`, `show network`, `show running-config | include rest` (if the pipe is not accepted, record that and do not run the whole configuration to a file).
+- CLI over SSH: sign-in, the commands of C1 and C4 (and the answers of C2 and C3 if prompted), and otherwise these only: `show version`, `show swarm state` (before any change: stop if the AP has joined another cluster), `show aps`, `show stats ap <the AP's own address>`, `show clients`, `show network`, `show running-config | include rest` (if the pipe is not accepted, record that and do not run the whole configuration to a file).
 - TLS handshakes from the test host with `openssl s_client` (step 2): no request is sent over them.
 - By the sidecar: `POST /rest/login`, `GET /rest/show-cmd` for `show aps`, `show stats ap <address>`, `show clients`, `show client debug`, `show clients debug`, `show network`, `show version` (in step 3 also `show running-config`, of which only keywords are printed), and `POST /rest/logout` at stop. In step 5 the GETs repeat every 60 s.
 
@@ -59,7 +59,7 @@ sources:
         ap_ip: "<AP address, exactly as show aps prints it, without any trailing *>"
 ```
 
-The password file holds the admin password on its first line. **First run, 2026-12-09: the serial number and the lab's generated password were both refused over SSH (docs/11); use the password the lab coordinator confirms is in force, and make no further guesses.** On a factory-default AP the manufacturer's guide gives that as the AP's serial number (Instant 8.5 and later): it is an identifier, so it lives only in that file and is never pasted. Certificate trust: the connector never disables checking; `pinned_cert_sha256` makes it accept exactly that one certificate, and the password is sent only after that check.
+The password file holds the admin password on its first line. **2026-12-09: the serial number, the lab's generated password and the pre-8.5 default were all refused over SSH (docs/11). Do not sign in again until the lab coordinator supplies the password in force after a console look or a clean reset; make no guesses.** On a factory-default AP the manufacturer's guide gives that as the AP's serial number (Instant 8.5 and later): it is an identifier, so it lives only in that file and is never pasted. Certificate trust: the connector never disables checking; `pinned_cert_sha256` makes it accept exactly that one certificate, and the password is sent only after that check.
 
 ## Steps
 

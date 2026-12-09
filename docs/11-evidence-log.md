@@ -1167,5 +1167,7 @@ What this does and does not show:
 - Port 4343 answering TLS says an HTTPS service is there; it does not say the REST API is enabled.
 - Nothing about the connector, the parsers or the persona was tested. docs/19 V19 to V21 are unchanged: NOT RUN.
 
-The lab session has asked its coordinator for the password in force and restarts from step 1 when it has one.
+Second sign-in, 16:23Z: the lab coordinator, on the owner's word, named exactly one more password to try, the fixed default the manufacturer documents for builds before Instant 8.5. **Refused**, same text. Three refusals in all; no command prompt was reached, so the build stays **not observed**; nothing changed on the AP. No further attempts.
+
+So neither documented factory default signs in to this unit: it holds a password nobody in the test knows. That rules out nothing about the build, and is consistent with an incomplete reset or with credentials inherited after the reset (not checked). The lab has been told that a look at the console or a clean reset on the test VLAN is needed; the test restarts from step 1 when the lab supplies the password in force.
 
