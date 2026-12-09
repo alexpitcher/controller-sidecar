@@ -6,7 +6,7 @@ controller-sidecar is a small container (a single static Go binary) that runs on
 
 Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper Mist access points** (Mist cloud API). The vendor code sits behind connector contracts, so another vendor is a new connector, not a rewrite ([docs/23](docs/23-connector-architecture.md), [docs/25](docs/25-adding-a-connector.md)). Only those two have been proven.
 
-> **Status: 0.1, experimental.** It runs unattended against real hardware and real UniFi Network controllers (10.6.109 and 11.1.61) in the author's lab. It is not a supported product. Read [what is verified](docs/19-verification-debt.md) and [what is not real yet](docs/22-production-readiness.md) before you rely on it, and **do not point it at a controller you cannot afford to disturb**.
+> **Status: experimental.** It runs unattended against real hardware and real UniFi Network controllers in the author's lab: both personas were adopted on 10.6.109 and 11.1.61, and 11.1.61 is the only version `doctor` reports as verified ([docs/24](docs/24-support-matrix.md)). It is not a supported product. Read [what is verified](docs/19-verification-debt.md) and [what is not real yet](docs/22-production-readiness.md) before you rely on it, and **do not point it at a controller you cannot afford to disturb**.
 
 ## What works
 
@@ -20,6 +20,12 @@ Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper M
 
 controller-sidecar ships as a container: one static binary on a distroless, non-root, read-only image, published for amd64 and arm64 at `ghcr.io/alexpitcher/controller-sidecar`. It needs a Linux host with Docker Engine and Compose v2 or v5 that can reach the switch (HTTPS, 443), the controller (8080) and Mist's cloud. Reading needs no more than that. For writes, the service must also know which switch port leads back to its host: it learns that from the switch's MAC table when the host is on a network the switch carries, and otherwise you name the port in `SIDECAR_UPLINK_PORTS`. Only a host on the switch's own network has been tested.
 
+**Before you start**, on the switch and the controller:
+
+- The switch's REST API is enabled on the VRF the host reaches (`https-server vrf mgmt`, or yours), and it serves REST v10.17 or v10.18 (open `https://<switch>/rest` to see); other versions are refused.
+- A switch user exists for the service. The example uses one named `monitor`: create it, or put your own user's name in. Read-only rights are enough until you choose a write mode.
+- Decide which controller this is. Most homes have one controller and it runs the real network: that is `production`. `isolated` is for a separate test controller. The two differ in what may be written, not in what is shown; with `SIDECAR_WRITE_MODE: "read-only"` neither writes anything to your devices. Either way two new devices appear in that controller, so read the status note above first.
+
 Save this as `compose.yaml`, fill in the `environment:` block, and run `docker compose up -d`. There is nothing to prepare on the host and no config file.
 
 ```yaml
@@ -27,7 +33,7 @@ name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0
+    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0-rc.1
     network_mode: host          # required, see below
     restart: unless-stopped
     read_only: true
@@ -36,7 +42,7 @@ services:
     tmpfs: ["/tmp"]
     environment:
       SIDECAR_CONTROLLER: "192.0.2.10"        # your UniFi controller
-      SIDECAR_CONTROLLER_KIND: "isolated"     # "isolated" = a test controller; "production" = the one running your real network
+      SIDECAR_CONTROLLER_KIND: ""             # "production" = the controller running your real network; "isolated" = a separate test controller
       SIDECAR_SWITCH_HOST: "192.0.2.20"       # the Aruba CX switch
       SIDECAR_SWITCH_USER: "monitor"
       SIDECAR_SWITCH_PASSWORD: ""
@@ -64,7 +70,7 @@ sudo docker compose up -d
 sudo docker compose logs controller-sidecar      # first start: prints the switch's certificate fingerprint
 ```
 
-**The first start stops on purpose.** With `SIDECAR_SWITCH_CERT_SHA256` empty the service trusts nothing: the log shows the certificate the switch presented and its SHA-256 fingerprint. Check it against the switch (`show https-server`), paste it into the Compose file and run `docker compose up -d` again. Then:
+**The first start stops on purpose.** With `SIDECAR_SWITCH_CERT_SHA256` empty the service trusts nothing: the log shows the certificate the switch presented and its SHA-256 fingerprint. Compare it with the switch's own certificate, seen some other way than through this host if you can (the switch's web interface shows its certificate; `openssl s_client -connect <switch>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256` prints the same value from any machine). Paste it into the Compose file and run `docker compose up -d` again. Which switch CLI command prints this fingerprint has not been checked. Then:
 
 ```sh
 sudo docker compose exec controller-sidecar /usr/local/bin/controller-sidecar doctor
@@ -77,7 +83,7 @@ The new devices appear as pending in the controller's Devices page; adopt them. 
 - **Host networking is required.** The service learns which switch port faces its host by looking for the host's own MAC and its gateway's MAC in the switch's MAC table, and presents the host's own address to the controller; a bridge network would hide both behind NAT. So the container has no `ports:`, and `/healthz` and `/metrics` listen on the host's `127.0.0.1:9109`.
 - **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change. It also holds a copy of the settings, including the secrets, rebuilt from the environment at every start.
 - **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image.
-- **What has been run.** With a config file written by the interactive `setup` (still supported, [docs/22-container](docs/22-container.md)): a local build, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3. Environment configuration is new in 0.2.0: it is covered by tests and the fingerprint step has been run in the image, but it has not yet been run against a real switch or Mist. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
+- **What has been run.** With a config file written by the interactive `setup` (still supported, [docs/22-container](docs/22-container.md)): a local build, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3. Environment configuration is new in 0.2.0-rc.1: it is covered by tests and the fingerprint step has been run in the image, but it has not yet been run against a real switch or Mist. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
 
 ### Without a container
 

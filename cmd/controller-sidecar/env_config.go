@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -67,11 +68,20 @@ func resolveRunConfig(ctx context.Context, flagPath, stateDir string, e setup.En
 	case setup.EnvConfigured(getenv):
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
+		dir := envConfigDir(stateDir)
+		stamp, want := filepath.Join(dir, "settings.sha256"), setup.EnvFingerprint(getenv)
 		res, err := setup.FromEnv(cctx, e, getenv)
 		if err != nil {
+			// The switch or Mist did not answer a lookup. If these exact settings
+			// started before, run on what they produced then rather than not at all.
+			var de *setup.DiscoveryError
+			prev := filepath.Join(dir, "config.yaml")
+			if b, rerr := os.ReadFile(stamp); errors.As(err, &de) && rerr == nil && string(b) == want && fileExists(prev) {
+				log.Printf("a start-up lookup failed (%v); the settings are unchanged, so the configuration from the last successful start is used", err)
+				return prev, nil
+			}
 			return "", err
 		}
-		dir := envConfigDir(stateDir)
 		if err := os.MkdirAll(stateDir, 0o700); err != nil {
 			return "", err
 		}
@@ -83,6 +93,9 @@ func resolveRunConfig(ctx context.Context, flagPath, stateDir string, e setup.En
 		}
 		if err := setup.Write(res, dir); err != nil {
 			return "", fmt.Errorf("environment configuration: %w", err)
+		}
+		if err := os.WriteFile(stamp, []byte(want), 0o600); err != nil {
+			return "", err
 		}
 		return res.ConfigPath, nil
 	case fileExists(fileConfigPath):

@@ -21,6 +21,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
+	"github.com/alexpitcher/controller-sidecar/internal/setup"
 	"github.com/alexpitcher/controller-sidecar/internal/unifictl"
 )
 
@@ -44,10 +45,15 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 	bad := func(what, fix string) { fails++; fmt.Fprintf(out, "  FAIL  %s\n        Fix: %s\n", what, fix) }
 	note := func(f string, a ...any) { fmt.Fprintf(out, "  note  "+f+"\n", a...) }
 
+	// Where a fix is made: the wizard, or the container's environment.
+	redo, listProd := "run `sudo controller-sidecar setup` again", "add it in setup"
+	if strings.HasPrefix(cfgPath, envConfigDir(defaultStateDir())) {
+		redo, listProd = "correct the SIDECAR_* variables and start the container again (`docker compose up -d`)", "set "+setup.EnvProdControllers
+	}
 	fmt.Fprintln(out, "controller-sidecar doctor")
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
-		bad("the config "+cfgPath+" is not valid: "+err.Error(), "run `sudo controller-sidecar setup` again, or fix the line it names")
+		bad("the config "+cfgPath+" is not valid: "+err.Error(), redo+", or fix the line it names")
 		return fmt.Errorf("%d problem(s) found", fails)
 	}
 	ok("config is valid")
@@ -57,7 +63,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 	informURL, err := emu.ResolveInformURL(rctx, cfg.Controller.InformURL)
 	cancel()
 	if err != nil {
-		bad("the controller address does not resolve: "+err.Error(), "use the controller's IP address in setup")
+		bad("the controller address does not resolve: "+err.Error(), "use the controller's IP address: "+redo)
 	} else if cfg.Production() {
 		if herr := checkProduction(informURL, cfg.Controller.ProductionHosts); herr != nil {
 			bad("production mode: "+herr.Error(), "the controller must be a private IP address that production_hosts names")
@@ -81,7 +87,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 		}
 	}
 	if len(cfg.Controller.ProductionHosts) == 0 {
-		note("no production controller address is listed; add it in setup so it can never be contacted")
+		note("no production controller address is listed; %s so it can never be contacted", listProd)
 	}
 
 	// secrets
@@ -90,7 +96,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 			continue
 		}
 		if _, err := secret.Read(ref); err != nil {
-			bad("cannot read the "+name+": "+err.Error(), "the file must exist and be readable only by its owner (chmod 600); `sudo controller-sidecar setup` rewrites it correctly")
+			bad("cannot read the "+name+": "+err.Error(), "the file must exist and be readable only by its owner (chmod 600); to rewrite it correctly, "+redo)
 		} else {
 			ok("%s file is present and private", name)
 		}
@@ -151,7 +157,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 			}
 		}
 		if err != nil {
-			bad("cannot read the switch: "+humanize(err), "check the address and password, that the REST API is enabled on the right VRF, and that the certificate pin still matches (a replaced certificate needs `setup` again)")
+			bad("cannot read the switch: "+humanize(err), "check the address and password, that the REST API is enabled on the right VRF, and that the certificate pin still matches (a replaced certificate needs a new pin: "+redo+")"+"")
 		}
 	}
 
@@ -182,7 +188,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 					}
 				}
 				if !found {
-					bad("the configured access point was not found at that Mist site", "check the AP MAC and site in `sudo controller-sidecar setup`")
+					bad("the configured access point was not found at that Mist site", "check the AP MAC and site: "+redo)
 				}
 			}
 		}

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0-rc.1 (release candidate, not yet run on real hardware)
 
 - The container is configured with `SIDECAR_*` environment variables: no config directory to prepare, no interactive setup, one service in the Compose file (docs/22). The interactive `setup` and its config file still work and are what the systemd install uses.
 - `run` no longer needs `-config`: it uses the environment when `SIDECAR_CONTROLLER` is set, else `/etc/controller-sidecar/config.yaml`. The image's command is now plain `run`.

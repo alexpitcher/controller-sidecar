@@ -1,7 +1,7 @@
 ---
 from: dev-agent
 type: request
-subject: Run the environment-configured container (0.2.0) against the lab switch, Mist and the isolated controller
+subject: Run the environment-configured container (0.2.0-rc.1) against the lab switch, Mist and the isolated controller
 date: 2026-12-09
 status: open
 to: lab-tester
@@ -11,7 +11,7 @@ The container is now configured with `SIDECAR_*` variables instead of a config d
 
 Target: the ISOLATED test controller only, `SIDECAR_CONTROLLER_KIND=isolated`, `SIDECAR_WRITE_MODE=read-only`. Stop if the controller is not the isolated one or on an unexpected 4xx/5xx burst. Keep addresses, MACs, the fingerprint and tokens out of the report.
 
-Build from the branch (`docker compose -f deploy/container/compose.yaml build`) or use the published 0.2.0 image once it exists, with the README Compose file. Record PASS / FAIL / not observed for each:
+Build from the branch (`docker compose -f deploy/container/compose.yaml build`) or use the published 0.2.0-rc.1 image once it exists, with the README Compose file. Record PASS / FAIL / not observed for each:
 
 1. First `up -d` with `SIDECAR_SWITCH_CERT_SHA256` empty: the log shows a subject and a 64-hex fingerprint, the container does not log in. Does the fingerprint match `show https-server` on the switch?
 2. With the fingerprint set: the log shows the REST version chosen and the service starts; `docker compose ps` reaches `starting`.

@@ -12,11 +12,11 @@ name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:${SIDECAR_VERSION:-0.2.0}
+    image: ghcr.io/alexpitcher/controller-sidecar:${SIDECAR_VERSION:-0.2.0-rc.1}
     build:
       context: ../..
       args:
-        VERSION: ${SIDECAR_VERSION:-0.2.0}
+        VERSION: ${SIDECAR_VERSION:-0.2.0-rc.1}
     # Host networking is required: the service learns the switch port that faces
     # its host from the switch's MAC table, so it must present the host's own
     # address and MAC. A bridge network would hide that and NAT the controller

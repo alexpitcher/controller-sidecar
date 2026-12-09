@@ -3,6 +3,7 @@
 The container is the primary way to run controller-sidecar; `docs/21-production-runbook.md` covers the systemd alternative. **Status (2026-12-08): the lab tester ran it start to finish, from these docs only, on a real Docker Engine 29.1.3 (Ubuntu `docker.io`, rootful) with Compose 2.40.3: build, `setup` to the end with hidden secrets and the switch's REST version discovery (v10.17), `up -d`, a graceful `docker compose restart`, read-only root and no capabilities (0 errors), the same identity across restart, stop and up, and a host reboot, and the container coming back by itself. It also ran on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1. Not yet seen: `healthy`, because the test devices were never adopted (`/healthz` is 503 until they are).**
 
 ## Requirements
+- **On the switch:** the REST API enabled on the VRF this host reaches (`https-server vrf mgmt`, or yours), serving REST v10.17 or v10.18 (`https://<switch>/rest` lists them; other versions are refused), and a user for the service (the examples call it `monitor`; it is not a built-in account).
 - **Docker and Compose are yours to install** (on Ubuntu: `sudo apt install docker.io docker-compose-v2`; on other systems follow Docker's own instructions). Every `docker` command below needs `sudo`, or your user in the `docker` group; without one of them the first `docker compose up` fails with `permission denied ... Docker daemon socket`.
 - **Only when you build from source: BuildKit is recommended, not required.** Docker 23+ has it by default; Ubuntu's `docker.io` packages build without the `buildx` plugin and Compose prints a warning (`configured to build using Bake, but buildx isn't installed`) that can be ignored. Without BuildKit `COPY --chmod` is ignored; the service tightens its own state directory to 0700 if that happens.
 - Linux host (amd64 or arm64), Docker Engine with **Compose v2 or v5** (`docker compose version`). The file has no `version:` key and uses only keys common to both.
@@ -23,12 +24,12 @@ docker compose exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 Start with `SIDECAR_WRITE_MODE=read-only`, then `dry-run`, then `live`, as in the runbook.
 
 ## Settings
-The service reads these at every start, discovers the rest (the switch's REST version; the access point's Mist site, model and address) and refuses to start, naming every problem at once, if something is missing or wrong. A refused start shows in `docker compose logs`; with `restart: unless-stopped` the container retries.
+The service reads these at every start, discovers the rest (the switch's REST version; the access point's Mist site, model and address) and refuses to start, naming every problem at once, if something is missing or wrong. If only a lookup fails (the switch or Mist does not answer) and the settings are the same as at the last successful start, it starts on what it found then. A refused start shows in `docker compose logs`; with `restart: unless-stopped` the container retries.
 
 | Variable | Needed | Meaning |
 |---|---|---|
 | `SIDECAR_CONTROLLER` | yes | Address of the UniFi controller. Setting it is what selects environment configuration. |
-| `SIDECAR_CONTROLLER_KIND` | yes | `isolated`: a test controller. `production`: the controller that runs your real network (production mode: the production write scope applies). There is no default; the service never guesses. |
+| `SIDECAR_CONTROLLER_KIND` | yes | `production`: the controller that runs your real network, which is what most homes have (the production write scope applies; nothing is written in `read-only`). `isolated`: a separate test controller. There is no default; the service never guesses. |
 | `SIDECAR_PRODUCTION_CONTROLLERS` | no | With `isolated`: address(es) of your real controller, comma separated, which the service then refuses to ever inform. |
 | `SIDECAR_SWITCH_HOST` | yes | Address of the Aruba CX switch. |
 | `SIDECAR_SWITCH_USER` | no | Default `monitor`. A write mode needs a user that may write. |
@@ -80,7 +81,8 @@ State (adoption, identity seed, audit logs, AP write backups) lives in the named
 
 ## When it does not start
 - A settings error makes the container restart in a loop (`restart: unless-stopped`); `docker compose logs controller-sidecar` names the variable.
-- The switch or Mist being unreachable at start is also a refused start, because the REST version and the access point are looked up then; the container retries until they answer.
+- The switch or Mist being unreachable at the first start, or the first start after a settings change, is also a refused start, because the REST version and the access point are looked up then; the container retries until they answer. Later starts with unchanged settings do not depend on it.
+- A wrong switch password makes each retry log in again. Whether that uses up the switch's REST sessions or locks the user has not been tested: stop the container (`docker compose stop`) while you correct it.
 - A state volume created with wrong permissions is repaired by the service itself if it owns it; otherwise remove the volume (`docker compose down -v` loses the identity seed, so only before first adoption).
 
 ## What the container restricts
@@ -89,5 +91,5 @@ Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-ro
 ## Verified so far, and what is still owed
 Verified with a config file written by `setup`, before environment configuration existed (lab tester, 2026-12-08): on a real Docker Engine 29.1.3 with Compose 2.40.3 (rootful) the whole path above, including setup past the switch login on a switch serving REST v10.17, a graceful restart, identity unchanged across restart, stop and up and a host reboot, and automatic restart after the reboot; on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1: config, build, `up -d`, state volume, read-only root, no capabilities, host-networking port learning (only visible in managed mode with `uplink_ports` empty), state-directory tightening and the hidden password prompt in a TTY (not with piped input, which is read silently from the pipe). Compose may warn that it is `configured to build using Bake, but buildx isn't installed`; the build still works.
 Published image (2026-12-08): `ghcr.io/alexpitcher/controller-sidecar:0.1.0`, built from the v0.1.0 tag, was pulled without credentials, `version` printed 0.1.0 on amd64 and arm64, and `docker manifest inspect` listed both. Everything in the paragraph above was run with a locally built image, not the published one.
-Environment configuration (0.2.0): covered by offline tests (`internal/setup/env_test.go`, `cmd/controller-sidecar/env_config_test.go`); in the image, a start with no settings, with incomplete settings and the certificate-fingerprint step against a local TLS listener were run (2026-12-09). Not run: login, REST version discovery and the Mist lookup against a real switch and Mist, adoption from an environment-configured container, and `doctor` and `bundle` inside one.
+Environment configuration (0.2.0-rc.1): covered by offline tests (`internal/setup/env_test.go`, `cmd/controller-sidecar/env_config_test.go`); in the image, a start with no settings, with incomplete settings and the certificate-fingerprint step against a local TLS listener were run (2026-12-09). Not run: login, REST version discovery and the Mist lookup against a real switch and Mist, adoption from an environment-configured container, and `doctor` and `bundle` inside one.
 Still owed: those, the published image through adoption, and `healthy` (needs the devices adopted in UniFi).

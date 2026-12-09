@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,6 +45,16 @@ func TestRunConfigFromEnvironment(t *testing.T) {
 	}
 	if fileExists(stale) {
 		t.Fatal("a secret no longer in the environment was left on disk")
+	}
+	// The switch does not answer the version lookup at a later start: the same
+	// settings run on the last good config; changed settings are refused.
+	e.CXVersion = func(context.Context, string, string) (string, error) { return "", errors.New("no route to host") }
+	if got, err := resolveRunConfig(context.Background(), "", state, e, getenv); err != nil || got != p {
+		t.Fatalf("unchanged settings and a failed lookup: %q %v", got, err)
+	}
+	vars[setup.EnvSwitchUser] = "other"
+	if _, err := resolveRunConfig(context.Background(), "", state, e, getenv); err == nil {
+		t.Fatal("changed settings ran on a config built from the old ones")
 	}
 	if got, _ := resolveRunConfig(context.Background(), "/x/config.yaml", state, e, getenv); got != "/x/config.yaml" {
 		t.Fatalf("explicit -config did not win: %s", got)

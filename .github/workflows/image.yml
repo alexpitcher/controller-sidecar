@@ -35,6 +35,13 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # A pre-release (v0.2.0-rc.1) is published under its own tag only: it never moves :latest.
+          {
+            echo "tags<<EOF"
+            echo "ghcr.io/alexpitcher/controller-sidecar:${TAG#v}"
+            case "$TAG" in *-*) ;; *) echo "ghcr.io/alexpitcher/controller-sidecar:latest" ;; esac
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ steps.v.outputs.tag }}
@@ -56,9 +63,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.v.outputs.version }}
           push: true
-          tags: |
-            ghcr.io/alexpitcher/controller-sidecar:${{ steps.v.outputs.version }}
-            ghcr.io/alexpitcher/controller-sidecar:latest
+          tags: ${{ steps.v.outputs.tags }}
           labels: |
             org.opencontainers.image.source=https://github.com/alexpitcher/controller-sidecar
             org.opencontainers.image.version=${{ steps.v.outputs.version }}

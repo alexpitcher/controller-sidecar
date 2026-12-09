@@ -2,6 +2,8 @@ package setup
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -43,6 +45,36 @@ const (
 	EnvUnifiAPIKey      = "SIDECAR_UNIFI_API_KEY"
 	EnvControllerAPIPin = "SIDECAR_CONTROLLER_CERT_SHA256"
 )
+
+// envNames is every variable FromEnv reads; the last three may also be given as NAME_FILE.
+var envNames = []string{
+	EnvController, EnvControllerKind, EnvProdControllers, EnvSwitchHost, EnvSwitchUser, EnvSwitchPin,
+	EnvSwitchVersion, EnvSwitchIP, EnvUplinkPorts, EnvManagementVLANs, EnvMistHost, EnvMistSite,
+	EnvMistAPMAC, EnvMistAPIP, EnvWriteMode, EnvManageAP, EnvControllerAPIPin,
+	EnvSwitchPassword, EnvMistToken, EnvUnifiAPIKey,
+}
+
+// DiscoveryError marks a start that failed because the switch or Mist did not
+// answer a lookup, as opposed to settings that are wrong. The caller may then
+// keep running on what the same settings produced last time.
+type DiscoveryError struct{ Err error }
+
+func (d *DiscoveryError) Error() string { return d.Err.Error() }
+func (d *DiscoveryError) Unwrap() error { return d.Err }
+
+// EnvFingerprint identifies the settings FromEnv would read (secret values
+// included, resolved from their files), without revealing them.
+func EnvFingerprint(getenv func(string) string) string {
+	h := sha256.New()
+	for i, k := range envNames {
+		v := strings.TrimSpace(getenv(k))
+		if i >= len(envNames)-3 {
+			v, _ = envSecret(getenv, k)
+		}
+		fmt.Fprintf(h, "%s=%d:%s\n", k, len(v), v)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
 
 var envPort = regexp.MustCompile(`^\d+/\d+/\d+$`)
 
@@ -221,7 +253,7 @@ func FromEnv(ctx context.Context, e Env, getenv func(string) string) (*Result, e
 		r.CXVersion, err = e.CXVersion(vctx, r.CXBase, r.CXPin)
 		cancel()
 		if err != nil {
-			return nil, fmt.Errorf("cannot choose a REST version for the switch: %w (%s names a version yourself, e.g. v10.13)", err, EnvSwitchVersion)
+			return nil, &DiscoveryError{fmt.Errorf("cannot choose a REST version for the switch: %w (%s names a version yourself, e.g. v10.18)", err, EnvSwitchVersion)}
 		}
 	}
 	if r.MistToken != "" {
@@ -257,7 +289,7 @@ func envFindAP(ctx context.Context, e Env, r *Result, apMAC, site, ip string) er
 	if site == "" {
 		found, err := e.MistSites(sctx, r.MistBase, r.MistToken)
 		if err != nil {
-			return fmt.Errorf("cannot list your Mist sites: %w (set %s and %s to skip the search)", err, EnvMistSite, EnvMistAPIP)
+			return &DiscoveryError{fmt.Errorf("cannot list your Mist sites: %w (set %s and %s to skip the search)", err, EnvMistSite, EnvMistAPIP)}
 		}
 		sites = sites[:0]
 		for _, s := range found {
@@ -294,7 +326,7 @@ func envFindAP(ctx context.Context, e Env, r *Result, apMAC, site, ip string) er
 		return nil
 	}
 	if lastErr != nil {
-		return fmt.Errorf("the access point %s was not found; Mist answered: %w", apMAC, lastErr)
+		return &DiscoveryError{fmt.Errorf("the access point %s was not found; Mist answered: %w", apMAC, lastErr)}
 	}
 	return fmt.Errorf("the access point %s (%s) was not found in the Mist site(s) this token can see", apMAC, EnvMistAPMAC)
 }
