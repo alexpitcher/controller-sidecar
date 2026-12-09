@@ -1119,3 +1119,19 @@ Not observed: any of this with a vendor MAC, with a real device, with a real Uni
 
 Clean-up, read back by the tester: probe stopped, no device, client, vertex or edge matching `02:ab:78:*`, binary removed. Left in the controller's system log: the unreachable entry and the adopt, discover and remove entries of the test devices.
 
+### 2026-12-09: 1820-8G as USW-Ultra, one-hour look (`1de6326`): a "Device Offline" alert caused by the path to the site
+
+Same tester, read-only, 15:51Z, about 66 minutes after the restart with client tables. **The 1820-8G, not an HP 1910.**
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Controller alert | **FAIL** (cause outside the service) | From 15:19:50Z to 15:23:57Z the service host could reach neither the controller nor the switch: its overlay client logged the outage and the site's gateway shows uninterrupted uptime, so the path from the host, which is at another site. The controller raised `DEVICE_UNREACHABLE`, severity high, "Device Offline", for the persona about 3.5 minutes after the last good inform, and `DEVICE_RECONNECTED` (low) 31 s later. |
+| Recovery | **PASS** | By itself: no re-adoption, no new `setparam`. The first fresh snapshot came 3.5 minutes after the path returned, because of the poll backoff (retries at 1m4s, 1m49s, 3m53s); until then `telemetry stale=true`. |
+| Service log during the outage | **finding** | `controller UNREACHABLE (3 informs in a row without a valid answer)` was logged, but the 10-second `state=` lines kept saying `state=CONNECTED`, and the "N in a row" count of good informs did not reset. Not fixed. |
+| Since the restart | **PASS** | No service restart; polls 57 ok and 3 failed, all in the outage; commands `noop` 165 and `setparam` 2, no `upgrade`. Continuously connected about 35 minutes before the outage and 27 since. |
+| LLDP, client attribution, address | **PASS** | Unchanged: 2 rows; the one re-attributed client stays on its port, all others unchanged, no further events; placeholder address only. |
+| Throughput | **PASS, with one unexplained read** | One read at 15:51:02Z showed 0.0 on every port, busy ones included; 42 s later all four linked ports were non-zero. Not known whether the zero came from the persona or the controller. One candidate, not checked: the reader reports a rate of zero when a byte counter is unchanged between two polls, which is what it would see if the switch's agent answered a poll from cached counters. |
+| History | **not observed** | Not readable through the tester's API. |
+
+The service was left running: the alert came from the path and cleared by itself. A service that runs away from the site it serves turns any break in that path into a "Device Offline" alert on the site's controller.
+
