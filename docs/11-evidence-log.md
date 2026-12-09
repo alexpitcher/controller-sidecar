@@ -827,11 +827,3 @@ Reported by the homelab test session. The release asset `controller-sidecar-linu
 
 Follow-up: `labMain` now handles SIGTERM as well (the commit after `2b4d459`). Not re-run on the bed.
 
-### 2026-12-09: ArubaOS-Switch (Aruba 2530) reader, offline only (branch `alexpitcher-aruba-2530-24g-support`, on `9ec09de`)
-
-- Environment: macOS, Go 1.27.5. **No switch, controller or cloud was contacted.**
-- Hardware available: the home network has no 2530 (homelab session, from its inventory, no device contacted). The lab's written inventory lists 2530s on YA.16.11.0032 (one J9773A, two J9854A, 48-port units) and no J9776A; none is approved for this test yet, so nothing was run on them and their management access is not observed.
-- Sources read: docs/SOURCES.md 28 to 32. Method and findings: docs/29.
-- Command: `make ci`. Result: pass on the second run. The first run failed in `internal/emu` (`TestOtherPortTargetReceivesZeroInformsAfterAdoption`, a count of informs within 200 ms, in a package this change does not touch); that test then passed 3 of 3 on its own and the full rerun passed. `make ci` includes `conformance.RunSwitch` on `internal/aoss` against a fake switch written by this project from those sources, a test of `probe-switch` on the same fixture, and a `planLab` test that selects the connector from a `sources.devices` entry and pairs J9773A with `USWED72` through the pairing table.
-- What this shows: the reader logs in once, reuses the session, logs in again after expiry, logs out; only GET, the login POST and the logout DELETE can leave the process; the password appears only in the login body and in no error; ports the switch does not report are unknown, not down; unread client tables are unknown, not empty.
-- **Not shown (docs/19 V15 to V18):** anything about a real 2530. In particular the shape of `system/status/switch` on YA firmware, that its port names equal the ids of `ports`, the `POES_*` values, the status an expired session gets, the REST versions served, TLS on the switch, and adoption of the chosen persona.

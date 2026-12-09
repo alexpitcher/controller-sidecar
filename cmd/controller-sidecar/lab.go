@@ -1273,11 +1273,7 @@ func switchFromConnector(o labOpts, cfg *config.Config) (unifi.Persona, *render.
 		r.Close(context.Background())
 		return fail(fmt.Errorf("%s reported no ports, so a persona cannot be chosen", dev.Type))
 	}
-	// what the connector read about PoE and the part number takes part in the
-	// choice, as it does for the built-in AOS-CX reader
-	fp := catalog.FingerprintOf(id.Layout)
-	fp.PoE, fp.SKU = id.PoE, id.SKU
-	ch, err := catalog.ChooseSwitchFP(fp, id.Layout, cfg.Personas.Switch.RealModel)
+	ch, err := catalog.ChooseSwitchFP(catalog.FingerprintOf(id.Layout), id.Layout, cfg.Personas.Switch.RealModel)
 	if err != nil {
 		r.Close(context.Background())
 		return fail(err)

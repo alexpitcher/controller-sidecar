@@ -41,14 +41,6 @@ Research captured **13 November 2026**. Always check version drift and source up
 26. UniFi Network Application 10.6.109 package (`https://dl.ui.com/unifi/10.6.109/unifi-native_sysvinit.deb`): contains `uidb.json`, the controller's device DB (model codes).
 27. Ubiquiti firmware API (`https://fw-update.ubnt.com/api/firmware`): platform codes and checksums used to corroborate model codes.
 
-## Added 2026-12-09 (ArubaOS-Switch, Aruba 2530)
-
-28. [Aruba REST API Guide for ArubaOS-Switch 16.09](https://arubanetworking.hpe.com/techdocs/AOS-Switch/16.09/Aruba%20REST%20API%20Guide%20for%20ArubaOS-Switch%2016.09.pdf): applicable products (the whole 2530 series), `/rest/<version>`, login-sessions, session limit and idle timeout, operator restrictions. HPE's site refuses automated fetches; read from the Internet Archive copy of 2025-05-17 (sha256 `bd7daf1e...6befd96ef63e8`). The JSON schema it links to was not obtainable.
-29. [aruba/arubaos-switch-api-python](https://github.com/aruba/arubaos-switch-api-python) at `9cf75cf` (Apache-2.0): Aruba's sample scripts for API v4; resource paths, status codes and the field names they read. Read, not copied.
-30. [aruba/aos-switch-ansible-collection](https://github.com/aruba/aos-switch-ansible-collection) at `9903d54`: `system/status` and `firmware_version`.
-31. [napalm-automation-community/napalm-arubaos-switch](https://github.com/napalm-automation-community/napalm-arubaos-switch) at `149ade6` (MIT): test data recorded from a 2930M on WC.16.10 through API v6. **Third party, different model**: used for response shapes only; no file copied.
-32. [Aruba 2530 Switch Series data sheet](https://www.arubanetworks.com/assets/ds/DS_2530SwitchSeries.pdf): ports and PoE power per SKU. Read from the Internet Archive copy of 2022-10-25. The QuickSpecs (`hpe.com/psnow/doc/c04111414`) could not be fetched.
-
 ## What the evidence supports
 
 **Manufacturer docs:** physical port and radio layouts; existence of vendor GET APIs and minimum controller requirements where specified.  
