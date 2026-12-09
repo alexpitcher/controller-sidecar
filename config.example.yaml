@@ -99,8 +99,12 @@ telemetry:
   # shown with its port number in the topology instead of "undefined". Worked
   # with synthetic devices on an isolated controller; NOT tried with a real
   # gateway, nor on a controller that also sees that MAC as a client. The
-  # controller keeps the MAC on the persona until the persona is forgotten.
-  # AOS-CX only.
+  # effect is sticky: the controller kept the MAC on the persona and the port
+  # number after the setting was removed. Undoing it, as far as known: turn it
+  # off, forget the persona in UniFi and adopt it again (seen to clear it with
+  # synthetic devices; not tried on a real setup). AOS-CX only, and the name
+  # of the switch attribute it reads (system_mac) is an assumption: if the
+  # switch does not answer it, one log line says so and nothing is sent.
   # uplink_chassis_mac: true
 
 # Lab experiment (no default): what the controller shows per port. Values are not

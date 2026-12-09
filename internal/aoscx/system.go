@@ -51,8 +51,9 @@ func (s *Session) FetchSystem(ctx context.Context, now time.Time) (SystemInfo, e
 // its LLDP chassis id. It is its own request so that a firmware without the
 // attribute cannot take the hostname and uptime down with it.
 //
-// UNVERIFIED against a real switch: `system_mac` is the name of the System
-// column in the AOS-CX database schema; no fixture in testdata/ holds it. A
+// ASSUMPTION: the attribute name `system_mac` comes from no document in
+// docs/SOURCES.md and no fixture in testdata/, and has not been read from a
+// real switch (`probe-shape -cx system` on one would show the real key). A
 // value that is not a MAC is an error, never passed on.
 func (s *Session) FetchSystemMAC(ctx context.Context) (string, error) {
 	b, err := s.Get(ctx, "system?attributes=system_mac")
