@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-alpha (unreleased; lives on the `next` branch, not on main)
+
+Alpha: new device connectors built from manufacturer documentation. Nothing in this section is on main or in a release until it has run on hardware and the maintainer approves.
 
 - New read-only switch connector `aos-s` for ArubaOS-Switch (the Aruba 2530 and its relatives), read through the switch's REST API: port layout, link, speed, duplex, PoE, counters, MAC table and LLDP (docs/29). Pairing rows for the 2530-24G (J9776A), 2530-24G-PoE+ (J9773A) and 2530-24G-PoE+-2SFP+ (J9854A). New `probe-switch` command: one read of a `sources.devices` switch with no controller involved. **Built from documentation and tested against a fake; not run on a real switch.**
 - A switch read through a registered connector now has its part number and PoE capability taken into account when the persona is chosen, as the built-in AOS-CX reader already did.
