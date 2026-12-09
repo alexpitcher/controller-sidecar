@@ -5,7 +5,7 @@ on:
 
 # Issue forms cannot bind an issue created through the API or by an agent, so the
 # format is checked here: an issue without the four required sections is labelled
-# needs-format and told what is missing; the label is removed once it is fixed.
+# invalid and told what is missing; the label is removed once it is fixed.
 permissions:
   contents: read
   issues: write
@@ -28,20 +28,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
           BODY: ${{ github.event.issue.body }}
-          FLAGGED: ${{ contains(github.event.issue.labels.*.name, 'needs-format') }}
+          FLAGGED: ${{ contains(github.event.issue.labels.*.name, 'invalid') }}
         run: |
           if missing="$(printf '%s' "$BODY" | scripts/issue-format.sh)"; then
             if [ "$FLAGGED" = "true" ]; then
-              gh issue edit "$NUMBER" --remove-label needs-format
+              gh issue edit "$NUMBER" --remove-label invalid
             fi
             exit 0
           fi
           list="$(printf '%s' "$missing" | sed 's/^/- /')"
           if [ "$FLAGGED" != "true" ]; then
-            gh issue edit "$NUMBER" --add-label needs-format
-            gh issue comment "$NUMBER" --body "This issue does not follow the repository's issue format. Missing sections:
+            gh issue edit "$NUMBER" --add-label invalid
+            gh issue comment "$NUMBER" --body "Invalid: this issue does not follow the required format and will not be looked at as it stands. Missing sections:
 
           $list
 
-          Every issue needs \`### Summary\`, \`### Steps to reproduce\`, \`### Expected\` and \`### Actual\`, written so that someone else can reproduce it on their own setup. Edit the issue to add them (the forms under \"New issue\" have them); the \`needs-format\` label is removed automatically."
+          Required in every issue: \`### Summary\`, \`### Steps to reproduce\`, \`### Expected\`, \`### Actual\`. Edit the issue to add them; the \`invalid\` label is removed automatically once it passes."
           fi

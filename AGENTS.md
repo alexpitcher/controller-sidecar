@@ -174,7 +174,7 @@ Writes to a real switch or AP exist only through the allowlisted write path in `
 
 ### Issues
 
-Every GitHub issue, whoever or whatever files it, uses the format of the forms in `.github/ISSUE_TEMPLATE/`: pick the matching form (bug, hardware or controller report, feature request) and write each of its fields as a `### <label>` heading with its answer, in the form's order. Four sections are mandatory in all of them: `### Summary`, `### Steps to reproduce`, `### Expected`, `### Actual`. Steps must work on anyone's setup, not only the lab's; lab specifics go in the environment fields. No real identifiers. Check a body before filing with `scripts/issue-format.sh < body.md`; the `issue-format` workflow labels an issue that fails it `needs-format`.
+Every GitHub issue, whoever or whatever files it, uses the format of the forms in `.github/ISSUE_TEMPLATE/`: pick the matching form (bug, hardware or controller report, feature request) and write each of its fields as a `### <label>` heading with its answer, in the form's order. Four sections are mandatory in all of them: `### Summary`, `### Steps to reproduce`, `### Expected`, `### Actual`. Steps must work on anyone's setup, not only the lab's; lab specifics go in the environment fields. No real identifiers. Check a body before filing with `scripts/issue-format.sh < body.md`; the `issue-format` workflow labels an issue that fails it `invalid`.
 
 ### Agent inbox
 
