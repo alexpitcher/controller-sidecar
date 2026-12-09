@@ -112,6 +112,7 @@ type Session struct {
 	// VLANs each port was read as a member of, so a port can be put back on
 	// them (write.go).
 	write *WriteScope
+	wmu   sync.RWMutex // guards write.Ports
 	seen  map[string]map[int]bool
 }
 
@@ -176,6 +177,10 @@ func NewSession(o Options) (*Session, error) {
 			return nil, errors.New("aoss: writes need a login")
 		}
 		w := *o.Write
+		w.Ports = map[string]bool{}
+		for p, ok := range o.Write.Ports {
+			w.Ports[p] = ok
+		}
 		s.write, s.seen = &w, map[string]map[int]bool{}
 		tOpts = []safety.Option{
 			safety.WithSessionPOST(func(r *http.Request) bool { return login(r) || s.writeAllowed(r) }),

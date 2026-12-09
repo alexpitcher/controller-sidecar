@@ -174,10 +174,11 @@ func TestAOSSWritersScope(t *testing.T) {
 // through the guard, inside the connector's scope, dry run unless -apply.
 func TestCXWriteThroughARegisteredConnector(t *testing.T) {
 	var puts []string
-	name := ""
+	name, logins := "", 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/rest/v4/login-sessions" && r.Method == http.MethodPost:
+			logins++
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"cookie":"sessionId=synthetic"}`))
 		case r.URL.Path == "/rest/v4/login-sessions":
@@ -225,14 +226,21 @@ func TestCXWriteThroughARegisteredConnector(t *testing.T) {
 	if out, err := run("-port", "5", "-set", "description=desk"); err != nil || !strings.Contains(out, "DRY RUN") || len(puts) != 0 {
 		t.Fatalf("dry run: %v %q puts=%v", err, out, puts)
 	}
+	if logins != 1 {
+		t.Fatalf("%d logins for one command, want 1", logins)
+	}
 	if out, err := run("-port", "5", "-set", "description=desk", "-apply", "-revert-after", "10ms"); err != nil ||
 		!strings.Contains(out, "APPLIED and verified") || !strings.Contains(out, "restored description") || strings.Join(puts, ",") != "desk," {
 		t.Fatalf("apply and revert: %v %q puts=%q", err, out, puts)
 	}
+	logins = 0
 	for _, port := range []string{"24", "6"} { // the uplink although listed; a port not listed
 		if _, err := run("-port", port, "-set", "description=x", "-apply"); err == nil {
 			t.Errorf("port %s was accepted", port)
 		}
+	}
+	if logins != 0 {
+		t.Errorf("a port refused by the settings alone contacted the switch (%d logins)", logins)
 	}
 	if _, err := run("-port", "5", "-set", "vlan-access=10", "-apply"); err == nil {
 		t.Error("a VLAN outside the test range was accepted")

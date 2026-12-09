@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/connector/conformance"
 	"github.com/alexpitcher/controller-sidecar/internal/safety"
+	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
 
 // fakeWSwitch is a stateful ArubaOS-Switch for the write tests: ports 1..4
@@ -25,7 +27,8 @@ type fakeWSwitch struct {
 	srv *httptest.Server
 
 	mu       sync.Mutex
-	readOnly bool // the account is an operator: every write is 403
+	readOnly bool   // the account is an operator: every write is 403
+	reject   string // when set, every write is answered 400 with this body and changes nothing
 	sessions map[string]bool
 	next     int
 	ports    map[string]map[string]any
@@ -104,6 +107,11 @@ func (f *fakeWSwitch) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.writes = append(f.writes, r.Method+" "+path+" "+string(body))
+		if f.reject != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(f.reject))
+			return
+		}
 	}
 	var in map[string]any
 	_ = json.Unmarshal(body, &in)
@@ -412,5 +420,27 @@ func TestAReadOnlySessionCannotWrite(t *testing.T) {
 	}
 	if _, err := NewSession(Options{BaseURL: f.srv.URL, Version: "v4", Write: &WriteScope{}}); err == nil {
 		t.Fatal("a write session without a login was accepted")
+	}
+}
+
+// A write the switch rejects: the error carries the switch's own reason, and
+// the guard, seeing the value unchanged, sends no second write.
+func TestARejectedWriteSaysWhyAndIsNotReverted(t *testing.T) {
+	f := newWFake(t)
+	f.reject = `{"message": "synthetic reason:\n field x"}`
+	w := f.writer(t)
+	sc := connector.Scope{Writable: func(string) bool { return true }, Denied: func(string) bool { return false }}
+	g := &writeguard.Writer{V: w, Policy: writeguard.LabPolicy(sc), Audit: filepath.Join(t.TempDir(), "audit.jsonl")}
+	res := g.Do(t.Context(), writeguard.Op{Port: "2", Kind: writeguard.KindDescription, Value: "desk"}, false)
+	if res.Err == nil || res.Applied || res.RevertAttempted {
+		t.Fatalf("%+v", res)
+	}
+	for _, want := range []string{"HTTP 400", "synthetic reason:", "nothing changed, no revert was needed"} {
+		if !strings.Contains(res.Err.Error(), want) {
+			t.Errorf("missing %q in %v", want, res.Err)
+		}
+	}
+	if got := f.wrote(); len(got) != 1 {
+		t.Fatalf("writes sent: %q", got)
 	}
 }

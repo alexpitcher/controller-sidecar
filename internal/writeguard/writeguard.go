@@ -267,6 +267,16 @@ func (w *Writer) Do(ctx context.Context, o Op, dryRun bool) (res Result) {
 		if errors.Is(err, safety.ErrMutationBlocked) {
 			return // the transport refused before sending: nothing changed, nothing to revert
 		}
+		// A device that rejected the request usually changed nothing. Look
+		// before sending a second write: only a value that is no longer the
+		// previous one (or cannot be read) is reverted.
+		rctx, cancel := context.WithTimeout(context.Background(), recoveryTimeout)
+		now, rerr := w.current(rctx, o)
+		cancel()
+		if rerr == nil && now == before {
+			res.Err = fmt.Errorf("%w (the device still has the previous value %q: nothing changed, no revert was needed)", err, before)
+			return
+		}
 		w.revert(&res)
 		return
 	}

@@ -50,4 +50,4 @@ Stop conditions, and what to do:
 - If a revert fails: do not try to repair through the sidecar. Report; the lab session restores `P` on the console (name empty, enabled, PoE on, untagged in VLAN 1, VLAN 3900 removed).
 - Never add a port to `write_ports` that the lab coordinator has not confirmed; never use `-cx-writes` in `lab` for this test.
 
-Results go to docs/11-evidence-log.md and docs/19 V19 and V20.
+Results go to docs/11-evidence-log.md and docs/19 V27 and V28.

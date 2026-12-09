@@ -1079,7 +1079,7 @@ Also read from real UniFi devices' rows there: `mgmt_ips` is a list of address s
 - Built: `internal/aoss` port writer (name, admin state, PoE) and VLAN writer (VLAN table, port membership), registered with `connector.RegisterSwitchWriters`; no link writer. Request shapes from Aruba's sample code and Ansible module (docs/SOURCES.md 29, 30); assumptions listed in docs/29.
 - Command: `make ci`. Result: pass. Includes `conformance.RunPortWriter` and `conformance.RunVLANWriter` against a fake switch written by this project, tests that the transport refuses every request outside its port list, VLAN range and field list, that a trunk member is refused, and that a port is restored to its own VLANs.
 - Also: the reader fills the LLDP subtype and capability fields of `model.Neighbor` from `chassis_type`, `port_type` and the two capability objects. Only the two subtype values seen in a recording are translated. Not run on hardware.
-- **Not shown (docs/19 V19, V20):** that a 2530 accepts any of these requests.
+- **Not shown (docs/19 V27, V28; first numbered V19, V20):** that a 2530 accepts any of these requests.
 
 ### 2026-12-09: pairing table codes for the USW Pro PoE models (issue #4), offline only
 
@@ -1178,3 +1178,21 @@ So neither documented factory default signs in to this unit: it holds a password
 - Command: `make ci`. Result: pass (fake switch and synthetic fixture only).
 - **Not run on hardware:** all of the above. These reads add requests the lab coordinator has not seen: `GET vlans-ports`, `GET transceivers`, `GET transceivers/<serial>` and `.../diagnostics`.
 - Not available from any documented REST resource and left unknown: uptime, CPU, memory, PoE budget, PoE current and allocated power, received drops.
+
+### 2026-12-09: `aos-s` write test on the lab J9854A: the first port write is rejected (HTTP 400); stopped
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+f972688`, manager test account, `write_ports` 1 to 8, port 1, steps of `agent-inbox/open/2026-12-09-aos-s-2530-write-test.md`. Approved by the lab owner; times agreed with the lab coordinator.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| 1. Refusals: `cx-write -type aos-s -port 24 -set description=x -apply`; `-port 9 ...`; `-set vlan-create=10:hpen-x -apply`; `-set vlan-delete=1 -apply`; `-port 1 -set vlan-access=1 -apply` | **PASS** | Each refused by policy (uplink; not a writable port; VLAN outside 3900-3999, three times). No write was sent. |
+| 2. `-port 1 -set description=sidecar-test`, dry run | **PASS** | `before=""`, `DRY RUN`. |
+| 2. The same with `-apply -revert-after 60s` | **FAIL** | `PUT ports/1: HTTP 400`. The guard then sent a revert `PUT`, also answered 400. `applied=false reverted=false`. |
+| 3 to 8 | not run | Stopped, as the note requires. |
+| Switch state after the stop (console) | not reported yet | The lab session is reading port 1, VLAN 3900, the running-config difference and the account's log lines. |
+
+Findings, and what the commit that records this changes (none of it run on hardware):
+1. YA.16.11.0032 rejects `PUT ports/1` with body `{"id":"1","name":"sidecar-test"}` from a manager login. That body is what Aruba's own sample and Ansible module send (SOURCES 29, 30), so the sources are wrong or incomplete for this firmware. The build printed only the status. Errors now include the switch's reply text.
+2. After a write the switch rejected, the guard sent a second write (the revert) although nothing had been applied. The guard now reads the value first and sends no revert when it is still the previous one.
+3. Each command logged in twice (a read-only session to find trunk members, then the write session), and a policy refusal logged in once. Now one session per command, and a port refused by the settings alone (not listed, or an uplink) contacts nothing.
+4. The audit log held two lines and no password.

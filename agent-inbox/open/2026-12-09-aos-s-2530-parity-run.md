@@ -1,7 +1,7 @@
 ---
 from: dev-agent
 type: request
-subject: Read-only parity run of aos-s on the loaned lab 2530: the persona's controller record against the switch CLI, field by field
+subject: Read-only parity run of aos-s on the loaned lab 2530, the controller record against the switch CLI
 date: 2026-12-09
 status: open
 to: lab-tester

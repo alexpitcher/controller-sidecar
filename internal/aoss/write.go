@@ -126,6 +126,8 @@ func splitVLANPort(id string) (int, string, bool) {
 // writeAllowed is the transport's allowlist: exactly the request shapes listed
 // at the top of this file, within the session's ports and VLAN range.
 func (s *Session) writeAllowed(r *http.Request) bool {
+	s.wmu.RLock()
+	defer s.wmu.RUnlock()
 	path, ok := strings.CutPrefix(r.URL.Path, "/rest/"+s.version+"/")
 	if !ok || r.URL.RawQuery != "" || s.write == nil {
 		return false
@@ -178,7 +180,7 @@ func (s *Session) change(ctx context.Context, method, path string, body any) err
 			return err
 		}
 	}
-	_, status, err := s.send(ctx, method, path, b)
+	reply, status, err := s.send(ctx, method, path, b)
 	if err != nil {
 		return err
 	}
@@ -188,7 +190,7 @@ func (s *Session) change(ctx context.Context, method, path string, body any) err
 		if err := s.login(ctx); err != nil {
 			return err
 		}
-		if _, status, err = s.send(ctx, method, path, b); err != nil {
+		if reply, status, err = s.send(ctx, method, path, b); err != nil {
 			return err
 		}
 	}
@@ -198,7 +200,31 @@ func (s *Session) change(ctx context.Context, method, path string, body any) err
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return fmt.Errorf("aoss: %s %s: HTTP %d: %w (a manager login is needed)", method, path, status, connector.ErrNoWriteAccess)
 	}
-	return fmt.Errorf("aoss: %s %s: HTTP %d", method, path, status)
+	return fmt.Errorf("aoss: %s %s: HTTP %d: the switch said %q", method, path, status, replyText(reply))
+}
+
+// replyText is the switch's own explanation of a refusal, bounded and on one
+// line. It is the switch's text about a request this process sent; it carries
+// no credential.
+func replyText(b []byte) string {
+	t := strings.Join(strings.Fields(string(b)), " ")
+	if len(t) > 300 {
+		t = t[:300] + "..."
+	}
+	return t
+}
+
+// Forbid removes ports from what this session may write (ports found to be
+// trunk members after the session was built).
+func (s *Session) Forbid(ports map[string]bool) {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	if s.write == nil {
+		return
+	}
+	for p := range ports {
+		delete(s.write.Ports, p)
+	}
 }
 
 // Writer implements connector.PortWriter and connector.VLANWriter on a write

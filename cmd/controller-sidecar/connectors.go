@@ -6,6 +6,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
@@ -269,21 +270,9 @@ func newAOSSWriters(ctx context.Context, s connector.Settings) (connector.Switch
 		return connector.SwitchWriters{}, err
 	}
 	listed, uplinks := commaSet(s["write_ports"]), commaSet(s["uplink_ports"])
-	ro, err := aoss.NewSession(aossOptions(s))
-	if err != nil {
-		return connector.SwitchWriters{}, err
-	}
-	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	trunked, err := ro.TrunkMembers(rctx)
-	_ = ro.Close(rctx)
-	cancel()
-	if err != nil {
-		return connector.SwitchWriters{}, err
-	}
-	denied := func(p string) bool { return uplinks[p] || trunked[p] }
 	ports := map[string]bool{}
 	for p := range listed {
-		if !denied(p) {
+		if !uplinks[p] {
 			ports[p] = true
 		}
 	}
@@ -292,6 +281,29 @@ func newAOSSWriters(ctx context.Context, s connector.Settings) (connector.Switch
 	ws, err := aoss.NewSession(o)
 	if err != nil {
 		return connector.SwitchWriters{}, err
+	}
+	// Trunk members are read from the switch the first time a listed port is
+	// asked about, through the same session (one login per run). A port that
+	// is not listed, or is an uplink, is refused without contacting the switch.
+	// If the read fails every port is refused.
+	var once sync.Once
+	var trunked map[string]bool
+	denied := func(p string) bool {
+		if uplinks[p] {
+			return true
+		}
+		if !listed[p] {
+			return false // not writable anyway: Writable refuses it
+		}
+		once.Do(func() {
+			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			if t, err := ws.TrunkMembers(rctx); err == nil {
+				trunked = t
+				ws.Forbid(t)
+			}
+		})
+		return trunked == nil || trunked[p]
 	}
 	w := &aoss.Writer{S: ws}
 	return connector.SwitchWriters{
