@@ -130,6 +130,14 @@ Everything. In particular:
 
 Read-only. Stop conditions: the UniFi controller is not the isolated one; any write-shaped request in the device's own log; a burst of 4xx or 5xx; an identifier about to reach Git.
 
+Build from the integration branch, not main, and record the version in the report:
+
+```sh
+git fetch origin && git checkout origin/next
+go build -ldflags "-X main.version=0.3.0-alpha.1+$(git rev-parse --short HEAD)" -o controller-sidecar ./cmd/controller-sidecar
+./controller-sidecar version        # expected: controller-sidecar 0.3.0-alpha.1+<short sha>
+```
+
 Before starting, the operator records (identifiers removed): model, mode, software version, and for Instant whether `allow-rest-api` was already on.
 
 | # | Step | Expected | Result |
