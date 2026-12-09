@@ -49,6 +49,7 @@ type labOpts struct {
 	ClientsFixture                   string // synthetic MAC table and LLDP neighbours (fixture replay only)
 	IP, MAC, SeedFile                string
 	AckUnadopted, AckIsolated        bool
+	AckDeviceIdentity                bool
 	Production                       bool // controller.home_production_ack: the maintainer's home controller, write scope only
 	LiveAOSCX, AckReadOnly           bool
 	// LiveSwitch names a registered switch connector other than the built-in
@@ -98,6 +99,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.StringVar(&o.MAC, "mac", "", "virtual MAC (locally administered unicast)")
 	fs.StringVar(&o.SeedFile, "seed-file", "", "file holding an identity seed; derives a stable virtual MAC (alternative to -mac)")
 	fs.BoolVar(&o.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts and configs still run): a model code the controller database lists is allowed, with a warning, until the project has adopted it")
+	fs.BoolVar(&o.AckDeviceIdentity, ackDeviceIdentity, false, "mode production only: allow personas.<role>.identity: device, an experiment (docs/34); for a test the maintainer approved")
 	fs.BoolVar(&o.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, not the production UDM SE")
 	fs.BoolVar(&o.AckPublicController, "ack-public-controller", false, "allow a controller address outside private/loopback ranges (an isolated lab controller normally is not on a public address)")
 	fs.BoolVar(&o.LiveAOSCX, "live-aoscx", false, "report REAL state read from the configured AOS-CX instead of replaying the fixture")
@@ -310,7 +312,7 @@ func planLab(o labOpts) (*labPlan, error) {
 	}
 
 	devMAC, device := cfg.SwitchDeviceMAC()
-	mac, err := personaMAC("switch", "-mac", o.MAC, o.SeedFile, devMAC, device)
+	mac, err := personaMAC("switch", "-mac", o.MAC, o.SeedFile, devMAC, device, cfg.Production(), o.AckDeviceIdentity)
 	if err != nil {
 		return nil, err
 	}

@@ -224,7 +224,7 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client
 	}
 
 	devMAC, device := cfg.APDeviceMAC()
-	mac, err := personaMAC("ap", "-ap-mac", o.APMAC, o.SeedFile, devMAC, device)
+	mac, err := personaMAC("ap", "-ap-mac", o.APMAC, o.SeedFile, devMAC, device, cfg.Production(), o.AckDeviceIdentity)
 	if err != nil {
 		return nil, err
 	}
@@ -417,10 +417,14 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		h.stop = func() { cancel(); <-done }
 		h.status, h.latest = poll.Status, poll.Latest
 	}
+	deviceIface := ""
+	if cfg.Telemetry.APDeviceMAC {
+		deviceIface, _ = model.NormalizeMAC(p.apMAC)
+	}
 	tel := &bridge.AP{
 		Snapshot: snapshot, Layout: emu.APLayout(p.persona), MaxAge: h.maxAge, Peer: p.peer, IP: p.ip,
 		Options: render.APOptions{VAPs: !o.NoVAP}, WLANIDs: startWLANIDs(ctx, cfg),
-		AssocStatePath: assocStatePath(o.StateDir, p.mac),
+		AssocStatePath: assocStatePath(o.StateDir, p.mac), DeviceMAC: deviceIface,
 		OnStale: func(stale bool, age time.Duration) {
 			log.Printf("ap telemetry stale=%v (snapshot age %s)", stale, age.Round(time.Second))
 		},

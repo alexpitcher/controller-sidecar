@@ -9,6 +9,8 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/identity"
 )
 
+const ackDeviceIdentity = "ack-device-identity-in-production"
+
 // personaMAC chooses a persona's identity (docs/10 D-126, docs/34).
 //
 // Default: a virtual MAC, given as a flag or derived from the seed, and
@@ -16,8 +18,18 @@ import (
 // the operator has opted in to the real device's own MAC. Either way the MAC
 // is only data inside the inform protocol: this service opens no raw socket
 // and sends no frame, LLDP or ARP with it.
-func personaMAC(role, flagName, flagMAC, seedFile, deviceMAC string, device bool) (string, error) {
+//
+// In mode production it is refused unless the operator also passes
+// -ack-device-identity-in-production: the guard stays until the maintainer
+// lifts it, and the flag exists for his own approved test (docs/34).
+func personaMAC(role, flagName, flagMAC, seedFile, deviceMAC string, device, production, ack bool) (string, error) {
 	if device {
+		if production && !ack {
+			return "", fmt.Errorf("personas.%s.identity: device is refused in mode production: it is an experiment still being tested (docs/34-device-identity.md). For a test the maintainer approved, add -%s", role, ackDeviceIdentity)
+		}
+		if production {
+			log.Printf("WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER (-%s): the %s persona presents its real device's MAC. To undo: remove personas.%s.identity and the flag, restart, and forget this record in the controller (docs/34)", ackDeviceIdentity, role, role)
+		}
 		if flagMAC != "" {
 			return "", fmt.Errorf("%s gives a virtual MAC but personas.%s.identity is device: remove one", flagName, role)
 		}

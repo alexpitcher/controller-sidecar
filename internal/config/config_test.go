@@ -380,8 +380,4 @@ func TestPersonaIdentityRules(t *testing.T) {
 			}
 		})
 	}
-	prod := strings.Replace(with("    identity: device\n    device_mac: \"00:11:22:33:44:55\"\n", ""), "mode: lab", "mode: production", 1)
-	if _, err := Parse([]byte(prod)); err == nil || !strings.Contains(err.Error(), "not yet allowed in mode production") {
-		t.Fatalf("production must refuse it until the lab result is in: %v", err)
-	}
 }

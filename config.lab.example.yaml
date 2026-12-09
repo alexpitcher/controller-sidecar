@@ -20,7 +20,7 @@ personas:
     unifi_model: "E7"
     real_vendor: "juniper-mist"
     real_model: "AP47"
-# Identity (docs/34, experimental, refused in mode production): by default a persona has a
+# Identity (docs/34, experimental; mode production also needs -ack-device-identity-in-production): by default a persona has a
 # virtual MAC. To present the real device's MAC to the controller instead (inside the inform
 # protocol only; nothing is sent on the network with it), per persona:
 #   personas.switch: identity: device, device_mac: "<the switch's MAC as its upstream device sees it>"

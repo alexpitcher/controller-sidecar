@@ -45,6 +45,7 @@ var mapFileForPersona = map[string]string{
 type runFlags struct {
 	Config, StateDir, MappingDir, DeviceIP, APIP, Metrics string
 	AckIsolated, AckUnadopted, AckReadOnly                bool
+	AckDeviceIdentity                                     bool
 	APManaged, APManagedApply, AckWrite                   bool
 	CXManaged, CXManagedApply                             bool
 }
@@ -58,6 +59,7 @@ func runMain(args []string) error {
 	fs.StringVar(&rf.DeviceIP, "device-ip", "", "IP address the emulated switch reports (required)")
 	fs.StringVar(&rf.APIP, "ap-ip", "", "IP address the emulated AP reports until Mist reports the AP's own, and when it reports none (required when the AP is configured)")
 	fs.StringVar(&rf.Metrics, "metrics-addr", "127.0.0.1:9109", "serve /metrics and /healthz here (loopback); \"off\" disables")
+	fs.BoolVar(&rf.AckDeviceIdentity, ackDeviceIdentity, false, "mode production only: allow personas.<role>.identity: device, an experiment (docs/34); for a test the maintainer approved")
 	fs.BoolVar(&rf.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, never the production UDM SE")
 	fs.BoolVar(&rf.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts still run): a database-listed model code is allowed with a warning")
 	fs.BoolVar(&rf.AckReadOnly, ackReadOnlyAccess, false, "confirm the maintainer approved reading the real CX and Mist")
@@ -226,6 +228,7 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 		o.MetricsAddr = rf.Metrics
 	}
 	o.AckIsolated, o.AckUnadopted, o.AckReadOnly = rf.AckIsolated, rf.AckUnadopted, rf.AckReadOnly
+	o.AckDeviceIdentity = rf.AckDeviceIdentity
 	o.APManaged, o.APManagedApply, o.AckWrite = rf.APManaged, rf.APManagedApply, rf.AckWrite
 	if rf.CXManaged {
 		o.CXWrites, o.CXVLANs, o.CXLinks, o.CXWritesApply = true, true, true, rf.CXManagedApply

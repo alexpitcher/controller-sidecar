@@ -37,6 +37,10 @@ type AP struct {
 	// Peer, when set, lets the AP report its wired uplink (if_table and
 	// lldp_table) toward the switch persona once the switch side has seen it.
 	Peer *Peer
+	// DeviceMAC, when set, is the real access point's MAC, listed as a second
+	// interface (eth1) next to the persona's own: way B of docs/34. The
+	// persona's identity stays virtual. Not observed on any controller.
+	DeviceMAC string
 	// IP is the configured address. It is reported only until the source reports
 	// the AP's own address; from then on that one is reported (issue #2).
 	IP string
@@ -229,8 +233,18 @@ func (a *AP) uplinkTables(snap model.APSnapshot, stale bool) map[string]any {
 	if v, ok := eth.FullDuplex.Get(); ok {
 		row["full_duplex"] = v
 	}
+	ift := []map[string]any{row}
+	if a.DeviceMAC != "" && a.DeviceMAC != a.Peer.APMAC {
+		second := map[string]any{"name": "eth1", "mac": a.DeviceMAC, "up": true, "num_port": 1}
+		for _, k := range []string{"speed", "max_speed", "full_duplex"} {
+			if v, ok := row[k]; ok {
+				second[k] = v
+			}
+		}
+		ift = append(ift, second)
+	}
 	return map[string]any{
-		"if_table": []map[string]any{row},
+		"if_table": ift,
 		"lldp_table": []map[string]any{{
 			"chassis_id": a.Peer.SwitchMAC, "chassis_id_subtype": "mac",
 			"port_id": fmt.Sprintf("Port %d", port), "local_port_idx": 1, "local_port_name": "eth0", "is_wired": true,
