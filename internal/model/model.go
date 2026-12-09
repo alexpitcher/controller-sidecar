@@ -161,9 +161,12 @@ type SwitchSnapshot struct {
 	// learned" from "not read": an unread table must never render as an empty
 	// one. Contains REAL client identifiers; only used when the operator opts in.
 	// Health of the real switch (unavailable is never zero, and never invented).
-	Hostname  string            `json:"hostname,omitempty"`
-	UptimeSec Optional[int64]   `json:"uptime_sec"`
-	CPUPct    Optional[float64] `json:"cpu_pct"`
+	Hostname string `json:"hostname,omitempty"`
+	// ChassisMAC is the switch's own base MAC, the one it sends as its LLDP
+	// chassis id (canonical lowercase colon form); "" when not read.
+	ChassisMAC string            `json:"chassis_mac,omitempty"`
+	UptimeSec  Optional[int64]   `json:"uptime_sec"`
+	CPUPct     Optional[float64] `json:"cpu_pct"`
 	// PoEBudgetW is the switch's total PoE power available, watts (AOS-CX chassis
 	// poe_power.available_power).
 	PoEBudgetW Optional[float64] `json:"poe_budget_w"`
