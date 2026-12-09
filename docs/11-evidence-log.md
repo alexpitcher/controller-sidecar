@@ -993,3 +993,24 @@ What step 3 settles (docs/19 V15, V16): `v4` is served by YA.16.11; the login, t
 Findings:
 - The persona printed is "UniFi Switch XP 24 POE (`USLP24P`)", while the pairing table calls that code USW-Pro-24-PoE. The controller database in this repository names `US24PRO` "UniFi Switch Pro 24 PoE". The J9854A row copied the code that 25 older rows use for USW-Pro-24-PoE; whether those rows carry the wrong code is open and is not changed here.
 - Uptime, CPU, memory and PoE budget are not read, as documented in docs/29: the console shows the first three, the REST resources read do not.
+
+### 2026-12-09: 1820-8G (J9979A) persona adopted on a production controller (`fb3b8c6`): first adoption of an SNMP-read switch and of model code USWED98
+
+Run by the "rr 1820-8G SNMP read test" session on the maintainer's approval in that session. Controller: UniFi Network 11.1.61, production, the site's own gateway-hosted controller, reached over a routed overlay (the service host is not on its LAN). Read-only: no writer is configured and none exists for this model. **This is the 1820-8G, not an HP 1910; it is evidence for the SNMP reader, the registered-connector path of `run`, and persona USWED98.**
+
+Deviations from the step list (the tester started before it arrived): built from `fb3b8c6` (version `0.3.0-alpha.1+fb3b8c6`, the same build line), not `3824c57`; `polling.aoscx_seconds: 60`; `MemoryMax=256M` added to the unit; adopted through the controller's integration API (adopt-by-MAC for the one pending device) and not the UI, the service itself holding no controller credential; `probe-switch` not re-run before start. Command: `controller-sidecar run -config /etc/controller-sidecar/config.yaml` under the repository's systemd unit, mode production, one `hp1910` device, no access point, client tables off, a documentation-range reported address.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| The controller lists model code USWED98 | **PASS** | It names it "USW Industrial DIN 8", supported, 8 RJ45 + 2 SFP. |
+| Pending device appears | **PASS** | About 1 s after start. Before that, three informs were answered HTTP 404, then 200. |
+| Adoption | **PASS** | PENDING to ADOPTING to CONNECTED in 21 s; controller state ONLINE. Informs from a routed source address are accepted. |
+| Stays connected | **PASS, short** | About 4 minutes at the time of the report, across one deliberate restart: adoption restored from the state store, CONNECTED within 1 s, no controller event. 0 inform failures, 0 poll failures, about 8 MB of memory. |
+| Ports | **PASS** | 10 shown. 1 to 8 match the real switch (four up: three at 1000, one at 100; four down). 9 and 10 down with no counters. Uplink flagged on the configured port. Counters and uptime advance. No PoE shown. Duplex absent. |
+| Address conflict or other alarm (issue #3) | **PASS** | None. Two new system log entries, both low severity: ready for adoption, adopted. No other device changed state. |
+| `/healthz`, `doctor` | **PASS** | 200 after adoption; `doctor`: one expected warning for the placeholder address. |
+| Controller commands seen | recorded | `setparam` (3) and `noop`. Nothing else. |
+| A one-hour soak; the web UI itself (API only was used); a firmware upgrade command; client tables on this controller | **not observed** | The controller offers the persona an upgrade from 7.3.109 to 7.6.11 and the site upgrades automatically at 03:00, so an `upgrade` command is expected that night. From the code (`internal/inform/session.go`), the emulator answers it by taking the version number from the command and reporting that version, without fetching anything; that has not been seen for this persona. |
+
+The service was left running, enabled at boot, read-only.
+
