@@ -1135,3 +1135,16 @@ Same tester, read-only, 15:51Z, about 66 minutes after the restart with client t
 
 The service was left running: the alert came from the path and cleared by itself. A service that runs away from the site it serves turns any break in that path into a "Device Offline" alert on the site's controller.
 
+
+### 2026-12-09: lab J9854A adopted under the corrected code `US24PRO` (read-only)
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+f972688` from `origin/next`, same switch, operator account and config as the first read test; announced to the lab coordinator first. Nothing was written.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| `probe-switch -config <file> -type aos-s -ack-read-only-access` | **PASS** | Exit 0. Persona line names "UniFi Switch Pro 24 PoE (`US24PRO`)" from the pairing table. Port lines as on the first run apart from the linked port's byte counters. The two new log lines appear: logged in, and 5 s later logged out. |
+| Upgrade in place (a device adopted as `USLP24P` that then informs as `US24PRO`) | **not observed** | The earlier adoption had been forgotten on the controller. |
+| Fresh adoption: `lab -live-switch aos-s ... -duration 20m` with a new state directory and the same seed (same virtual MAC), isolated UniFi Network 11.1.61 | **PASS** | Listed as `US24PRO`, adopted through the API, CONNECTED 35 s after start and for 1169 s in one stretch; adopted in all 37 samples. The controller API's `name` field reads "USW Pro 24 PoE" (it was empty on the `USLP24P` run; the tester did not set it). Not flagged unsupported, end of life or LTS. UI not observed. |
+| Port panel | **PASS** | 26 ports: 1 to 24 copper with PoE capability, 25 and 26 SFP+ without link; 1 to 23 down; only port 24 flagged as uplink. |
+| Log and errors | **PASS** | No `aos-s:` line other than one login at start and one logout at stop; no 4xx/5xx from the switch; one inform 404 before adoption. Replies: `setparam` 2, `noop` 70. |
+| Clean-up | done | Persona forgotten on the controller. |
