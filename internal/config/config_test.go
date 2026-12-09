@@ -134,7 +134,7 @@ func TestUplinkPortsValidation(t *testing.T) {
 	if !strings.Contains(src, `uplink_ports: ["1/1/25"]`) {
 		t.Fatal("example must show the site-specific uplink setting")
 	}
-	for _, bad := range []string{`["1/25"]`, `["1/1/x"]`, `["1/1/25; rm"]`, `["Trk1"]`, `[""]`} {
+	for _, bad := range []string{`["1/25"]`, `["1/1/x"]`, `["1/1/25; rm"]`, `["Trk1"]`, `["Gigabit Ethernet1/0/25"]`, `["Ethernet"]`, `[""]`} {
 		_, err := Parse([]byte(strings.Replace(src, `uplink_ports: ["1/1/25"]`, "uplink_ports: "+bad, 1)))
 		if err == nil || !strings.Contains(err.Error(), "uplink_ports") {
 			t.Errorf("%s must be rejected: %v", bad, err)
@@ -145,6 +145,9 @@ func TestUplinkPortsValidation(t *testing.T) {
 	}
 	if _, err := Parse([]byte(strings.Replace(src, `uplink_ports: ["1/1/25"]`, `uplink_ports: ["25", "A1"]`, 1))); err != nil {
 		t.Errorf("the plain port names of an ArubaOS-Switch are valid: %v", err)
+	}
+	if _, err := Parse([]byte(strings.Replace(src, `uplink_ports: ["1/1/25"]`, `uplink_ports: ["GigabitEthernet1/0/25"]`, 1))); err != nil {
+		t.Errorf("another vendor's port name is valid: %v", err)
 	}
 }
 

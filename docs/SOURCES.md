@@ -60,6 +60,16 @@ The HPE documentation site refused automated fetches on that day; where a copy w
 37. ArubaOS 8 CLI reference, [show ap association](https://www.arubanetworks.com/techdocs/CLI-Bank/Content/aos8/sh-ap-assoc.htm) (Internet Archive copy): columns, the `A` (associated) flag and the PHY legend (HT, VHT, HE).
 38. *Aruba 310 Series Wireless Access Points Data Sheet* (HPE document a00059873enw, DS_AP310Series_SK_060120) and *Aruba 300 Series Access Points Data Sheet* (DS_AP300Series_092716), both read from reseller copies of the manufacturer's PDF: AP-315 is 802.11ac Wave 2, 2.4 GHz 2x2 and 5 GHz 4x4; AP-305 is 2.4 GHz 2x2 and 5 GHz 3x3; each has one 10/100/1000 Ethernet port and takes 802.3af/at power; part numbers.
 
+## Added 2026-12-09 (HP 1910-24 connector, docs/31)
+
+39. HPE OfficeConnect 1910 Switch Series QuickSpecs (JG536A to JG540A), read in full from a distributor's copy (`https://cdn.cs.1worldsync.com/d0/bb/d0bb2b75-a4a7-4bf4-b09d-496dfbd5c808.pdf`): ports, PoE power, management interfaces (web, limited CLI, SNMP v1/v2c/v3) and the MIB list.
+40. HPE 1910 Switch Series QuickSpecs, HPE document c03824531: **excerpt only** (hpe.com did not answer on the day). 24 x 10/100/1000 RJ-45 plus 4 independent SFP ports on the 24-port Gigabit model. Superseded as the basis for those models by 43.
+41. HP V1910 user guide, SNMP chapter, excerpt (`https://manualsdump.com/en/manuals/hp-v1910/293017/134`): read-only and read-write communities, MIB views, ACLs.
+42. The MIB definitions the connector reads: RFC 2863, RFC 2665, RFC 2668, RFC 2737, RFC 1493, RFC 2674, RFC 3621, IEEE 802.1AB-2005 (LLDP-MIB); protocol: RFC 3416, RFC 1901. Standards say what an object means, not that a 1910 implements it.
+43. `1900:1910.xlsx`, 2026-12-09: supplied by the maintainer; origin: HPE product comparison data; not fetched from a URL. Not committed. One column per model of the HP 1900/1905/1910 family: part number, LAN, dual-personality and SFP ports, PoE power, management. Basis for JE006A, JE007A and JE008A; agrees with 39 for JG538A and JG539A. Specification data, not device output.
+44. HP 1910 user manual, table of contents (mirror: `https://www.easymanua.ls/hp/1910/manual`), search excerpt of the contents page only: the twelve documented "limited CLI" commands.
+45. **Community sources, not manufacturer documentation:** `https://networkguy.de/enabling-advanced-cli-on-hp-v1910-switches/` and `https://support.auvik.com/hc/en-us/articles/212823646`, on the hidden `_cmdline-mode on` full command line of the 1910/1920. Cited in docs/31 only as such.
+
 ## What the evidence supports
 
 **Manufacturer docs:** physical port and radio layouts; existence of vendor GET APIs and minimum controller requirements where specified.  

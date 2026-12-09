@@ -835,3 +835,14 @@ Follow-up: `labMain` now handles SIGTERM as well (the commit after `2b4d459`). N
 - Command: `make ci`. Result: pass on the second run. The first run failed in `internal/emu` (`TestOtherPortTargetReceivesZeroInformsAfterAdoption`, a count of informs within 200 ms, in a package this change does not touch); that test then passed 3 of 3 on its own and the full rerun passed. `make ci` includes `conformance.RunSwitch` on `internal/aoss` against a fake switch written by this project from those sources, a test of `probe-switch` on the same fixture, and a `planLab` test that selects the connector from a `sources.devices` entry and pairs J9773A with `USWED72` through the pairing table.
 - What this shows: the reader logs in once, reuses the session, logs in again after expiry, logs out; only GET, the login POST and the logout DELETE can leave the process; the password appears only in the login body and in no error; ports the switch does not report are unknown, not down; unread client tables are unknown, not empty.
 - **Not shown (docs/19 V15 to V18):** anything about a real 2530. In particular the shape of `system/status/switch` on YA firmware, that its port names equal the ids of `ports`, the `POES_*` values, the status an expired session gets, the REST versions served, TLS on the switch, and adoption of the chosen persona.
+
+### 2026-12-09: HP 1910-24 connector (`hp1910`): not observed on hardware
+
+No hardware run exists for this connector. The lab session and the home session were each asked whether a 1910-24 exists; both answered from their written inventories that none is recorded (no device was queried to answer). The lab's coordinator has since required the lab owner's word before any lab unit is looked up or lent, so nothing further was asked.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Any read of a real HP 1910 | **not observed** | No unit available. |
+| Offline: `go test -race ./internal/snmpv2c/... ./internal/hp1910/...` and `go test -run HP1910 ./cmd/controller-sidecar` | **PASS** (not hardware) | Conformance suite for JE006A, JE007A, JE008A, JG538A and JG539A against a fake SNMP agent built from the RFCs; the persona is chosen from the pairing table; the fake received no PDU other than Get, GetNext and GetBulk. |
+
+What this does not show: that a real 1910 answers these objects, reports its product number over SNMP, numbers its interfaces in front-panel order, or adopts under the paired personas. See docs/31 "Hardware checklist" and V22 in docs/19.

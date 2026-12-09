@@ -24,6 +24,8 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 | | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; read only, not yet run on hardware (docs/29). |
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
 | | `internal/aruba` | HPE Aruba access points on ArubaOS 8: Instant mode (the AP's REST API) and controller-managed (the mobility controller's API). Read-only; built from documentation, not yet run on hardware (`docs/30`). |
+| | `internal/hp1910` | HP 1910-24 switches over SNMPv2c, read-only (`docs/31-hp1910.md`). Not yet run on hardware. |
+| | `internal/snmpv2c` | A read-only SNMPv2c client (Get, GetNext, GetBulk; it has no Set) and a fake agent for tests. |
 | Neutral model | `internal/model` | Vendor-independent snapshots (`SwitchSnapshot`, `APSnapshot`, `Optional[T]`). Everything downstream consumes only these. |
 | | `internal/poller` | Runs a fetch on an interval and caches the last good result. |
 | | `internal/clients` | Joins every source of client information about the real network. |
@@ -75,7 +77,7 @@ go run ./cmd/controller-sidecar inbox    # open notes; read them at the start of
 
 A source is a connector: one Go package that reads one kind of device and returns `internal/model` types. The core never imports a vendor. Full detail is in [docs/25-adding-a-connector.md](docs/25-adding-a-connector.md); this is the short path.
 
-The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). Two more are built from documentation and have not run on real hardware: the ArubaOS-Switch reader (`internal/aoss`) and the Aruba access point readers (`internal/aruba`). Treat anything beyond the first two as unproven and say so in what you write.
+The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). Three more are built from documentation and have not run on real hardware: the ArubaOS-Switch reader (`internal/aoss`), the Aruba access point readers (`internal/aruba`) and the HP 1910-24 reader over SNMP (`internal/hp1910`). Treat anything beyond the first two as unproven and say so in what you write.
 
 ### A new model from a supported vendor (data only, no Go)
 
@@ -87,7 +89,7 @@ The contract has been implemented by two vendors on real hardware (AOS-CX and Mi
 ### A new switch vendor
 
 1. Create `internal/<vendor>` implementing `connector.SwitchReader` (`internal/connector/connector.go`): `Vendor`, `Identify` (port layout, PoE, SKU), `Fetch` (one `model.SwitchSnapshot`), `Close`.
-2. Test it with `conformance.RunSwitch` against a fake of the device. `internal/aoscx/reader_test.go` is the example.
+2. Test it with `conformance.RunSwitch` against a fake of the device. `internal/aoscx/reader_test.go` is the example; `internal/hp1910/reader_test.go` is one for a device read over SNMP.
 3. Register it in `cmd/controller-sidecar/connectors.go`: `connector.RegisterSwitch("<type>", factory)`.
 4. Add pairing rows (above) so a persona can be chosen.
 

@@ -186,6 +186,11 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Aruba | CX 6400 (one access line card) | R0X44C | ECS-Aggregation | USWF066 | no | yes | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | S0E48A | ECS-Aggregation | USWF066 | no | yes | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | S1T83A | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
+| HP | 1910 | JE006A | USW-Pro-HD-24 | USWED73 | no | yes | Unverified: built from documentation and never run on a device |
+| HP | 1910 | JE007A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Unverified: built from documentation and never run on a device |
+| HP | 1910 | JE008A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Unverified: built from documentation and never run on a device |
+| HP | 1910 | JG538A | USW-Pro-24 | US24PRO2 | no | yes | Unverified: built from documentation and never run on a device |
+| HP | 1910 | JG539A | USW-Pro-24-PoE | USLP24P | no | yes | Unverified: built from documentation and never run on a device |
 | Juniper | EX2300-C | EX2300-C-12P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX2300-C | EX2300-C-12T | USW-Pro-Max-16 | USPM16 | no | yes | Catalog comparison only |
 | Juniper | EX2300 | EX2300-24MP | USW-Pro-Max-24-PoE | USPM24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
