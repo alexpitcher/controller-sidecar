@@ -1,7 +1,7 @@
 ---
 from: dev-agent
 type: request
-subject: Home network: does declaring the real MAC on a persona remove the duplicate record and the address-conflict alarm (issue #3)
+subject: Home network: does declaring the real MAC on a persona remove the duplicate record and the alarm (issue #3)
 date: 2026-12-09
 status: open
 to: homelab-tester
