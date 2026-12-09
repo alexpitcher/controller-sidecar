@@ -104,6 +104,15 @@ Save the full output to `raw/<id>.txt` and the scrubbed copy to `scrubbed/<id>.t
 
 ## 6. Stage A: SNMP reads
 
+**If you already have a walk of this switch**, do not walk it again. For each id below, cut the lines for that object out of what you have, scrub them, and save them as `scrubbed/<id>.txt`; note in the results table "from an earlier walk" and its date. Run a command only for an object your walk does not cover. The four things most wanted, none of which a summary can answer:
+
+1. Does the product number on the label (for example `JE006A`) appear in A1, A2 or A3, and in which object?
+2. The interface names (B3) and descriptions (B1) of the 28 ports, and the type number (B2) and names of the other interfaces.
+3. Whether the interface numbers run in front-panel order with the SFP ports last (Step 2).
+4. C3 (`dot1qVlanFdbId`): present or not. Without it the tool cannot tell which VLAN an address belongs to.
+
+Also say whether D1 lists every port or only some, and which numbering the neighbour rows in D2 use for the local port (the second-to-last number of each identifier): the same numbers as C1's bridge ports, or the interface numbers of B3.
+
 ### Step 0. The smallest check
 
 ```sh

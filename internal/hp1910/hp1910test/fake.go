@@ -143,7 +143,10 @@ func (f *Fake) AddClients() {
 	f.Str("1.0.8802.1.1.2.1.3.7.1.3.501", "Ethernet1/0/1")
 	f.Int("1.0.8802.1.1.2.1.3.7.1.2.777", 7)
 	f.Str("1.0.8802.1.1.2.1.3.7.1.3.777", "not-an-interface")
-	for _, row := range []string{"0.501.1", "0.777.1"} {
+	// built from a third-party report of a real 1910-24G (docs/11): the local
+	// port table lists only some ports, yet neighbours are seen on others. This
+	// neighbour is on local port 4, which only the bridge port table explains.
+	for _, row := range []string{"0.501.1", "0.777.1", "0.4.1"} {
 		f.Int("1.0.8802.1.1.2.1.4.1.1.4."+row, 4)
 		f.Bytes("1.0.8802.1.1.2.1.4.1.1.5."+row, []byte{2, 0, 0, 0, 0, 0xaa})
 		f.Int("1.0.8802.1.1.2.1.4.1.1.6."+row, 5)
@@ -164,4 +167,44 @@ func (f *Fake) Reader(t testing.TB) *hp1910.Reader {
 	}
 	t.Cleanup(func() { c.Close() })
 	return &hp1910.Reader{C: c}
+}
+
+// New1820 is a fake shaped like the real 1820-8G (J9979A) as a tester observed
+// it on 2026-12-09 (docs/11): no ENTITY-MIB, the product number only in
+// sysDescr, ports named "1" to "8" at ifIndex 1 to 8, a CPU interface and four
+// trunks that are not typed as Ethernet, and no duplex object. The values are
+// made up; only the shape is from the device.
+func New1820(t testing.TB) *Fake {
+	t.Helper()
+	p, _ := hp1910.LookupProduct("J9979A")
+	f := &Fake{Agent: snmptest.New(t, Community), product: p, base: 1, ifxByName: map[string]int{}}
+	a := f.Agent
+	a.Str("1.3.6.1.2.1.1.1.0", "HPE OfficeConnect Switch 1820 8G J9979A, PT.00.00, Linux 0.0.0, U-Boot 0.0.0")
+	a.Ticks("1.3.6.1.2.1.1.3.0", 123456)
+	a.Str("1.3.6.1.2.1.1.5.0", "lab-1820")
+	row := func(x int, name, descr string, typ, oper int64, mbps uint64) {
+		a.Str(fmt.Sprintf("1.3.6.1.2.1.2.2.1.2.%d", x), descr)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.2.2.1.3.%d", x), typ)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.2.2.1.7.%d", x), 1)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.2.2.1.8.%d", x), oper)
+		a.Gauge(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.15.%d", x), mbps)
+		a.Counter64(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.6.%d", x), uint64(4_000_000_000_000+x))
+		a.Counter64(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.10.%d", x), uint64(x))
+		a.Counter32(fmt.Sprintf("1.3.6.1.2.1.2.2.1.14.%d", x), 0)
+		a.Str(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.1.%d", x), name)
+		a.Str(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.18.%d", x), "")
+	}
+	for i := 1; i <= 8; i++ {
+		oper, mbps := int64(1), uint64(1000)
+		if i > 4 {
+			oper, mbps = 2, 0
+		}
+		row(i, fmt.Sprint(i), fmt.Sprintf("%d Gigabit - Level", i), ifTypeEthernet, oper, mbps)
+		f.ifxByName[fmt.Sprint(i)] = i
+	}
+	row(53, "CPU", "CPU Interface", 1, 1, 0)
+	for i := 1; i <= 4; i++ {
+		row(53+i, fmt.Sprintf("TRK%d", i), fmt.Sprintf("TRK%d", i), 161, 2, 0)
+	}
+	return f
 }

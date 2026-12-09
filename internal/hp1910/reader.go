@@ -141,6 +141,28 @@ func (r *Reader) Identify(ctx context.Context) (connector.Identity, error) {
 		}
 	}
 	sort.Ints(idx)
+	// A device may also type logical interfaces as Ethernet. When the count is
+	// not the model's, keep only the interfaces the device itself lists as
+	// bridge ports (BRIDGE-MIB); the count is then checked as before.
+	if len(idx) != product.Access+product.Uplinks {
+		base, err := r.column(ctx, oidBasePortIfIndex)
+		if err != nil {
+			return connector.Identity{}, err
+		}
+		if len(base) > 0 {
+			isBridge := map[string]bool{}
+			for _, ifx := range bridgePorts(base) {
+				isBridge[ifx] = true
+			}
+			var kept []int
+			for _, i := range idx {
+				if isBridge[strconv.Itoa(i)] {
+					kept = append(kept, i)
+				}
+			}
+			idx = kept
+		}
+	}
 	refs := make([]portRef, 0, len(idx))
 	ids := make([]string, 0, len(idx))
 	seen := map[string]bool{}

@@ -89,9 +89,25 @@ func TestTheModelIsNeverGuessed(t *testing.T) {
 	if _, err := f.Reader(t).Identify(ctx); err == nil || !strings.Contains(err.Error(), "JG540A") {
 		t.Fatalf("want JG540A refused, got %v", err)
 	}
-	// the right model with the wrong number of Ethernet interfaces
+	// a logical interface typed as Ethernet that is not a bridge port is left out
+	// (shape from a third-party report of a real 1910-24G: more interface rows
+	// than bridge ports)
 	f = hp1910test.New(t, "JG538A")
 	f.Int("1.3.6.1.2.1.2.2.1.3.200", 6)
+	if id, err := f.Reader(t).Identify(ctx); err != nil || len(id.Layout) != 26 {
+		t.Fatalf("%v, %d ports", err, len(id.Layout))
+	}
+	// the wrong number of ports: an extra bridge port, or no bridge table to
+	// tell the extra interface apart
+	f = hp1910test.New(t, "JG538A")
+	f.Int("1.3.6.1.2.1.2.2.1.3.200", 6)
+	f.Int("1.3.6.1.2.1.17.1.4.1.2.27", 200)
+	if _, err := f.Reader(t).Identify(ctx); !errors.Is(err, hp1910.ErrLayoutMismatch) {
+		t.Fatalf("want hp1910.ErrLayoutMismatch, got %v", err)
+	}
+	f = hp1910test.New(t, "JG538A")
+	f.Int("1.3.6.1.2.1.2.2.1.3.200", 6)
+	f.DeleteTree("1.3.6.1.2.1.17.1.4")
 	if _, err := f.Reader(t).Identify(ctx); !errors.Is(err, hp1910.ErrLayoutMismatch) {
 		t.Fatalf("want hp1910.ErrLayoutMismatch, got %v", err)
 	}
@@ -242,7 +258,8 @@ func TestClientTablesAreOptInAndNeverInvented(t *testing.T) {
 	if !snap.MACsKnown || len(snap.MACs) != 2 || snap.MACs[0] != want[0] || snap.MACs[1] != want[1] {
 		t.Errorf("MACs %+v", snap.MACs)
 	}
-	if !snap.NeighborsKnown || len(snap.Neighbors) != 1 {
+	// one named by the local port table, one found through the bridge port number
+	if !snap.NeighborsKnown || len(snap.Neighbors) != 2 || snap.Neighbors[1].Port != "Ethernet1/0/4" {
 		t.Fatalf("neighbours %+v", snap.Neighbors)
 	}
 	n := snap.Neighbors[0]
@@ -301,5 +318,36 @@ func TestAnUnreadableSwitchIsAnErrorNotASnapshot(t *testing.T) {
 	f.DeleteTree("1.3.6.1.2.1.2.2.1.8") // a MIB view that hides the interface table
 	if _, err := r.Fetch(ctx); err == nil {
 		t.Fatal("no interface status at all must fail the poll, not report every port unknown")
+	}
+}
+
+// The 1820-8G as it was observed on real hardware: identified from sysDescr
+// alone, eight ports, and duplex unavailable (not invented) even with link up.
+func TestThe1820AsObserved(t *testing.T) {
+	f := hp1910test.New1820(t)
+	r := f.Reader(t)
+	id, err := r.Identify(context.Background())
+	if err != nil || id.SKU != "J9979A" || len(id.Layout) != 8 || id.Layout[0].NativeID != "1" || id.Layout[7].NativeID != "8" {
+		t.Fatalf("%v %+v", err, id)
+	}
+	snap, err := r.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := snap.Ports
+	if up, _ := p[0].LinkUp.Get(); !up || p[0].FullDuplex.Known() || p[0].Autoneg.Known() {
+		t.Errorf("port 1: %+v", p[0])
+	}
+	if v, _ := p[0].SpeedMbps.Get(); v != 1000 || p[4].SpeedMbps.Known() {
+		t.Errorf("speeds: %v %v", p[0].SpeedMbps, p[4].SpeedMbps)
+	}
+	if v, ok := p[0].RxBytes.Get(); !ok || v != 4_000_000_000_001 {
+		t.Errorf("rx bytes %d", v)
+	}
+	if p[0].RxPackets.Known() || p[0].NativeVLAN != 0 {
+		t.Error("something the switch did not report is known")
+	}
+	if f.NonReadPDUs() != 0 {
+		t.Fatal("something other than a read reached the switch")
 	}
 }

@@ -885,3 +885,32 @@ Findings, not fixed here:
 3. The order of doctor's two secret-file OK lines differs between runs (present before this change).
 
 Follow-up (same day): the branch was rebased onto `next` (the 0.3.0-alpha line) after this run, so the commit tested here, `fe99301`, is not in the history that lands; the same change is there under another id (`git log --grep '(#2)' origin/next`). Finding 1 was then fixed: the service publishes where each persona's address comes from and whether it is a documentation address (`sidecar_persona_address` on `/metrics`, no address in it) and `doctor` judges that, saying so when it cannot. The rebased code and that fix have **not** been run in the lab; offline `make ci` only. Finding 2 is recorded as a known behaviour in docs/18. Finding 3 is left.
+
+### 2026-12-09: HPE OfficeConnect 1820-8G (J9979A), first read of a real switch by the SNMP reader (`38212b1`)
+
+Run by the "rr 1820-8G SNMP read test" session (coldaisle-infra), on the maintainer's approval in that session. Read-only. Run host: the estate's existing SNMP poller (Linux x86_64, another site, routed overlay, roughly 30 to 70 ms), unprivileged user, community from a file. No controller, no adoption. Binary built from `38212b1` with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath` (no `-ldflags`: built before the step list arrived). Reported without identifiers.
+
+**This is evidence that the shared SNMP reader works on real hardware. It is not evidence for the HP 1910**: a different product, no Comware, no ENTITY-MIB, no command line.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Step 1, net-snmp reads of sysDescr, entPhysicalModelName, entPhysicalDescr, ifName, ifType (`-t 3 -r 1`) | **PASS** | sysDescr answered and contains `J9979A` (shape: product name and number, firmware, kernel, boot loader). Both ENTITY-MIB walks: `No Such Object available on this agent at this OID`. 13 interface rows: 8 of type 6 named `1` to `8` at ifIndex 1 to 8; one of type 1 named `CPU`; four of type 161 named `TRK1` to `TRK4`, at ifIndex 53 to 57. ifDescr `<n> Gigabit - Level`. ifAlias present and empty. |
+| Step 2, `probe-switch -config probe.yaml -type hp1910 -ack-read-only-access` (no `settings.model`, no `client_tables`) | **PASS** | `hp1910: part number J9979A, 8 access + 0 cage ports, PoE no`; model identified from sysDescr alone; 8 port rows `1` to `8`; admin up on 8, link up on 4; speeds 1000, 1000, 1000, 100 on the up ports; byte counters up to about 4.4e12 (so the 64-bit counters answer); error counters read; host name and uptime read; exit 0; 3.85 s; no partial or error line; no file written. |
+| Duplex | **not observed** | `?` on all 8 ports, including the 4 with link up: this firmware does not answer `dot3StatsDuplexStatus`. The reader leaves it unavailable. |
+| CPU, memory, PoE | not read | As designed for this model. |
+| Request count and PDU types on the wire; the switch's own SNMP statistics afterwards; MAC table and LLDP (`client_tables`); adoption on a controller | **not observed** | No capture taken; not requested. |
+
+Follow-up in the commit after `56f7696`: a fake shaped like the observed unit and a test (`TestThe1820AsObserved`); the persona was already changed from the PoE model the run printed (`USL8LP`) to `USWED98`, which this run did not exercise.
+
+### 2026-12-09: HP 1910-24G, a third party's report (not observed by this project)
+
+Reported by the agent of the owner of an HP 1910-24G on his own home network, from a read-only SNMPv2c walk it ran on its own initiative; relayed by the Nokia Beacon session and the coordinating session. **Nobody in this project ran or saw it. Nothing is marked verified on it.**
+
+Reported: Comware 5.20, Release 1519P06. ifTable/ifXTable 30 rows, of which 28 are bridge ports (24 copper + 4 SFP) and the rest logical interfaces; ifAlias and ifHighSpeed present. ENTITY-MIB entPhysical 39 rows. BRIDGE-MIB 28 base ports; dot1dTpFdb and dot1qTpFdb populated, the latter with the VLAN; dot1qPvid 28 rows; dot1qVlanStatic 4 VLANs. LLDP-MIB answers and the remote table is populated, but the local port table lists only 3 ports although neighbours are seen on others. The uplink device sends no LLDP. The web login has a captcha.
+
+Not reported: whether the product number is readable and where; the ifIndex order against the front panel; the interface name strings; whether dot1qVlanFdbId answers; POWER-ETHERNET-MIB (the unit has no PoE).
+
+What was changed because of it (the commit after `56f7696`), with tests built from the reported shapes and labelled so:
+- If the number of Ethernet-typed interfaces is not the model's, only those the device lists as bridge ports are kept, and the count is checked again. (Whether the 1910's logical interfaces are typed as Ethernet was not reported; if they are not, this path is not taken.)
+- A neighbour on a local port the LLDP local port table does not list is matched through the bridge port number, as LLDP-MIB's `LldpPortNumber` definition says it should be for a bridge. Before, it was dropped.
+

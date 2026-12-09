@@ -30,7 +30,7 @@ func (r *Reader) fetchClients(ctx context.Context, ports []portRef, bridge map[s
 	if note != "" {
 		notes = append(notes, note)
 	}
-	if note, err = r.fetchNeighbors(ctx, ports, snap); err != nil {
+	if note, err = r.fetchNeighbors(ctx, ports, bridge, snap); err != nil {
 		return nil, err
 	}
 	if note != "" {
@@ -124,18 +124,24 @@ func (r *Reader) fetchMACs(ctx context.Context, native, bridge map[string]string
 	return "", nil
 }
 
-// fetchNeighbors reads LLDP-MIB. A remote row names its local port by
-// lldpLocPortNum, which the MIB does not tie to ifIndex; the local port is
-// matched to a switch port by the name LLDP itself reports for it (port id or
-// port description equal to the interface's ifName or ifDescr). A neighbour on
+// fetchNeighbors reads LLDP-MIB. A remote row names its local port by an
+// LldpPortNumber. The local port is matched to a switch port by the name LLDP
+// itself reports for it (port id or port description equal to the interface's
+// ifName or ifDescr); where the local port table does not list the port, by
+// the MIB's own rule that on a bridge an LldpPortNumber is the dot1dBasePort
+// of the port (LLDP-MIB, LldpPortNumber). The two must not disagree. A neighbour on
 // a local port that cannot be matched is not reported.
-func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, snap *model.SwitchSnapshot) (string, error) {
+func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, bridge map[string]string, snap *model.SwitchSnapshot) (string, error) {
 	locID, err := r.column(ctx, oidLldpLocPortID)
 	if err != nil {
 		return "", err
 	}
-	if len(locID) == 0 {
-		return "LLDP neighbours are not available: the agent has no LLDP-MIB local port table", nil
+	remChassis, err := r.column(ctx, oidLldpRemChassisID)
+	if err != nil {
+		return "", err
+	}
+	if len(locID) == 0 && len(remChassis) == 0 {
+		return "LLDP neighbours are not available: the agent has no LLDP-MIB local port or neighbour table", nil
 	}
 	locSub, err := r.column(ctx, oidLldpLocPortIDSubtype)
 	if err != nil {
@@ -145,8 +151,10 @@ func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, snap *mode
 	if err != nil {
 		return "", err
 	}
+	byIfIndex := map[string]string{}
 	byName := map[string]string{}
 	for _, p := range ports {
+		byIfIndex[p.ifIndex] = p.spec.NativeID
 		byName[p.spec.NativeID] = p.spec.NativeID
 		if p.descr != "" {
 			byName[p.descr] = p.spec.NativeID
@@ -198,10 +206,15 @@ func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, snap *mode
 		if len(parts) != 3 {
 			continue
 		}
-		port, ok := local[parts[1]]
-		if !ok {
-			unmatched++
+		named, isNamed := local[parts[1]]
+		bridged, isBridged := byIfIndex[bridge[parts[1]]]
+		port := named
+		switch {
+		case isNamed && isBridged && named != bridged, !isNamed && !isBridged:
+			unmatched++ // the two ways of finding the port disagree, or neither finds it
 			continue
+		case !isNamed:
+			port = bridged
 		}
 		csub, _ := cols["chassisSub"][row].Number()
 		psub, _ := cols["portSub"][row].Number()
@@ -226,7 +239,7 @@ func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, snap *mode
 	})
 	snap.NeighborsKnown = true
 	if unmatched > 0 {
-		return fmt.Sprintf("%d LLDP neighbours are on a local port LLDP does not name as one of this switch's interfaces, and are not reported", unmatched), nil
+		return fmt.Sprintf("%d LLDP neighbours are on a local port that cannot be matched to one of this switch's interfaces, and are not reported", unmatched), nil
 	}
 	return "", nil
 }

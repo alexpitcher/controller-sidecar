@@ -191,7 +191,7 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | HP | 1910 | JE008A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Unverified: built from documentation and never run on a device |
 | HP | 1910 | JG538A | USW-Pro-24 | US24PRO2 | no | yes | Unverified: built from documentation and never run on a device |
 | HP | 1910 | JG539A | USW-Pro-24-PoE | USLP24P | no | yes | Unverified: built from documentation and never run on a device |
-| HPE | OfficeConnect 1820 | J9979A | USWED98 | USWED98 | no | yes | Unverified: built from documentation and never run on a device |
+| HPE | OfficeConnect 1820 | J9979A | USWED98 | USWED98 | no | yes | Read on a real unit by probe-switch (docs/11 2026-12-09) but never adopted on a controller |
 | Juniper | EX2300-C | EX2300-C-12P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX2300-C | EX2300-C-12T | USW-Pro-Max-16 | USPM16 | no | yes | Catalog comparison only |
 | Juniper | EX2300 | EX2300-24MP | USW-Pro-Max-24-PoE | USPM24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
