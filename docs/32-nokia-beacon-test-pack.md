@@ -4,6 +4,8 @@
 
 **Status of everything below: community-sourced and unverified.** Nokia does not document these requests. Every request shape here comes from other people's notes about their own devices (sources S1 to S4, section 10) and has never been run by the authors of this pack. Expect differences; recording them is the point.
 
+**Revised 9 December 2026 after the first run on a real Beacon 3.1** (reported by the owner's assistant; captures not yet recorded by this project). What that run changed is marked "first run" below. In short: `GET` R7 ended the session on the 3.1, the client table is in R9, and R18 must be judged by its body, not its status.
+
 ## 1. Purpose
 
 This pack reads, without changing anything, what a Nokia Beacon reports about itself through its local web interface: model, radios, Wi-Fi networks and connected clients. The scrubbed results will be used to write and test a read-only reader for an open-source tool (controller-sidecar) that shows non-UniFi network devices in a UniFi Network controller; they become test fixtures and a record of what each model supports.
@@ -111,9 +113,9 @@ Exact paths, exact query strings. `B2`, `B3`, `B3.1` say where a community sourc
 | R4 | `GET /wlan_config_status_web_app.cgi` | Yes | B2, B3.1 | 2.4 GHz radio and network settings | S1, S3 |
 | R5 | `GET /wlan_config_status_web_app.cgi?v=11ac` | Yes | B2, B3.1 | 5 GHz radio and network settings | S1, S3 |
 | R6 | `GET /wlan_config_guest_status_web_app.cgi` | Yes | B2, B3.1 | Guest network settings | S1, S3 |
-| R7 | `GET /device_home_nw_client_status_web_app.cgi` | Yes | B2 | Every Beacon, its radios, networks and clients | S1 |
+| R7 | `GET /device_home_nw_client_status_web_app.cgi` | Yes | B2. **First run: on a B3.1 this `GET` ended the session** (`302` to `/`, session cookie expired). Send it last (step 7) | Every Beacon, its radios, networks and clients | S1 |
 | R8 | `GET /dashboard_device_status_web_app.cgi` | Yes | B2 | Known devices with names | S1 |
-| R9 | `GET /device_home_network_status_web_app.cgi` | Yes | B2, B3.1 | Mesh units and topology | S1, S3 |
+| R9 | `GET /device_home_network_status_web_app.cgi` | Yes | B2, B3.1 | Mesh units and topology. **First run: on a B3.1 this carries the whole client table** | S1, S3 |
 | R10 | `GET /mesh_status_web_app.cgi` | Yes | B2, B3.1 | Mesh status | S1, S3 |
 | R11 | `GET /dashboard_ntwtopo_status_web_app.cgi` | Yes | B2 | Network topology | S1 |
 | R12 | `GET /whw_beacon_mode_app_status_web_app.cgi?getWorkMode` | Yes | B3.1 | Router or bridge mode | S3 |
@@ -122,7 +124,7 @@ Exact paths, exact query strings. `B2`, `B3`, `B3.1` say where a community sourc
 | R15 | `GET /statistics_status_web_app.cgi` | Yes | B2, B3.1 | Traffic counters | S1, S3 |
 | R16 | `GET /diag_status_web_app.cgi` | Yes | B2 | Ethernet port status | S1 |
 | R17 | `GET /sta_info_web_app.cgi` | Yes | Reported `404` on B2; exists in B3.1's web app | Per-client wireless table | S1, S3 |
-| R18 | `GET /check_expire_web_app.cgi` | Yes | B2 | Whether the session is still valid | S1 |
+| R18 | `GET /check_expire_web_app.cgi` | Yes | B2, B3.1 | Whether the session is still valid. **First run: always `200`; read `expired` and `expire` (seconds left) in the body** | S1 |
 | OUT | `GET /login_web_app.cgi?out` | Yes | B2 | Logs out | S1 |
 
 Login requests (the only `POST`s): `POST /login_web_app.cgi?nonce` and `POST /login_web_app.cgi` (step 3).
@@ -131,6 +133,7 @@ Login requests (the only `POST`s): `POST /login_web_app.cgi?nonce` and `POST /lo
 
 - Send `GET`s with the session cookie and nothing else special: `Cookie: sid=<sid>` (plus any other cookie the login set). No request body.
 - The device's own web application reads these with `GET` [S1]. The community Python clients instead send `POST` with a body of `csrf_token=<token>` [S1][S2]. **This pack uses `GET` only.** If `GET` returns a redirect or an error where a community client would have succeeded, that is a finding: record it and do not switch to `POST`.
+- **A session can end without an error status.** First run: a refused request came back as `302` with `Location: /` and a `Set-Cookie` that expires the session cookie. Treat that as "session ended": record it, do not repeat the request that caused it, and do not carry on sending requests with the dead cookie. One fresh login is allowed within the limit in section 2.3.
 - Responses are expected to be JSON, sometimes malformed: a stray comma after `[` or `{`, or before `]` or `}` [S1]. Save the body exactly as received in `raw/`. If it does not parse, record that, then parse a repaired copy.
 
 ## 6. What to record for every request
@@ -263,9 +266,9 @@ In the results file, answer for each band:
 
 ### Step 7. Clients, radios and BSSIDs
 
-Ask the owner to make sure at least one phone or laptop is on Wi-Fi and, if convenient, one device is on a cable. Then `R7`, then `R8`.
+Ask the owner to make sure at least one phone or laptop is on Wi-Fi and, if convenient, one device is on a cable. Then `R9`, then `R8`. **Do not send `R7` yet:** on a Beacon 3.1 it ended the session (first run). Send `R7` as the very last read of the whole run, after step 8 and after steps 10 and 11, immediately before logging out, and record what it does. The questions below are to be answered from whichever of `R9` and `R7` carries the client table.
 
-**Good answer for `R7`** *(shape from one person's scripts, S1)*: an `aps` list; each entry keyed by a Beacon; each with `radios`; each radio with `medium` and `channel` and a list `ssids`; each of those with `ssid`, `bssid` and `clients`; each client keyed by its MAC with `ip-address`, `state`, and a `sensing-data` object holding `rssi-dbm`, `data-rate-tx-kbps`, `data-rate-rx-kbps`, `seconds-since-seen`. Wired clients possibly under `ethernet-clients`.
+**Good answer for `R9` or `R7`** *(shape from one person's scripts, S1; first run: seen in `R9` on a B3.1, with `medium` values `wifi-24` and `wifi-5`, and each Beacon keyed by its MAC address written as a decimal little-endian integer, which must be scrubbed like any MAC)*: an `aps` list; each entry keyed by a Beacon; each with `radios`; each radio with `medium` and `channel` and a list `ssids`; each of those with `ssid`, `bssid` and `clients`; each client keyed by its MAC with `ip-address`, `state`, and a `sensing-data` object holding `rssi-dbm`, `data-rate-tx-kbps`, `data-rate-rx-kbps`, `seconds-since-seen`. Wired clients possibly under `ethernet-clients`.
 
 **Good answer for `R8`:** a `device_cfg` list with `HostName`, `MACAddress`, `Active`.
 
@@ -280,13 +283,13 @@ In the results file, answer:
 7. Is the per-radio channel in `R7` the same as in step 6?
 8. Does `R8` list devices that are not currently connected, and how are they marked?
 
-Then repeat `R7` twice more, 30 seconds apart. Do not save these bodies; record only whether the set of keys was the same each time and how long each took.
+Then repeat the request that carried the client table twice more, 30 seconds apart. Do not save these bodies; record only whether the set of keys was the same each time and how long each took.
 
 *Closes:* BSSID per network per radio; client signal and its unit; band labels; what client detail exists.
 
 ### Step 8. Mesh, mode and ports
 
-`R9`, `R10`, `R11`, `R12`, `R13`, `R14`, `R15`, `R16`, `R17`, in that order, 2 seconds apart.
+`R10`, `R11`, `R12`, `R13`, `R14`, `R15`, `R16`, `R17`, in that order, 2 seconds apart (`R9` was read in step 7).
 
 **Good answer:** `200` and JSON for most. Some are expected to return an empty body, `403` or `404` on some models (for example `R17` on a Beacon 2). Record each as in section 6; an empty or refused answer is a result, not a failure of the pack.
 
@@ -306,7 +309,9 @@ No request. From the captures, fill in the comparison table in the results templ
 
 Tell the owner first: this may log them out of the web interface and the app.
 
-1. Keep the session from step 3 (call it A). Send `R18` with A: expect `200`.
+**Judge every `R18` answer by its body, not its status:** first run, `R18` returned `200` whether or not the session was valid, with `expired` and `expire` (seconds left) in the body. Record both each time.
+
+1. Keep the session from step 3 (call it A). Send `R18` with A: expect a body saying it has not expired.
 2. Log in again exactly as in step 3, with a **separate** cookie store, to get session B.
 3. Send `R18` with B, then `R18` with A.
 4. Log B out with `OUT`, using B's cookie.
@@ -320,12 +325,15 @@ If the owner is willing, also ask them to open the web interface in a browser an
 
 *Closes:* whether a second admin session logs the first out.
 
-### Step 11. How long does a session last? (optional, about 50 minutes)
+### Step 11. How long does a session last? (optional)
 
-Only if the owner agrees to the wait. With a live session and no other requests in between:
+Only if the owner agrees to the wait, and with nobody using the web interface meanwhile. With a live session and no other requests in between:
 
-1. Wait 10 minutes. Send `R18`. Record the status.
-2. If still valid, wait 35 minutes. Send `R18`. Record the status.
+1. Send `R18`. Record `expire` from the body (first run: about 300 seconds, reset by activity).
+2. Wait 2 minutes. Send `R18`. Record `expired` and `expire`.
+3. Wait until just past the remaining time. Send `R18`. Record `expired` and `expire`.
+
+If the body has no such fields, fall back to waiting 10 minutes, then 35 minutes, sending `R18` after each and recording everything it returns.
 
 Also record what an expired session returns (status, `Location`, key names): that is how a reader will know to log in again. If step 6 or step 4's capability response contained a field that looks like a logout timer (for example `Local_Auto_Logout` with `Enable` and `Timeout`), record its values.
 
