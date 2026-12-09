@@ -48,6 +48,7 @@ The maintainer (2026-11-14) wants this finished, not hedged. Overcaution is a de
 4. **Stop only for real hazards:** the controller target is not the isolated one; an unexpected 4xx/5xx burst; secrets or identifiers about to be written to Git or logs; an operation outside the write allowlist below.
 5. **Hardware work belongs to the test agent, not the maintainer.** Anything that needs the real CX, Mist, a controller or the lab guest is written as a request for the agent that works with the hardware (a note in `agent-inbox/` or the maintainer's tracker) with exact commands, expected results and the stop conditions. The maintainer is asked only for a DECISION (scope, an acceptance of a trade-off), in one sentence, never to run a step. The development agent builds and tests offline, posts the queue, and processes what the agent reports.
 6. **No residue.** `make ci` (includes the identifier scan) before every commit; `capture-check` before sharing a capture; CX logout after every session.
+7. **A missing tool is not a blocker.** `make ci` needs Go 1.24 or newer. If `go` is not found, look in `/opt/homebrew/bin` and `/usr/local/go/bin` and put it on `PATH`; if it is not installed, install it (`brew install go` on macOS, the distribution's package or go.dev/dl on Linux) and carry on. Never commit without `make ci` and never report "cannot commit, no Go toolchain": install it, or say exactly which install command failed and with what output.
 
 ## Write access
 
