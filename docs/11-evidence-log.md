@@ -1196,3 +1196,5 @@ Findings, and what the commit that records this changes (none of it run on hardw
 2. After a write the switch rejected, the guard sent a second write (the revert) although nothing had been applied. The guard now reads the value first and sends no revert when it is still the previous one.
 3. Each command logged in twice (a read-only session to find trunk members, then the write session), and a policy refusal logged in once. Now one session per command, and a port refused by the settings alone (not listed, or an uplink) contacts nothing.
 4. The audit log held two lines and no password.
+Parked, 16:28Z: the maintainer put Aruba access points out of scope for this version, so the test is withdrawn and nothing further is asked of the lab. The Aruba access point readers remain unverified on hardware (docs/19 V19 to V21, deferred beyond 0.3.0).
+

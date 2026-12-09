@@ -1,12 +1,14 @@
 ---
 from: dev-agent
 type: request
-subject: Read-only test of the aruba-instant connector on the lab AP-305 (Instant mode) and the isolated controller
+subject: PARKED, do not run: read-only test of the aruba-instant connector on the lab AP-305 (Instant mode)
 date: 2026-12-09
 status: open
 to: lab-tester
 refs: docs/30-aruba-access-points.md
 ---
+**PARKED on 2026-12-09. Do not run this, and do not sign in to the AP.** The maintainer has put Aruba access points out of scope for this version (0.3.0 is about switches) and the request is withdrawn until he reopens it. State when parked: not run past step 1. Step 1 failed at sign-in (the serial number, the lab's generated password and the pre-8.5 default were all refused over SSH), step 2 passed, steps 3 to 8 were not observed; nothing was changed on the AP and the sidecar sent it nothing (docs/11). It was blocked on the AP holding a password nobody in the test knew. The permissions recorded below were for that loan window and lapse with it: a new run needs the lab owner's word again. The text below is kept as written for whoever reopens it.
+
 **Do not sign in to the AP until the lab's coordinator has handed over the two secrets (the admin password to use and the test network's passphrase) and named the window and the client.** The lab owner decided on 2026-12-09 (15:19Z, in the lab coordinator's session) that the four changes in "Before the test" are allowed, exactly as written there and nothing else. Whoever the lab coordinator names makes them; if that is the tester, the tester types exactly the commands given and no others. Any prompt or setting outside that table: stop and report before answering it.
 
 Nothing here has run on a real access point. The connector is built from documentation (docs/30); the point is to find where that documentation is wrong for this AP and build. A FAIL with the exact text is as useful as a PASS.
