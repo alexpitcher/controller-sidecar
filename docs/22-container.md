@@ -57,7 +57,7 @@ The service reads these at every start, discovers the rest (the switch's REST ve
 | `SIDECAR_MIST_AP_MAC` | with a token | MAC address of the access point. |
 | `SIDECAR_MIST_HOST` | no | Your Mist cloud's API host, for example `api.eu.mist.com`. Default `api.mist.com`. Only official Mist hosts are accepted. |
 | `SIDECAR_MIST_SITE_ID` | no | The AP's site. Default: every site the token can see is searched. |
-| `SIDECAR_MIST_AP_IP` | no | IP address the AP shows in UniFi only while Mist reports none. The service reports the address Mist has for the AP and follows it when it changes. |
+| `SIDECAR_MIST_AP_IP` | no | Fallback only. The AP shows the address Mist reports for it, and follows it when it changes; this value is shown until Mist first answers and while Mist reports no address. It cannot pin the address. |
 | `SIDECAR_UNIFI_API_KEY` or `SIDECAR_UNIFI_API_KEY_FILE`, `SIDECAR_CONTROLLER_CERT_SHA256` | no | Production only: lets the service give the two devices their real hostnames in UniFi. The fingerprint works like the switch's. |
 
 **Secrets.** A value in `environment:` is visible to anyone who can run `docker inspect` on the host, and to anyone who can read the Compose file. To avoid that, use the `_FILE` form with a Compose secret:
