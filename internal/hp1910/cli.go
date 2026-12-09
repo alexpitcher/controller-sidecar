@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -90,29 +91,45 @@ var (
 	passwordAsk  = regexp.MustCompile(`(?i)password:$`)
 )
 
-// interfaceCommands are the only configuration lines that can be sent, all in
-// Ethernet interface view.
-var interfaceCommands = map[string]bool{
-	"undo description": true,
-	"shutdown":         true,
-	"undo shutdown":    true,
-	"poe enable":       true,
-	"undo poe enable":  true,
-}
+// The allowlist: the exact shapes of line the transport may send once the
+// command line is unlocked, per view. Nothing else can leave the process.
+// There is no "save", no "reboot", no range or "all" form, and no line for
+// VLAN 1's existence, routing, users, aggregation or the management interface.
+var (
+	userLines      = regexp.MustCompile(`^(system-view|display cpu-usage|display memory|display poe interface (GigabitEthernet|Ethernet)\d{1,2}/\d{1,2}/\d{1,2})$`)
+	systemLines    = regexp.MustCompile(`^(interface (GigabitEthernet|Ethernet)\d{1,2}/\d{1,2}/\d{1,2}|(undo )?vlan \d{1,4})$`)
+	interfaceLines = regexp.MustCompile(`^(display this|undo description|shutdown|undo shutdown|poe enable|undo poe enable|` +
+		`port link-type (access|trunk)|port access vlan \d{1,4}|undo port access vlan|` +
+		`port trunk permit vlan \d{1,4}|undo port trunk permit vlan \d{1,4}|port trunk pvid vlan \d{1,4}|undo port trunk pvid|` +
+		`speed (10|100|1000)|speed auto (10|100|1000)|undo speed|duplex (full|half)|undo duplex)$`)
+	// vlanNameText: 1 to 32 printable ASCII characters without "?".
+	vlanNameText = regexp.MustCompile(`^[\x21-\x3e\x40-\x7e][\x20-\x3e\x40-\x7e]{0,31}$`)
+	lastNumber   = regexp.MustCompile(`\d{1,4}$`)
+)
 
-// checkLine is the allowlist: the exact shapes of line the transport may send
-// once the command line is unlocked. view is "user", "system" or "interface".
+// checkLine is the allowlist. view is "user", "system", "interface" or "vlan".
 func checkLine(view, line string) error {
 	ok := false
 	switch view {
 	case "user":
-		ok = line == "system-view"
+		ok = userLines.MatchString(line)
 	case "system":
-		ok = strings.HasPrefix(line, "interface ") && portName.MatchString(strings.TrimPrefix(line, "interface "))
+		ok = systemLines.MatchString(line)
+		if ok && !strings.HasPrefix(line, "interface ") {
+			// a VLAN is created or removed by number; never VLAN 1
+			n, _ := strconv.Atoi(lastNumber.FindString(line))
+			ok = n >= 2 && n <= 4094
+		}
 	case "interface":
-		ok = interfaceCommands[line] ||
+		ok = interfaceLines.MatchString(line) ||
 			(strings.HasPrefix(line, "description ") && descriptionText.MatchString(strings.TrimPrefix(line, "description ")) &&
 				strings.TrimSpace(strings.TrimPrefix(line, "description ")) != "")
+		if ok && strings.Contains(line, " vlan ") {
+			n, _ := strconv.Atoi(lastNumber.FindString(line))
+			ok = n >= 1 && n <= 4094
+		}
+	case "vlan":
+		ok = strings.HasPrefix(line, "name ") && vlanNameText.MatchString(strings.TrimPrefix(line, "name "))
 	}
 	if !ok {
 		return fmt.Errorf("%w: hp1910 cli: %q is not an allowed command in %s view", safety.ErrMutationBlocked, line, view)
@@ -120,17 +137,28 @@ func checkLine(view, line string) error {
 	return nil
 }
 
-// Configure sends one configuration line for one port: log in, unlock, enter
-// system view, enter the port's interface view, send the line, disconnect.
-// Anything refused before the line is sent wraps safety.ErrMutationBlocked.
-func (c *CLI) Configure(ctx context.Context, port, line string) error {
-	// check everything before a connection exists
-	if err := checkLine("system", "interface "+port); err != nil {
+// isDisplay reports whether an allowed line only reads.
+func isDisplay(line string) bool { return strings.HasPrefix(line, "display ") }
+
+// session is one login: unlocked, with the view it is in.
+type session struct {
+	sh   *shell
+	view string
+	base string // the system view's prompt without its closing bracket
+	want *regexp.Regexp
+	sent bool // a line that changes configuration has been sent
+}
+
+// blocked marks an error as "nothing was changed" unless a change was sent.
+func (s *session) blocked(err error) error {
+	if err == nil || s.sent || errors.Is(err, safety.ErrMutationBlocked) {
 		return err
 	}
-	if err := checkLine("interface", line); err != nil {
-		return err
-	}
+	return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
+}
+
+// with logs in, opens the full command line, runs fn and disconnects.
+func (c *CLI) with(ctx context.Context, fn func(*session) error) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
 	}
@@ -142,21 +170,187 @@ func (c *CLI) Configure(ctx context.Context, port, line string) error {
 	if err := sh.unlock(ctx, c.o.UnlockCommand, c.o.UnlockPassword); err != nil {
 		return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
 	}
-	sys, err := sh.run(ctx, "user", "system-view", systemPrompt)
+	s := &session{sh: sh, view: "user", want: userPrompt}
+	return s.blocked(fn(s))
+}
+
+// run sends one allowlisted line in the current view and returns its output.
+// The prompt afterwards must be the current view's.
+func (s *session) run(ctx context.Context, line string) (string, error) {
+	if err := checkLine(s.view, line); err != nil {
+		return "", err
+	}
+	if s.view != "user" && !isDisplay(line) {
+		s.sent = true
+	}
+	out, last, err := s.sh.exchange(ctx, line)
 	if err != nil {
-		return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
+		return "", err
 	}
-	// the interface view's prompt is the system prompt with the port's name: if
-	// the switch shows anything else, the line is not sent
-	want := regexp.MustCompile(`^` + regexp.QuoteMeta(strings.TrimSuffix(sys, "]")+"-"+port+"]") + `$`)
-	if _, err := sh.run(ctx, "system", "interface "+port, want); err != nil {
-		return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
+	if !s.want.MatchString(last) {
+		return "", fmt.Errorf("hp1910 cli: after %q the switch shows prompt %q, which is not the expected view", line, last)
 	}
-	// from here the change may have been made: the caller must read back
-	if _, err := sh.run(ctx, "interface", line, want); err != nil {
+	return out, nil
+}
+
+// enter sends a line that changes view and checks the new prompt before
+// anything else is sent. It never counts as a change.
+func (s *session) enter(ctx context.Context, line, view string, want *regexp.Regexp) error {
+	if err := checkLine(s.view, line); err != nil {
 		return err
 	}
+	_, last, err := s.sh.exchange(ctx, line)
+	if err != nil {
+		return err
+	}
+	if !want.MatchString(last) {
+		return fmt.Errorf("hp1910 cli: after %q the switch shows prompt %q, which is not the expected view", line, last)
+	}
+	if view == "system" {
+		s.base = strings.TrimSuffix(last, "]")
+	}
+	s.view, s.want = view, want
 	return nil
+}
+
+func (s *session) system(ctx context.Context) error {
+	return s.enter(ctx, "system-view", "system", systemPrompt)
+}
+
+// iface enters a port's interface view: the prompt must be the system prompt
+// with exactly that port's name.
+func (s *session) iface(ctx context.Context, port string) error {
+	if err := s.system(ctx); err != nil {
+		return err
+	}
+	return s.enter(ctx, "interface "+port, "interface", regexp.MustCompile(`^`+regexp.QuoteMeta(s.base+"-"+port+"]")+`$`))
+}
+
+// Configure sends configuration lines for one port, in order, in one login.
+// Every line is checked against the allowlist before a connection is opened.
+// An error wraps safety.ErrMutationBlocked when no change was sent.
+func (c *CLI) Configure(ctx context.Context, port string, lines ...string) error {
+	if err := checkLine("system", "interface "+port); err != nil {
+		return err
+	}
+	if len(lines) == 0 {
+		return fmt.Errorf("%w: hp1910 cli: nothing to send", safety.ErrMutationBlocked)
+	}
+	for _, l := range lines {
+		if err := checkLine("interface", l); err != nil {
+			return err
+		}
+		if isDisplay(l) {
+			return fmt.Errorf("%w: hp1910 cli: %q is not a configuration line", safety.ErrMutationBlocked, l)
+		}
+	}
+	return c.with(ctx, func(s *session) error {
+		if err := s.iface(ctx, port); err != nil {
+			return err
+		}
+		for _, l := range lines {
+			if _, err := s.run(ctx, l); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ReadPortConfig reads one port's stored configuration ("display this" in
+// its interface view). It changes nothing.
+func (c *CLI) ReadPortConfig(ctx context.Context, port string) (PortConfig, error) {
+	if err := checkLine("system", "interface "+port); err != nil {
+		return PortConfig{}, err
+	}
+	var cfg PortConfig
+	err := c.with(ctx, func(s *session) error {
+		if err := s.iface(ctx, port); err != nil {
+			return err
+		}
+		out, err := s.run(ctx, "display this")
+		if err != nil {
+			return err
+		}
+		cfg, err = parsePortConfig(port, out)
+		return err
+	})
+	return cfg, err
+}
+
+// CreateVLAN creates a VLAN and names it; DeleteVLAN removes one.
+func (c *CLI) CreateVLAN(ctx context.Context, id int, name string) error {
+	line, nameLine := "vlan "+strconv.Itoa(id), "name "+name
+	if err := errors.Join(checkLine("system", line), checkLine("vlan", nameLine)); err != nil {
+		return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
+	}
+	return c.with(ctx, func(s *session) error {
+		if err := s.system(ctx); err != nil {
+			return err
+		}
+		s.sent = true // "vlan N" creates the VLAN as it enters its view
+		if err := s.enter(ctx, line, "vlan", regexp.MustCompile(`^`+regexp.QuoteMeta(s.base+"-vlan"+strconv.Itoa(id)+"]")+`$`)); err != nil {
+			return err
+		}
+		_, err := s.run(ctx, nameLine)
+		return err
+	})
+}
+
+func (c *CLI) DeleteVLAN(ctx context.Context, id int) error {
+	line := "undo vlan " + strconv.Itoa(id)
+	if err := checkLine("system", line); err != nil {
+		return err
+	}
+	return c.with(ctx, func(s *session) error {
+		if err := s.system(ctx); err != nil {
+			return err
+		}
+		s.sent = true
+		_, err := s.run(ctx, line)
+		return err
+	})
+}
+
+// Health reads CPU, memory and, for the named ports, PoE measurements, all
+// with display commands in user view. It changes nothing.
+func (c *CLI) Health(ctx context.Context, poePorts []string) (Health, error) {
+	for _, p := range poePorts {
+		if err := checkLine("user", "display poe interface "+p); err != nil {
+			return Health{}, err
+		}
+	}
+	h := Health{PoE: map[string]PoEReading{}}
+	err := c.with(ctx, func(s *session) error {
+		out, err := s.run(ctx, "display cpu-usage")
+		if err != nil {
+			return err
+		}
+		if h.CPUPct, err = parseCPUUsage(out); err != nil {
+			return err
+		}
+		if out, err = s.run(ctx, "display memory"); err != nil {
+			return err
+		}
+		if h.MemPct, err = parseMemory(out); err != nil {
+			return err
+		}
+		for _, p := range poePorts {
+			if out, err = s.run(ctx, "display poe interface "+p); err != nil {
+				return err
+			}
+			r, err := parsePoEInterface(out)
+			if err != nil {
+				return fmt.Errorf("%s: %w", p, err)
+			}
+			h.PoE[p] = r
+		}
+		return nil
+	})
+	if err != nil {
+		return Health{}, err
+	}
+	return h, nil
 }
 
 type shell struct {
@@ -318,28 +512,27 @@ func (s *shell) unlock(ctx context.Context, command, password string) error {
 	return errors.New("hp1910 cli: the unlock exchange did not finish")
 }
 
-// run sends one allowlisted line and waits for the expected prompt. A reply
-// with an error marker, or any other prompt, is an error. It returns the prompt.
-func (s *shell) run(ctx context.Context, view, line string, want *regexp.Regexp) (string, error) {
-	if err := checkLine(view, line); err != nil {
-		return "", err
-	}
+// exchange sends one line and returns the output before the next prompt, and
+// that prompt. A reply with an error marker is an error. The caller has
+// already checked the line against the allowlist.
+func (s *shell) exchange(ctx context.Context, line string) (out, prompt string, err error) {
 	if err := s.send(line); err != nil {
-		return "", err
+		return "", "", err
 	}
 	out, last, err := s.expect(ctx, userPrompt, systemPrompt)
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	// the switch echoes what was typed: drop that first line
+	if i := strings.IndexByte(out, '\n'); i >= 0 && strings.Contains(out[:i], line) {
+		out = out[i+1:]
 	}
 	for _, l := range strings.Split(out, "\n") {
 		// an error from the command line is assumed to be a line starting with
 		// "%" or a "^" marking the position; not confirmed on a 1910
 		if l = strings.TrimSpace(l); strings.HasPrefix(l, "%") || l == "^" {
-			return "", fmt.Errorf("hp1910 cli: the switch refused %q: %s", line, l)
+			return "", "", fmt.Errorf("hp1910 cli: the switch refused %q: %s", line, l)
 		}
 	}
-	if !want.MatchString(last) {
-		return "", fmt.Errorf("hp1910 cli: after %q the switch shows prompt %q, which is not the expected view", line, last)
-	}
-	return last, nil
+	return out, last, nil
 }

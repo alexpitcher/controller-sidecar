@@ -934,3 +934,14 @@ Disposition by the tester: rolled back to the kept `0.2.0-alpha.1` binary; `doct
 Reading (the tester's, not re-checked): the real access point is itself a wired client of that network, with its own MAC and the address Mist reports. A persona with a different, virtual MAC that reports the same address is, to the controller, a second device on that address. The isolated lab controller holds no client record for the real access point, which is why the lab run above saw no reaction. So the lab result does not carry over to a controller that serves the access point's own network, which is every production install.
 
 Consequence: the access point half of issue #2, as merged into `next` at `59b25f8`, must not be released as it is. What to do instead is a decision for the maintainer and is not made here. The `doctor` and `sidecar_persona_address` parts passed and are not affected.
+
+### 2026-12-09: 1820-8G (J9979A), second read-only run with the client tables (`730faad`)
+
+Same tester, host and rules as the first run; built from `730faad` with `-ldflags "-s -w -X main.version=0.3.0-alpha.1+730faad"`. Evidence for the shared SNMP reader, not for the HP 1910.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| `snmpbulkwalk` of `1.3.6.1.2.1.10.7.2.1.19` (dot3StatsDuplexStatus) and `1.3.6.1.2.1.26.2.1.1.3` (ifMauType) | answered, both empty | `No Such Instance currently exists at this OID` for the first, `No Such Object available on this agent at this OID` for the second. Duplex cannot be read from this switch by either object. |
+| `probe-switch` with `client_tables: "true"` | **PASS** | `hp1910: part number J9979A, 8 access + 0 cage ports, PoE no`; persona `USWED98 (USWED98)` from the pairing table (shown by its code: it has no product name); `MAC table: read, 19 address(es) on 3 port(s); LLDP: read, 2 neighbour(s)`; the busiest port (16 addresses, 1 neighbour) is the recorded uplink; one note: `1 forwarding database entries are not on a front-panel port or have no single VLAN, and are not reported`; duplex `?` on all ports; 2.66 s; exit 0; no file written. |
+| Whether the 19 addresses and 2 neighbours match the switch's own web page; request count and PDU types on the wire; adoption on a controller | **not observed** | Not in this test. |
+

@@ -1,0 +1,10 @@
+#
+interface GigabitEthernet1/0/5
+ description test port
+ port link-type trunk
+ undo port trunk permit vlan 1
+ port trunk permit vlan 20 3900 to 3902
+ port trunk pvid vlan 20
+ speed auto 100
+#
+return

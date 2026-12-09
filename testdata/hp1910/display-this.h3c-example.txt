@@ -1,0 +1,8 @@
+#
+interface GigabitEthernet1/0/1
+ port link-type hybrid
+ undo port hybrid vlan 1
+ port hybrid vlan 2 to 4 untagged
+ port hybrid pvid vlan 2
+#
+return

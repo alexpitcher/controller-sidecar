@@ -84,8 +84,9 @@ func TestOnlyAllowlistedLinesCanBeSent(t *testing.T) {
 		{testPort, "save"},
 		{testPort, "reboot"},
 		{testPort, "undo vlan 1"},
-		{testPort, "port access vlan 2"},
-		{testPort, "speed 100"},
+		{testPort, "port trunk permit vlan all"},
+		{testPort, "port link-type hybrid"},
+		{testPort, "display this"},
 		{testPort, "quit"},
 		{testPort, "description"},
 		{testPort, "description  "},
@@ -197,5 +198,153 @@ func TestCLIOptionsAreAllRequired(t *testing.T) {
 		if _, err := hp1910.NewCLI(o); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func newWriters(t *testing.T, number string) (*hp1910.Reader, *hp1910.CLI, *hp1910test.Fake, *hp1910test.FakeCLI) {
+	t.Helper()
+	w, f, c := newWriter(t, number, nil)
+	return w.R, w.CLI, f, c
+}
+
+func TestLinkAndVLANWritersPassTheConnectorSuites(t *testing.T) {
+	conformance.RunLinkWriter(t, func(t *testing.T) (connector.LinkWriter, string) {
+		r, cli, _, _ := newWriters(t, "JE006A")
+		return &hp1910.LinkWriter{R: r, CLI: cli}, "GigabitEthernet1/0/5"
+	})
+	conformance.RunVLANWriter(t, func(t *testing.T) (connector.VLANWriter, string, int, string) {
+		r, cli, _, _ := newWriters(t, "JE006A")
+		return &hp1910.VLANWriter{R: r, CLI: cli}, "GigabitEthernet1/0/5", 3900, "hpen-test"
+	})
+}
+
+// Turning an access port on a VLAN other than 1 into a trunk keeps that VLAN
+// as its untagged VLAN and does not leave VLAN 1 on the port; the restore
+// brings back exactly the access port.
+func TestTrunkAddKeepsTheUntaggedVLANAndRestoresExactly(t *testing.T) {
+	ctx := context.Background()
+	r, cli, _, c := newWriters(t, "JE006A")
+	w := &hp1910.VLANWriter{R: r, CLI: cli}
+	const port = "GigabitEthernet1/0/5"
+	for _, id := range []int{3900, 3901} {
+		if err := w.CreateVLAN(ctx, id, "hpen-test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cur, err := w.ReadPortVLAN(ctx, port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ApplyPortVLAN(ctx, port, cur, "access", 3900); err != nil {
+		t.Fatal(err)
+	}
+	orig, _ := w.ReadPortVLAN(ctx, port)
+	if err := w.ApplyPortVLAN(ctx, port, orig, "trunk-add", 3901); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.ReadPortVLAN(ctx, port)
+	if err != nil || got.Native != 3900 || len(got.Tagged) != 1 || got.Tagged[0] != 3901 {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if users, _ := w.VLANUsers(ctx, 1); strings.Contains(strings.Join(users, ","), port+",") || users[len(users)-1] == port {
+		t.Fatalf("VLAN 1 is still on the port: %v", users)
+	}
+	// a stale read is refused: the port is no longer what cur described
+	if err := w.ApplyPortVLAN(ctx, port, cur, "access", 3901); !errors.Is(err, safety.ErrMutationBlocked) {
+		t.Fatalf("stale state: %v", err)
+	}
+	if err := w.RestorePortVLAN(ctx, port, orig.Saved); err != nil {
+		t.Fatal(err)
+	}
+	back, _ := w.ReadPortVLAN(ctx, port)
+	if !w.PortVLANRestored(back, orig.Saved) || back.Native != 3900 || len(back.Tagged) != 0 {
+		t.Fatalf("%+v", back)
+	}
+	for _, l := range c.Lines() {
+		if l == "save" || strings.Contains(l, " all") || strings.Contains(l, " to ") {
+			t.Fatalf("line %q was sent", l)
+		}
+	}
+}
+
+// A port whose stored configuration cannot be read or is of a kind that is
+// never written gets no change at all.
+func TestPortsThatAreNotWritableGetNoChange(t *testing.T) {
+	ctx := context.Background()
+	const port = "GigabitEthernet1/0/5"
+	changes := func(c *hp1910test.FakeCLI) (n int) {
+		for _, l := range c.Lines() {
+			if strings.HasPrefix(l, "port ") || strings.HasPrefix(l, "undo ") || strings.HasPrefix(l, "speed") || strings.HasPrefix(l, "duplex") {
+				n++
+			}
+		}
+		return n
+	}
+	for name, prepare := range map[string]func(*hp1910test.FakeCLI){
+		"aggregation member": func(c *hp1910test.FakeCLI) { c.JoinAggregation(port) },
+		"hybrid":             func(c *hp1910test.FakeCLI) { c.MakeHybrid(port) },
+		"unparseable":        func(c *hp1910test.FakeCLI) { c.Garble() },
+	} {
+		r, cli, _, c := newWriters(t, "JE006A")
+		prepare(c)
+		vw, lw := &hp1910.VLANWriter{R: r, CLI: cli}, &hp1910.LinkWriter{R: r, CLI: cli}
+		if _, err := vw.ReadPortVLAN(ctx, port); !errors.Is(err, safety.ErrMutationBlocked) {
+			t.Errorf("%s: ReadPortVLAN: %v", name, err)
+		}
+		if name != "hybrid" {
+			if _, err := lw.ReadLink(ctx, port); !errors.Is(err, safety.ErrMutationBlocked) {
+				t.Errorf("%s: ReadLink: %v", name, err)
+			}
+			if err := lw.WriteLink(ctx, port, connector.LinkSetting{Autoneg: "off", Speeds: "100", Duplex: "full"}); !errors.Is(err, safety.ErrMutationBlocked) {
+				t.Errorf("%s: WriteLink: %v", name, err)
+			}
+		}
+		if changes(c) != 0 {
+			t.Errorf("%s: a change was sent: %v", name, c.Lines())
+		}
+	}
+	// an uplink: refused before any login
+	r, cli, _, c := newWriters(t, "JE006A")
+	if _, err := (&hp1910.LinkWriter{R: r, CLI: cli}).ReadLink(ctx, "GigabitEthernet1/0/25"); !errors.Is(err, safety.ErrMutationBlocked) || c.Connections() != 0 {
+		t.Fatalf("uplink: %v, %d connections", err, c.Connections())
+	}
+	// a forced gigabit link is never written
+	if err := (&hp1910.LinkWriter{R: r, CLI: cli}).WriteLink(ctx, port, connector.LinkSetting{Autoneg: "off", Speeds: "1000", Duplex: "full"}); !errors.Is(err, safety.ErrMutationBlocked) {
+		t.Fatalf("forced 1000: %v", err)
+	}
+}
+
+// The reader works on SNMP alone; with the command line it adds CPU, memory
+// and PoE power, and when the command line fails those stay unavailable.
+func TestCommandLineReadsFillGapsAndFailClosed(t *testing.T) {
+	ctx := context.Background()
+	w, f, c := newWriter(t, "JG539A", nil)
+	r := w.R
+	snap, err := r.Fetch(ctx)
+	if err != nil || snap.CPUPct.Known() || snap.Ports[0].PoE.DrawnWatts.Known() || c.Connections() != 0 {
+		t.Fatalf("SNMP alone: %v", err)
+	}
+	r.CLI = w.CLI
+	if snap, err = r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cpu, _ := snap.CPUPct.Get()
+	mem, _ := snap.MemPct.Get()
+	watts, _ := snap.Ports[0].PoE.DrawnWatts.Get()
+	volts, _ := snap.Ports[0].PoE.Volts.Get()
+	if cpu != 6 || mem != 48 || watts != 11.592 || volts != 51.7 || snap.Ports[24].PoE != nil {
+		t.Fatalf("cpu %v mem %v watts %v volts %v", cpu, mem, watts, volts)
+	}
+	for _, l := range c.Lines()[3:] {
+		if !strings.HasPrefix(l, "display ") {
+			t.Fatalf("a read sent %q", l)
+		}
+	}
+	c.NoHiddenMode()
+	if snap, err = r.Fetch(ctx); err != nil || snap.CPUPct.Known() || snap.Ports[0].PoE.DrawnWatts.Known() || len(snap.Ports) != 26 {
+		t.Fatalf("a failed command line must leave the gaps and not fail the poll: %v", err)
+	}
+	if len(r.Partial()) == 0 || f.NonReadPDUs() != 0 {
+		t.Fatal("no note about the failed command-line read")
 	}
 }

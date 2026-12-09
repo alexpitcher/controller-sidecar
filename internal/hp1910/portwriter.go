@@ -15,9 +15,8 @@ import (
 // through the command line; policy, audit, read-back and revert are the
 // guard's (internal/writeguard). Never run on a real switch.
 //
-// Link speed and VLAN membership are not implemented. Undoing either exactly
-// needs the port's stored configuration (its link type; speed and duplex as two
-// separate settings), which the standard MIBs the reader uses do not carry.
+// Link speed and VLANs are LinkWriter and VLANWriter: undoing those exactly
+// needs the port's stored configuration, which is read from the command line.
 type PortWriter struct {
 	R   *Reader
 	CLI *CLI
