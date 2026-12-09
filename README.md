@@ -81,7 +81,7 @@ make ci        # gofmt, vet, race tests, identifier/secret scan, inbox check
 go run ./cmd/controller-sidecar --help
 ```
 
-Contributor rules are in [AGENTS.md](AGENTS.md). Fixtures under `testdata/` are scrubbed and carry provenance; never commit a real MAC, serial, address, SSID or token.
+[AGENTS.md](AGENTS.md) is the guide to the repository, to adding a switch or WLAN source, and to the contributor rules. Fixtures under `testdata/` are scrubbed and carry provenance; never commit a real MAC, serial, address, SSID or token.
 
 ## Licence
 
