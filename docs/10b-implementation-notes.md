@@ -1,6 +1,6 @@
 # Implementation notes: upstream audit and what is verified
 
-Date: **2026-11-13**. Supersedes the open questions in [08](08-decisions.md) where stated. Every claim is tagged **VERIFIED** (checked directly, with source), **INFERRED**, or **UNVERIFIED**.
+Date: **2026-11-13**. Supersedes the open questions in [08](archive/08-decisions.md) where stated. Every claim is tagged **VERIFIED** (checked directly, with source), **INFERRED**, or **UNVERIFIED**.
 
 ## 1. Upstream audit: jamesbraid/unifi-emu
 
@@ -28,7 +28,7 @@ Fetched from the HPE developer reference on 2026-11-13 (pages are REST **v10.18*
 - **VERIFIED:** PoE: `measurements.power_drawn` (W); `power_mgmt.<port|pair-a|pair-b>.pse_allocated_power` (W); `status.<port|pair-a|pair-b>.powering_status` ∈ `disabled, searching, delivering, denied, power_down, fault, absent`.
 - **Byte counters:** `statistics.rx_bytes` / `tx_bytes` are **VERIFIED** (full reference read 2026-11-13) and mapped. (Authentication and URL encoding are documented: see §6.) Single-vs-dual-signature (`pair-a`/`pair-b`) aggregation (left unavailable).
 - **Firmware update (owner, 2026-11-13):** the maintainer states the CX is **now on AOS-CX 10.18**. Earlier it was recorded on FL.10.15.x (sibling repo the maintainer's infrastructure repo, 2026-09-29). This matches the v10.18 pages I checked, but I have **not** observed the device; confirm the REST version on the box in M2. The client still requires an explicit version and never defaults one.
-- **Port layout** used: access `1/1/1–1/1/24`; high-speed `1/1/25–26` (50G-capable), `1/1/27–28` (25G-capable). **VERIFIED** against HPE's port-type table as cited in [02](02-research.md) and the maintainer's deployed record. To be *re-discovered* from the device in M2, not trusted.
+- **Port layout** used: access `1/1/1–1/1/24`; high-speed `1/1/25–26` (50G-capable), `1/1/27–28` (25G-capable). **VERIFIED** against HPE's port-type table as cited in [02](archive/02-research.md) and the maintainer's deployed record. To be *re-discovered* from the device in M2, not trusted.
 
 ## 3. Design decisions made in this iteration
 
@@ -109,7 +109,7 @@ Fetched from the HPE developer reference on 2026-11-13 (pages are REST **v10.18*
 
 **Dead ends, recorded so nobody repeats them:** (1) The firmware *directory* name `EAV24P` is a **board** name, not the inform model. (2) `USWED72-77`/`USWED42-45` share a build number (7.5.10+17129) with the EAV firmware but are different images (different size/sha). Build-number matching is not evidence. (3) Web search and retailer listings contain none of these codes.
 
-**Caveat that matters:** a code being in the controller's DB proves the controller *recognises* it (answers [02](02-research.md) open question #1 at DB level). It does **not** prove an emulated device with that code adopts, renders correctly, or avoids provisioning loops. That is M0.
+**Caveat that matters:** a code being in the controller's DB proves the controller *recognises* it (answers [02](archive/02-research.md) open question #1 at DB level). It does **not** prove an emulated device with that code adopts, renders correctly, or avoids provisioning loops. That is M0.
 
 ### Layouts
 

@@ -635,7 +635,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	}
 	e := emu.New(informURL, opts...)
 	if !plan.noSwitch {
-		swSpec := emu.DeviceSpec{MAC: plan.mac, Model: plan.modelID, IP: o.IP, Name: "hpen-lab", ResyncOnStart: plan.cfg.LabOwned.CXSerial != "" || plan.cfg.Production()}
+		swSpec := emu.DeviceSpec{MAC: plan.mac, Model: plan.modelID, IP: o.IP, Name: "controller-sidecar-switch", ResyncOnStart: plan.cfg.LabOwned.CXSerial != "" || plan.cfg.Production()}
 		if o.ExpSwitchFeatureCaps != 0 {
 			v := o.ExpSwitchFeatureCaps
 			swSpec.SwitchFeatureCaps = &v

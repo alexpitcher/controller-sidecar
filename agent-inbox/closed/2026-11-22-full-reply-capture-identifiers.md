@@ -5,7 +5,7 @@ type: finding
 subject: MEDIUM: full controller-reply captures can retain names/IPv6 despite passing capture-check
 date: 2026-11-22
 status: closed
-refs: docs/10-implementation-notes.md
+refs: docs/10b-implementation-notes.md
 ---
 Reported by chatgpt-gpt-6.
 

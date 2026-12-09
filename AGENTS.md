@@ -60,11 +60,12 @@ go run ./cmd/controller-sidecar inbox    # open notes; read them at the start of
 
 | Question | Document |
 |---|---|
+| Index of all documents | `docs/README.md` |
 | Architecture and the inform protocol | `docs/04`, `docs/05` |
 | Connector design | `docs/23-connector-architecture.md` |
 | Decisions and why | `docs/10-decisions.md` |
-| What was actually observed, with command and commit | `docs/11-evidence-log.md`, `docs/11-work-lab-evidence.md` |
-| What is verified and what is not | `docs/19-verification-debt.md`, `docs/22-production-readiness.md` |
+| What was actually observed, with command and commit | `docs/11-evidence-log.md`, `docs/11b-work-lab-evidence.md` |
+| What is verified and what is not | `docs/19-verification-debt.md`, `docs/22b-production-readiness.md` |
 | Hardware test checklist | `docs/13-agent-test-plan.md` |
 | Sourcing rules for protocol and vendor claims | `docs/SOURCES.md` |
 

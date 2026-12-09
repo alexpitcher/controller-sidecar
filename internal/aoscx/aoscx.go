@@ -1,6 +1,6 @@
 // Package aoscx is the read-only AOS-CX adapter.
 //
-// Verification status (see docs/10-implementation-notes.md):
+// Verification status (see docs/10b-implementation-notes.md):
 //   - VERIFIED against the HPE developer reference (REST v10.18 pages,
 //     fetched 2026-11-13): single-resource Interface fields admin_state,
 //     link_state ("up"|"down"), link_speed (int64, bits per second); PoE

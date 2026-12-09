@@ -1,0 +1,51 @@
+# Documentation
+
+Start with the [project README](../README.md). The numbers are historical filing order, not a reading order; this page is the index.
+
+## Run it
+
+| Document | What it covers |
+|---|---|
+| [22-container](22-container.md) | Docker Compose install, every `SIDECAR_*` setting, secrets, day-to-day commands |
+| [18-install-and-run](18-install-and-run.md) | The binary and systemd install |
+| [21-production-runbook](21-production-runbook.md) | Running against a real network: write scope, dry run, rollback |
+| [17-usage-scenarios](17-usage-scenarios.md) | How it is used, what the controller shows, how it can fail |
+
+## What is supported and what is proven
+
+| Document | What it covers |
+|---|---|
+| [24-support-matrix](24-support-matrix.md) | Switch, access point and UniFi Network versions (generated) |
+| [27-persona-facts](27-persona-facts.md) | What each UniFi persona claims, with provenance |
+| [19-verification-debt](19-verification-debt.md) | What has been verified |
+| [22b-production-readiness](22b-production-readiness.md) | What is not real yet |
+| [11-evidence-log](11-evidence-log.md), [11b-work-lab-evidence](11b-work-lab-evidence.md) | Every hardware run: command, commit, PASS / FAIL / not observed |
+
+## How it works
+
+| Document | What it covers |
+|---|---|
+| [04-architecture](04-architecture.md) | Architecture |
+| [05-unifi-protocol](05-unifi-protocol.md) | The UniFi inform protocol |
+| [03-personas](03-personas.md) | The virtual UniFi devices |
+| [16-switch-data-map](16-switch-data-map.md) | What the switch reports and where it goes |
+| [15-controller-commands](15-controller-commands.md), [14-controller-command-capture](14-controller-command-capture.md) | What the controller sends, and how it was captured |
+| [26-ap-unprocessed-inputs](26-ap-unprocessed-inputs.md) | Access point inputs not handled yet |
+
+## Extending it
+
+| Document | What it covers |
+|---|---|
+| [23-connector-architecture](23-connector-architecture.md) | The contract between a vendor and the core |
+| [25-adding-a-connector](25-adding-a-connector.md) | Adding a switch or access point vendor |
+| [06-connectors](06-connectors.md) | The original read-only connector contracts |
+
+## Project record
+
+| Document | What it covers |
+|---|---|
+| [10-decisions](10-decisions.md), [10b-implementation-notes](10b-implementation-notes.md) | Decisions (the `D-nnn` entries) and why |
+| [20-product-plan](20-product-plan.md) | Direction: UniFi as the management plane |
+| [07-test-plan](07-test-plan.md), [13-agent-test-plan](13-agent-test-plan.md) | Milestones and the hardware test checklist |
+| [SOURCES](SOURCES.md) | Sourcing rules for protocol and vendor claims |
+| [archive/](archive/) | Early research kept for the record: the founding conversation, first research notes, the first decision log, a Meraki side-note, the first run sheet |

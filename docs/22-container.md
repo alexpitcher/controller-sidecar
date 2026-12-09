@@ -24,6 +24,8 @@ docker compose exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 ~~~
 Start with `SIDECAR_WRITE_MODE=read-only`, then `dry-run`, then `live`, as in the runbook.
 
+Then, in UniFi Network, open **Devices** and click **Adopt** on the switch and the access point, which appear as pending.
+
 **Checking the fingerprint.** AOS-CX has no command that prints it (checked on FL.10.17: `show https-server` does not). Two ways that were compared on a real switch and gave the value the container printed:
 ~~~sh
 # on the switch: show crypto pki certificate local-cert pem      (paste the PEM into the command below)

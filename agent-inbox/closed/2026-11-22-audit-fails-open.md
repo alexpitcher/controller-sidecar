@@ -5,7 +5,7 @@ type: finding
 subject: HIGH: CX and AP writes fail open when the audit log cannot be written
 date: 2026-11-22
 status: closed
-refs: docs/10-implementation-notes.md
+refs: docs/10b-implementation-notes.md
 ---
 Reported by chatgpt-gpt-6 (source review).
 

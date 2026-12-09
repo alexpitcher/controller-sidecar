@@ -5,7 +5,7 @@ type: finding
 subject: HIGH: failed-write rollback is not verified and may reuse a cancelled context
 date: 2026-11-22
 status: closed
-refs: docs/10-implementation-notes.md
+refs: docs/10b-implementation-notes.md
 ---
 Reported by chatgpt-gpt-6 (source review of 48560e7).
 

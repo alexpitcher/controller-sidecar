@@ -1,6 +1,6 @@
 # Vendor API connectors: proposed read-only contracts
 
-> **Update 2026-11-13:** these contracts are now implemented and checked against the vendor docs; see [10, section 6](10-implementation-notes.md) for what is verified and what is not. The CX is now on AOS-CX 10.18, so the `v10.18` URLs below apply. Mist docs moved to networkingdocs.hpe.com.
+> **Update 2026-11-13:** these contracts are now implemented and checked against the vendor docs; see [10, section 6](10b-implementation-notes.md) for what is verified and what is not. The CX is now on AOS-CX 10.18, so the `v10.18` URLs below apply. Mist docs moved to networkingdocs.hpe.com.
 
 ## AOS-CX 6300M
 

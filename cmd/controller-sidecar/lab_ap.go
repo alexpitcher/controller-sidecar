@@ -256,7 +256,7 @@ type apHandles struct {
 
 // attach adds the E7 to e and wires its telemetry.
 func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o labOpts) (*apHandles, error) {
-	if err := e.Add(emu.DeviceSpec{MAC: p.mac, Model: p.modelID, IP: p.ip, Name: "hpen-lab-ap", ResyncOnStart: cfg.LabOwned.APReconcileBaseline || cfg.Production()}); err != nil {
+	if err := e.Add(emu.DeviceSpec{MAC: p.mac, Model: p.modelID, IP: p.ip, Name: "controller-sidecar-ap", ResyncOnStart: cfg.LabOwned.APReconcileBaseline || cfg.Production()}); err != nil {
 		return nil, err
 	}
 	snapshot := p.replayed

@@ -14,7 +14,7 @@ func note(extra string) string {
 const goodName = "2026-11-13-port-29-note.md"
 
 func TestValidNote(t *testing.T) {
-	m, err := Parse(goodName, "open", []byte(note("refs: docs/10-implementation-notes.md\n")), nil)
+	m, err := Parse(goodName, "open", []byte(note("refs: docs/10b-implementation-notes.md\n")), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ Date: **2026-11-13**.
 2. Actual **CX 6300M SKU/firmware**, interface list and configured VSF membership.
 3. Exact **AP47 uplink connections**, PoE source(s), region and radio operating mode.
 4. Does upstream unifi-emu **already contain E7 and EAV models**? If not, how does its model schema work?
-   **Answered 2026-11-13 ([10](10-implementation-notes.md)): yes, as placeholder descriptors (`UAPA697` for E7, `USWF001` for EAV); their layouts and static telemetry are not correct.**
+   **Answered 2026-11-13 ([10](../10b-implementation-notes.md)): yes, as placeholder descriptors (`UAPA697` for E7, `USWF001` for EAV); their layouts and static telemetry are not correct.**
 5. Can the real controller **display 24 distinct 10G PoE links** for EAV through inform telemetry?
 6. How should two CX **50G** and two **25G** uplinks map when EAV physically has four **100G** QSFP?
 7. Which UniFi-origin operations can be safely acknowledged virtually, without entering a provisioning loop?

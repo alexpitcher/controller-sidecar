@@ -7,7 +7,7 @@
 1. **Switch:** add a row to `mapping/campus-switch-mapping.csv`. The columns the code reads are `lookup_sku`, `sku_aliases`, `candidate_controller_code`, `access_ports`, `source_fixed_cages_including_vc`, `access_fit`, `uplink_fit`, `port_map_evidence`. The paired UniFi model must exist in the controller's hardware database (`internal/emu/model_profiles.json`). A pairing that cannot show every real port is not used; the next-best model that can is.
 2. **AP:** add a row to `mapping/ap-mapping.csv` (`lookup_sku`, `sku_aliases`, `family`, `mist_model`, `unifi_model`, `candidate_controller_code`, `runtime_persona`, `capacity_fit`, `capacity_shortfalls`, `project_evidence`). The AP matches on any of SKU, alias, family or the model string the vendor cloud reports.
 3. Run `go test ./internal/catalog` (every row must resolve) and regenerate the matrix: `go run ./cmd/controller-sidecar support-matrix > docs/24-support-matrix.md`.
-4. The row stays "unverified" until someone with the device adopts it on an isolated controller and logs the evidence (`docs/11-work-lab-evidence.md`).
+4. The row stays "unverified" until someone with the device adopts it on an isolated controller and logs the evidence (`docs/11b-work-lab-evidence.md`).
 
 ## A new vendor (one package, one registration line)
 

@@ -24,7 +24,7 @@ date: 2026-11-13         # must match the file name
 status: open             # must match the directory (open/ or closed/)
 to: dev-agent             # optional
 in-reply-to: 2026-11-13-earlier-note   # optional: another note's file name without .md
-refs: docs/10-implementation-notes.md  # optional: where in the repo this applies
+refs: docs/10b-implementation-notes.md  # optional: where in the repo this applies
 ---
 Body in Markdown. One topic per note.
 ```

@@ -24,8 +24,8 @@ Rule (AGENTS.md): record what was **run and observed**. Nothing here is hoped-fo
 
 ### 2026-11-13: upstream and documentation checks
 
-- Cloned `jamesbraid/unifi-emu` at `5654231` and inspected it (see [10](10-implementation-notes.md) §1). Did **not** build or run it (go.mod needs 1.25; no controller).
-- Fetched two HPE AOS-CX REST reference pages (interface, PoE interface); field names recorded in [10](10-implementation-notes.md) §2. Page content was truncated at 100k of ~350k characters on the interface page, so counters remain unverified.
+- Cloned `jamesbraid/unifi-emu` at `5654231` and inspected it (see [10](10b-implementation-notes.md) §1). Did **not** build or run it (go.mod needs 1.25; no controller).
+- Fetched two HPE AOS-CX REST reference pages (interface, PoE interface); field names recorded in [10](10b-implementation-notes.md) §2. Page content was truncated at 100k of ~350k characters on the interface page, so counters remain unverified.
 
 ### 2026-11-13: persona model codes and layouts
 
@@ -95,7 +95,7 @@ Not shown: any of this against a real controller.
 
 ## 2026-11-13: M0 harness (not yet run)
 
-Added `preflight`, `lab -capture-dir/-report`, `capture-check` and the run sheet (docs/12). Tests cover report arithmetic, preflight refusals, and a full synthetic lab run whose capture and report contain no MAC/IP/SSID/key. A scanner false positive (12-digit decimal counters flagged as MACs) was found by that test and fixed. `make ci` green.
+Added `preflight`, `lab -capture-dir/-report`, `capture-check` and the run sheet (docs/archive/12). Tests cover report arithmetic, preflight refusals, and a full synthetic lab run whose capture and report contain no MAC/IP/SSID/key. A scanner false positive (12-digit decimal counters flagged as MACs) was found by that test and fixed. `make ci` green.
 
 Not shown: any run against a real controller.
 
@@ -624,7 +624,7 @@ Commit under test: **`56d5edcf57811fcc424d0baf7ce5b4ae493048da`** (`claude/brave
 | **2. `D-090` (`A8`) `poe_caps: 35` via `cfg_power_pairs == "alt-a-and-alt-b"` & `netpath.go` `scan-identifiers`** | **PASS (`100%`)** | - `scan-identifiers`: **`rc=0`** (`identifier scan clean: 269 files`).<br>- In `11.1.61` `stat/device`, 24SR10 access ports now report **`{"port_idx": 20, "media": "GE", "speed_caps": 1049064, "poe_caps": 35, "port_poe": true}`** (`AF+AT+BT` Class 6!). | `16:33Z` | Close `poe_caps: 35` & `scan-identifiers` **PASS**. |
 | **3. `D-093` VAPs per enabled WLAN on home AP47 (`sites/{id}/wlans` vs `sites/{id}/wlans/derived`)** | **Site-WLANs PASS**; **org-template WLANs need `/wlans/derived` in `GetWLANs`** | On the home Mist site, all production WLANs are org-template WLANs (`for_site: false`), so `GET /api/v1/sites/{id}/wlans` returns **`0` rows** (`vap_count: 0` when 0 clients are associated), whereas **`GET /api/v1/sites/{id}/wlans/derived` returns all `2` enabled WLANs** (both site-level AND org-template WLANs, with identical `ssid`, `enabled`, `bands` (`["24"]`, `["5","6"]`), `apply_to`, and `ap_ids` keys!). Switching `wlanLister` (`cmd/controller-sidecar/lab_ap_wlans.go`) to read `/api/v1/sites/{site_id}/wlans/derived` (and filtering `apply_to != "aps"` or `ap_id in ap_ids`) will cover both site-level and org-template Mist deployments. | `16:33Z`–`16:34Z` | Use `/wlans/derived` for read-only VAP enumeration (keep `/wlans` for writes). |
 
-### 2026-12-07: Go-to-Production Readiness Audit (`867dbca`, `docs/22-production-readiness.md` Rows 1–8) & Destructive Chaos Pass (`180ebb9`)
+### 2026-12-07: Go-to-Production Readiness Audit (`867dbca`, `docs/22b-production-readiness.md` Rows 1–8) & Destructive Chaos Pass (`180ebb9`)
 
 Commits under test: **`180ebb9`** (`D-094`..`D-095` chaos + `bundle`) and **`867dbca`** (`D-096` no-placeholder VAP BSSIDs + `docs/22` go/no-go audit), observed `2026-12-07T16:45Z`–`17:27Z`. Offline Go suite (`29/29` packages), `gofmt`, `go vet`, `scan-identifiers` (`277` files clean), and `inbox -check` all **PASS**.
 

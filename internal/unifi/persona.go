@@ -62,7 +62,7 @@ func (p Persona) EmitModelCode(allowUnadopted bool) (string, error) {
 // Personas are the researched targets (docs/03), loaded from the embedded
 // personas.json. Codes come from the device database in UniFi Network
 // Application 10.6.109 (testdata/unifi/uidb-extract.json, checked by tests);
-// see docs/10-implementation-notes.md. A new persona is a data row plus its
+// see docs/10b-implementation-notes.md. A new persona is a data row plus its
 // capture evidence, not a Go change.
 var Personas = mustLoadPersonas(personasJSON)
 

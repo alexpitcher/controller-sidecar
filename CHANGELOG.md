@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Repository: one mandatory issue format (checked by a workflow), contributing, security and conduct files, a documentation index (`docs/README.md`), early research moved to `docs/archive/`, three documents renumbered (`10b`, `11b`, `22b`), a shorter README.
+- New installs send `controller-sidecar-switch` / `controller-sidecar-ap` as the placeholder hostname before the first read (was `hpen-lab` / `hpen-lab-ap`; both are still recognised by the rename).
+
 ## 0.2.0
 
 First published as the pre-release 0.2.0-alpha.1; 0.2.0 adds the `lab` SIGTERM fix.

@@ -28,7 +28,9 @@ import (
 // renameTargets lists exactly the persona devices (matched by persona MAC).
 // sidecarPlaceholders are the names the emulator itself uses before the first real
 // read; the controller keeps the first one it hears, so a device may show one.
-var sidecarPlaceholders = []string{"hpen-lab", "hpen-lab-ap"}
+// The hpen-* pair is what releases up to 0.2.0 sent: installs adopted then still
+// show it, so it stays recognised.
+var sidecarPlaceholders = []string{"controller-sidecar-switch", "controller-sidecar-ap", "hpen-lab", "hpen-lab-ap"}
 
 func renameTargets(plan *labPlan, sw func() model.SwitchSnapshot, ap func() (model.APSnapshot, bool)) []unifictl.Target {
 	var ts []unifictl.Target

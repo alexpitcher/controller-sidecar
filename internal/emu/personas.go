@@ -8,7 +8,7 @@ package emu
 //
 // Only facts established there are changed; everything else (media strings,
 // poe_caps, radio_caps, is_uplink flags, firmware version) stays as upstream
-// had it and is listed as unverified in docs/10-implementation-notes.md.
+// had it and is listed as unverified in docs/10b-implementation-notes.md.
 
 import (
 	"embed"

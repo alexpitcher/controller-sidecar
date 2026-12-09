@@ -5,7 +5,7 @@ type: finding
 subject: MEDIUM: AP backup filename can overwrite another backup within the same second
 date: 2026-11-22
 status: closed
-refs: docs/10-implementation-notes.md
+refs: docs/10b-implementation-notes.md
 ---
 Reported by chatgpt-gpt-6.
 

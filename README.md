@@ -1,32 +1,38 @@
 # controller-sidecar
 
-Make non-UniFi network gear show up as **adopted UniFi devices**, without touching its firmware and without sending user traffic anywhere.
+[![Release](https://img.shields.io/github/v/release/alexpitcher/controller-sidecar)](https://github.com/alexpitcher/controller-sidecar/releases/latest)
+[![CI](https://github.com/alexpitcher/controller-sidecar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alexpitcher/controller-sidecar/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/github/license/alexpitcher/controller-sidecar)](LICENSE)
 
-controller-sidecar is a small container (a single static Go binary) that runs on a Linux host. It reads a switch or access point through the vendor's own API, speaks the UniFi inform protocol to your UniFi Network controller as if it were a UniFi device, and reports the real device's ports, PoE, radios, clients and health. In the other direction it can turn changes you make in the UniFi UI into writes on the real device, with a dry run, a read-back check, a revert and an audit log for every write.
+Show an **Aruba CX switch** and **Juniper Mist access points** in your **UniFi Network** controller as adopted UniFi devices, with their real ports, PoE, radios and clients. Nothing is flashed or installed on the devices, and no user traffic passes through it.
 
-Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper Mist access points** (Mist cloud API). The vendor code sits behind connector contracts, so another vendor is a new connector, not a rewrite ([docs/23](docs/23-connector-architecture.md), [docs/25](docs/25-adding-a-connector.md)). Only those two have been proven.
+controller-sidecar is one small container. It reads each device through its vendor's own API and speaks the UniFi inform protocol to your controller as a virtual UniFi switch and access point. Optionally, changes you make in the UniFi UI are written back to the real device, inside a narrow, audited scope.
 
-> **Status: experimental.** It runs unattended against real hardware and real UniFi Network controllers in the author's lab: both personas were adopted on 10.6.109 and 11.1.61, and 11.1.61 is the only version `doctor` reports as verified ([docs/24](docs/24-support-matrix.md)). It is not a supported product. Read [what is verified](docs/19-verification-debt.md) and [what is not real yet](docs/22-production-readiness.md) before you rely on it, and **do not point it at a controller you cannot afford to disturb**.
+> [!WARNING]
+> **Experimental.** It runs unattended against real hardware in the author's lab and home, but it is not a supported product. It adds two devices to your controller: do not point it at a controller you cannot afford to disturb. See [what is proven](#what-is-proven).
 
-## What works
+## Features
 
-- **Adoption.** A switch persona and an AP persona adopt, stay connected through restarts and controller outages, and can be forgotten and re-adopted.
-- **Read.** Port layout, link state, speed, PoE, counters, MAC table and LLDP neighbours from the switch; radios, channels, clients (with signal, band, hostname and IP) and WLANs from the AP. The controller UI shows them as a native UniFi switch and AP, including the topology line between them.
-- **Write from UniFi (optional, off by default).** Port name, PoE, speed, admin state, VLAN access and trunks on the switch; radio channel, power, width and enable/disable, Wi-Fi networks, LED, locate and client block on the AP. Writes are limited to an explicit scope, dry-run first, verified by read-back, reversible, and refused if they cannot be audited. Drift between UniFi and the device is logged, never silently overwritten.
-- **Persona selection.** The AP persona is chosen from your real AP model by a table ([docs/24](docs/24-support-matrix.md)) that never pairs an AP with a newer Wi-Fi generation or a radio it lacks. Persona facts carry their provenance ([docs/27](docs/27-persona-facts.md)).
-- **Observability.** `/metrics` and `/healthz` on loopback, structured logs, an append-only audit log.
+- **Adoption.** A switch and an access point appear as pending UniFi devices, adopt, and stay connected through restarts and controller outages.
+- **Read.** Ports, link state, speed, PoE, counters, MAC table and LLDP from the switch; radios, channels, clients and Wi-Fi networks from the access point; the topology line between them.
+- **Write from UniFi (optional, off by default).** Port name, PoE, speed, admin state and VLANs on the switch; radio channel, power, width, Wi-Fi networks, LED and client block on the access point. Every write is dry-run first, audited, read back and reversible.
+- **Either device on its own.** A switch, an access point, or both.
+- **Observable.** `/healthz` and `/metrics` on loopback, structured logs, a `doctor` command that names the fix for each failure.
 
-## Run it (Docker Compose)
+## Requirements
 
-controller-sidecar ships as a container: one static binary on a distroless, non-root, read-only image, published for amd64 and arm64 at `ghcr.io/alexpitcher/controller-sidecar`. It needs a Linux host with Docker Engine and Compose v2 or v5 that can reach the controller (8080) and whichever of the switch (HTTPS, 443) and Mist's cloud you use. Reading needs no more than that. For writes, the service must also know which switch port leads back to its host: it learns that from the switch's MAC table when the host is on a network the switch carries, and otherwise you name the port in `SIDECAR_UPLINK_PORTS`. Only a host on the switch's own network has been tested.
+| | |
+|---|---|
+| Host | Linux, amd64 or arm64, with Docker Engine and Compose v2 or v5. Host networking is required, so Docker Desktop on macOS or Windows will not work. |
+| Controller | UniFi Network, reachable on port 8080. 11.1.61 is the verified version. |
+| Switch (optional) | Aruba CX with the REST API enabled, serving REST v10.17 or v10.18, and a user for the service. Proven on a 6300M. |
+| Access point (optional) | A Juniper Mist AP, a Mist API token, and the AP's MAC address. |
 
-You can show a switch, an access point, or both. **Before you start**, on the switch (if you have one) and the controller:
+Other models and versions: [support matrix](docs/24-support-matrix.md).
 
-- The switch's REST API is enabled on the VRF the host reaches (`https-server vrf mgmt`, or yours), and it serves REST v10.17 or v10.18 (open `https://<switch>/rest` to see); other versions are refused.
-- A switch user exists for the service. The example uses one named `monitor`: create it, or put your own user's name in. Read-only rights are enough until you choose a write mode.
-- Decide which controller this is. Most homes have one controller and it runs the real network: that is `production`. `isolated` is for a separate test controller. The two differ in what may be written, not in what is shown; with `SIDECAR_WRITE_MODE: "read-only"` neither writes anything to your devices. Either way two new devices appear in that controller, so read the status note above first.
+## Quick start
 
-Save this as `compose.yaml`, fill in the `environment:` block, and run `docker compose up -d`. There is nothing to prepare on the host and no config file.
+**1. Save this as `compose.yaml`** in an empty directory and fill in the `environment:` block.
 
 ```yaml
 name: controller-sidecar
@@ -66,69 +72,64 @@ volumes:
   state:
 ```
 
+`SIDECAR_CONTROLLER_KIND` has no default. If you have one controller and it runs your network, it is `production`; `isolated` is for a separate test controller. With `SIDECAR_WRITE_MODE: "read-only"` nothing is written to your devices either way.
+
+**2. Start it and read the log.**
+
 ```sh
 sudo docker compose up -d
-sudo docker compose logs controller-sidecar      # first start: prints the switch's certificate fingerprint
+sudo docker compose logs controller-sidecar
 ```
 
-**With a switch, the first start stops on purpose.** With `SIDECAR_SWITCH_CERT_SHA256` empty the service trusts nothing: the log shows the certificate the switch presented and its SHA-256 fingerprint. Compare it with the switch's own certificate ([docs/22-container](docs/22-container.md) has the two commands that were checked on a real switch), paste it into the Compose file and run `docker compose up -d` again. Until then the container keeps restarting and repeating the message.
+**3. Trust the switch's certificate** (skip this without a switch). The first start stops on purpose: the log shows the certificate the switch presented and its SHA-256 fingerprint. [Check it against the switch](docs/22-container.md#install), paste it into `SIDECAR_SWITCH_CERT_SHA256`, and run `sudo docker compose up -d` again.
+
+**4. Adopt the devices.** In UniFi Network, open **Devices**: the switch and the access point appear as pending. Click **Adopt** on each.
+
+**5. Check it.**
 
 ```sh
 sudo docker compose exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 ```
 
-All variables, secrets from files (`SIDECAR_SWITCH_PASSWORD_FILE`, `SIDECAR_MIST_TOKEN_FILE`) and building from source are in [docs/22-container](docs/22-container.md).
+Keep the `state` volume: it holds the identity of the two virtual devices, and deleting it means adopting them again.
 
-The new devices appear as pending in the controller's Devices page; adopt them. Things to know before you run it:
-
-- **Host networking is required.** The service learns which switch port faces its host by looking for the host's own MAC and its gateway's MAC in the switch's MAC table, and presents the host's own address to the controller; a bridge network would hide both behind NAT. So the container has no `ports:`, and `/healthz` and `/metrics` listen on the host's `127.0.0.1:9109`.
-- **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change. It also holds a copy of the settings, including the secrets, rebuilt from the environment at every start.
-- **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image.
-- **What has been run.** As the pre-release 0.2.0-alpha.1, in the lab, read-only, against an Aruba CX (REST v10.17), a Mist AP45 and an isolated UniFi Network 11.1.61 controller: configuration from the environment, the fingerprint step, both devices adopted and `healthy`, a restart with the same identity, and an access point on its own. On the author's home network the same pre-release runs under systemd with a config file, in production mode. Not yet run from an environment-configured container: production mode and the write modes. The published image has been pulled and started, not run against devices. Evidence: [docs/11](docs/11-evidence-log.md).
-
-### Without a container
-
-A systemd install is the alternative. Download `controller-sidecar-linux-amd64` or `-arm64` and `SHA256SUMS` from the release, check them (`sha256sum -c SHA256SUMS --ignore-missing`), then:
-
-```sh
-chmod +x controller-sidecar-linux-amd64
-sudo ./controller-sidecar-linux-amd64 setup     # interactive, same questions
-sudo controller-sidecar doctor                   # checks everything and tells you the fix for each failure
-```
-
-See [docs/18](docs/18-install-and-run.md) and [docs/21](docs/21-production-runbook.md). Build from source with Go 1.24 or newer: `make dist` writes both binaries and a checksum file to `dist/`.
+Every setting, secrets from files, building from source and troubleshooting: [docs/22-container](docs/22-container.md). Without Docker: download the binary from the [latest release](https://github.com/alexpitcher/controller-sidecar/releases/latest) and run `sudo ./controller-sidecar-linux-amd64 setup` ([docs/18](docs/18-install-and-run.md)).
 
 ## How it stays safe
 
-- **Read-only by default.** The sources are queried with GET only; a transport allowlist enforces it. Writes need explicit acknowledgements, an enabled scope, and pass through one guard per kind of write.
-- **No spoofing on the wire.** It never sends synthetic LLDP, never fakes a physical MAC, never reflashes or reboots a device, and never touches the uplink or management path.
-- **A controller it will not talk to.** Controllers listed as production are refused outright; public addresses are refused unless you say otherwise.
-- **No residue.** `make ci` includes an identifier and secret scan, and `scan-identifiers -history` proves your own denylisted values are in no file and no commit.
+- **Read-only by default.** Devices are queried with GET only, enforced by a transport allowlist. Writes need an explicit write mode and pass through one guard.
+- **A narrow write scope.** Never the uplink or the management path, LAG ports, firmware, reboot, reset or routing. Details: [production runbook](docs/21-production-runbook.md).
+- **Nothing spoofed on the wire.** No synthetic LLDP, no faked physical MAC.
+- **Certificates are always checked.** The switch is trusted by a fingerprint you confirm; checking is never switched off.
+- **Hardened container.** Non-root, read-only root filesystem, all capabilities dropped, no secrets in the image.
 
-## Configuration
-
-In a container, `SIDECAR_*` environment variables ([docs/22-container](docs/22-container.md)). Without one, the `setup` command asks the same questions and writes a config file; `config.example.yaml` (production-style) and `config.lab.example.yaml` (isolated test controller) are annotated examples of it. Either way secrets end up in `0600` files that the config only names.
-
-## Documentation
+## What is proven
 
 | | |
 |---|---|
-| [docs/03](docs/03-personas.md), [04](docs/04-architecture.md), [05](docs/05-unifi-protocol.md) | personas, architecture, the UniFi inform protocol |
-| [docs/16](docs/16-switch-data-map.md), [15](docs/15-controller-commands.md), [26](docs/26-ap-unprocessed-inputs.md) | what each side reports, what the controller sends |
-| [docs/23](docs/23-connector-architecture.md), [25](docs/25-adding-a-connector.md) | connectors and how to add one |
-| [docs/24](docs/24-support-matrix.md), [27](docs/27-persona-facts.md) | support matrix and persona facts with provenance |
-| [docs/19](docs/19-verification-debt.md), [22](docs/22-production-readiness.md) | what is verified, what is not |
-| [docs/10-decisions](docs/10-decisions.md), [11](docs/11-evidence-log.md) | decisions and the evidence log |
+| Lab, release 0.2.0-alpha.1, read-only | Aruba CX (REST v10.17), Mist AP45, isolated UniFi Network 11.1.61: settings from the environment, the fingerprint step, both devices adopted and healthy, same identity after a restart, an access point on its own. |
+| Home network, same pre-release | systemd with a config file, production mode, an Aruba CX 6300M (REST v10.18) and a Mist AP47. |
+| Not yet run | Production mode and the write modes from an environment-configured container. The published image has been pulled and started, not run against devices. |
 
-## Development
+Known issues are in the [issue tracker](https://github.com/alexpitcher/controller-sidecar/issues). Every hardware run is recorded with its command and commit in the [evidence log](docs/11-evidence-log.md); see also [what is verified](docs/19-verification-debt.md) and [what is not real yet](docs/22b-production-readiness.md).
+
+## Documentation
+
+The [documentation index](docs/README.md) lists everything. The most used:
+
+- [Container install and all settings](docs/22-container.md)
+- [Support matrix](docs/24-support-matrix.md)
+- [Running against a real network](docs/21-production-runbook.md)
+- [Architecture](docs/04-architecture.md) and [adding a vendor](docs/25-adding-a-connector.md)
+
+## Contributing
+
+Bug reports, hardware reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security problems go through [SECURITY.md](SECURITY.md). [AGENTS.md](AGENTS.md) is the guide to the code.
 
 ```sh
-make ci        # gofmt, vet, race tests, identifier/secret scan, inbox check
-go run ./cmd/controller-sidecar --help
+make ci        # gofmt, vet, race tests, identifier/secret scan; needs Go 1.24 or newer
 ```
-
-[AGENTS.md](AGENTS.md) is the guide to the repository, to adding a switch or WLAN source, and to the contributor rules. Fixtures under `testdata/` are scrubbed and carry provenance; never commit a real MAC, serial, address, SSID or token.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The emulator core derives from [unifi-emu](internal/emu/FORK.md), also MIT; its notice is in `internal/emu/LICENSE.upstream`. Not affiliated with or endorsed by Ubiquiti, HPE, Aruba or Juniper.
+MIT. See [LICENSE](LICENSE).
