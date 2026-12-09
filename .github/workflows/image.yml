@@ -35,7 +35,7 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-          # A pre-release (v0.2.0-rc.1) is published under its own tag only: it never moves :latest.
+          # A pre-release (v0.2.0-alpha.1) is published under its own tag only: it never moves :latest.
           {
             echo "tags<<EOF"
             echo "ghcr.io/alexpitcher/controller-sidecar:${TAG#v}"

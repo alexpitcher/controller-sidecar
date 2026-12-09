@@ -33,7 +33,7 @@ name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0-rc.1
+    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0-alpha.1
     network_mode: host          # required, see below
     restart: unless-stopped
     read_only: true
@@ -84,7 +84,7 @@ The new devices appear as pending in the controller's Devices page; adopt them. 
 - **Host networking is required.** The service learns which switch port faces its host by looking for the host's own MAC and its gateway's MAC in the switch's MAC table, and presents the host's own address to the controller; a bridge network would hide both behind NAT. So the container has no `ports:`, and `/healthz` and `/metrics` listen on the host's `127.0.0.1:9109`.
 - **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change. It also holds a copy of the settings, including the secrets, rebuilt from the environment at every start.
 - **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image.
-- **What has been run.** With a config file written by the interactive `setup` (still supported, [docs/22-container](docs/22-container.md)): a local build, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3. Environment configuration and an access point without a switch are new in 0.2.0-rc.1: both are covered by tests (the AP alone adopts against the test controller used by the test suite) and the fingerprint step has been run in the image, but neither has yet been run against a real switch, Mist or UniFi controller. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
+- **What has been run.** With a config file written by the interactive `setup` (still supported, [docs/22-container](docs/22-container.md)): a local build, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3. Environment configuration and an access point without a switch are new in 0.2.0-alpha.1: both are covered by tests (the AP alone adopts against the test controller used by the test suite) and the fingerprint step has been run in the image, but neither has yet been run against a real switch, Mist or UniFi controller. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
 
 ### Without a container
 
