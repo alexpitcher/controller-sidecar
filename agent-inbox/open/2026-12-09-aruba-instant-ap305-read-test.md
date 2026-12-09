@@ -1,0 +1,80 @@
+---
+from: dev-agent
+type: request
+subject: Read-only test of the aruba-instant connector on the lab AP-305 (Instant mode) and the isolated controller
+date: 2026-12-09
+status: open
+to: lab-tester
+refs: docs/30-aruba-access-points.md
+---
+**Do not start until the lab's own coordinator says the test may start, and says which of the changes in "Before the test" the lab owner has agreed and who makes them.** The owner has agreed to the AP-305's use for a read-only test, not yet to any change on it. The tester makes no change to the AP: where a step meets a prompt or a setting that would need one, stop and report.
+
+Nothing here has run on a real access point. The connector is built from documentation (docs/30); the point is to find where that documentation is wrong for this AP and build. A FAIL with the exact text is as useful as a PASS.
+
+Build: the integration branch `origin/next`, at or after the commit that contains this note. This is the 0.3.0 alpha; no tag and no image exists for it. **Not `main`: main does not contain the connector.**
+
+```sh
+git fetch origin && git checkout --detach origin/next
+go build -ldflags "-X main.version=0.3.0-alpha.1+$(git rev-parse --short HEAD)" -o controller-sidecar ./cmd/controller-sidecar
+./controller-sidecar version        # expected: controller-sidecar 0.3.0-alpha.1+<short sha>; record it
+```
+
+## Before the test (the lab owner's decisions, through the lab coordinator)
+
+| # | Change on the AP | Needed for | Status |
+|---|---|---|---|
+| C1 | Enable the REST API: `configure terminal`, `allow-rest-api`, `end`, `commit apply`. Undo: `no allow-rest-api`, `end`, `commit apply` | every step from 3 on | awaiting the owner |
+| C2 | A new admin password, only if the AP forces one at first sign-in | signing in at all | awaiting the owner |
+| C3 | A country code, only if the AP asks for one at first sign-in | radios broadcasting: steps 6 and 7 | awaiting the owner |
+| C4 | Optional: one WPA2 Wi-Fi network whose name starts `hpen-test-`, and one lab client joined to it | step 7 | awaiting the owner |
+
+Network path, no device change: TCP 4343 and SSH from the test host to the AP.
+
+## Everything the test sends to the AP; send nothing else
+
+- CLI over SSH, sign-in and these only: `show version`, `show aps`, `show stats ap <the AP's own address>`, `show clients`, `show network`, `show running-config | include rest` (if the pipe is not accepted, record that and do not run the whole configuration to a file).
+- TLS handshakes from the test host with `openssl s_client` (step 2): no request is sent over them.
+- By the sidecar: `POST /rest/login`, `GET /rest/show-cmd` for `show aps`, `show stats ap <address>`, `show clients`, `show client debug`, `show clients debug`, `show network`, `show version` (in step 3 also `show running-config`, of which only keywords are printed), and `POST /rest/logout` at stop. In step 5 the GETs repeat every 60 s.
+
+## Config
+
+Copy `config.lab.example.yaml` to a local file outside Git. Set `controller.inform_url` to the ISOLATED controller, `personas.ap.unifi_model: "auto"`, and replace the `sources:` block with:
+
+```yaml
+sources:
+  devices:
+    - type: aruba-instant
+      enabled: true
+      base_url: "https://<AP address>:4343"
+      username: "admin"
+      credential_ref: "file:<path of the 0600 password file on the test host>"
+      pinned_cert_sha256: "<from step 2>"
+      settings:
+        ap_ip: "<AP address, exactly as show aps prints it, without any trailing *>"
+```
+
+The password file holds the admin password on its first line. On a factory-default AP the manufacturer's guide gives that as the AP's serial number (Instant 8.5 and later): it is an identifier, so it lives only in that file and is never pasted. Certificate trust: the connector never disables checking; `pinned_cert_sha256` makes it accept exactly that one certificate, and the password is sent only after that check.
+
+## Steps
+
+Record PASS / FAIL / not observed per step, with identifiers removed (no addresses, MACs, serials, AP or host names, network names, client names). The AP's address is a lab identifier: it goes in the local config only.
+
+1. Sign in to the AP's CLI over SSH. Record, without answering them: every prompt that appears before the command prompt (a forced password change, a country code). **STOP at any such prompt unless the lab coordinator has passed on the owner's answer for it (C2, C3).** Then `show version`. Expected: model 305, an Instant 8.x version. Record the version; **STOP if it is below 8.5.0.0** (no REST API). Then `show running-config | include rest`. Expected after C1: a line `allow-rest-api`. If it is absent, C1 has not been made: stop and report; do not make it.
+2. From the test host: `openssl s_client -connect <AP address>:4343 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`. Record that a fingerprint was returned (not the value) and put it in the config. STOP if nothing answers on 4343.
+3. `./controller-sidecar probe-shape -config <file> -ack-read-only-access -aruba "show aps,show stats ap,show clients,show client debug,show clients debug,show network,show version,show running-config"`. Expected: per command, the tables it found (title, row count, column names), `key "..."` lines, and for the running configuration keyword lines with arguments replaced by `<arg>`; exactly one of the two debug spellings may be refused by the AP. The output is built to carry no values; read it once for anything that looks like a name, address or serial before pasting, then paste it whole. Failures to report exactly:
+   - a login error naming the REST API as not enabled: C1 is missing; stop.
+   - a certificate error: report it and stop.
+   - `N other line(s), not shown` under a command that should have a table: the table did not parse. Report it; that is the finding this step exists for.
+4. `./controller-sidecar run -config <file> -state-dir <new empty dir> -ap-ip <an unused address on the test VLAN that the persona reports as its own> -metrics-addr off -ack-isolated-controller -ack-read-only-access`. Expected in the first lines: `AP persona chosen from the hardware (aruba-instant reports AP-305, bands [...])` naming `UniFi AP-nanoHD`, and the banner `access point only`. Record the bands. If it stops with an error, paste it with identifiers removed and stop.
+5. Adopt the new device on the isolated controller and leave the run going for 30 minutes. Expected: adopted, continuously connected, no `poll failed` line. Paste every distinct `ap render warning`, `aruba-instant` warning and `poll failed` line, identifiers removed.
+6. Within a minute of a poll, on the AP: `show aps` and `show stats ap <address>`. Compare with the persona's radios on the controller: per band, channel and width agree, or the two values. Not observed if the radios are not broadcasting (no country code).
+7. Only with C4: with the lab client joined to the test network, `show clients` on the AP. Expected within two polls (2 minutes): the client appears under the persona, on the band the AP's channel implies, on the test network, and that network shows as broadcast on that band. Record what the controller shows for the client's signal.
+8. Stop the run with Ctrl-C. Expected: it exits within a few seconds. Then start step 3's command once more with only `show version`: expected to work (the earlier session was logged out, so no session limit is in the way). The AP offers no documented list of REST sessions, so "logged out" is otherwise not observed.
+
+Also wanted for the write question (docs/30, "Writes: not built, and why"), read-only for the tester: if, and only if, the lab owner chooses to set and then clear a static 5 GHz channel on the AP's own CLI himself (`a-channel <channel> <power>`), run step 3 with only `show running-config` before, after setting, and after clearing, and paste the three outputs. The tester does not run `a-channel`.
+
+## Stop conditions
+
+The controller is not the isolated one; any request other than those listed would be needed; a prompt or setting needs a change the coordinator has not passed on; login is refused; three polls in a row fail; the AP's own management becomes unresponsive during step 5 (say what was seen); any secret or identifier about to be pasted.
+
+Results go to docs/11-evidence-log.md and answer docs/19 V19 and V21 for the AP-305 in Instant mode only. The AP-315 and the controller-managed reader (V20) stay unverified.
