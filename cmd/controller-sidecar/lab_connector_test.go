@@ -414,7 +414,7 @@ func TestThe1820IsReadOnly(t *testing.T) {
 	if err := probeSwitch(t.Context(), r, "", &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"hp1910: part number J9979A, 8 access + 0 cage ports, PoE no", "(USL8LP)", "from the pairing table"} {
+	for _, want := range []string{"hp1910: part number J9979A, 8 access + 0 cage ports, PoE no", "(USWED98)", "from the pairing table"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, out.String())
 		}
