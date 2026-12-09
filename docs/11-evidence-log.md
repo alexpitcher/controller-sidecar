@@ -904,7 +904,7 @@ Follow-up in the commit after `56f7696`: a fake shaped like the observed unit an
 
 ### 2026-12-09: HP 1910-24G, a third party's report (not observed by this project)
 
-Reported by the agent of the owner of an HP 1910-24G on his own home network, from a read-only SNMPv2c walk it ran on its own initiative; relayed by the Nokia Beacon session and the coordinating session. **Nobody in this project ran or saw it. Nothing is marked verified on it.**
+Reported by the agent of the owner of an HP 1910-24G on his own home network, from a read-only SNMPv2c walk it ran on its own initiative; relayed by the Nokia Beacon session and the coordinating session. Its agent later disclosed that the walk used the switch's read-write community (get and walk requests only, no set), before the test pack existed; the owner has since added a read-only community, and the pack's Stage A is to be a fresh run with that one, reusing nothing from this walk. **Nobody in this project ran or saw it. Nothing is marked verified on it.**
 
 Reported: Comware 5.20, Release 1519P06. ifTable/ifXTable 30 rows, of which 28 are bridge ports (24 copper + 4 SFP) and the rest logical interfaces; ifAlias and ifHighSpeed present. ENTITY-MIB entPhysical 39 rows. BRIDGE-MIB 28 base ports; dot1dTpFdb and dot1qTpFdb populated, the latter with the VLAN; dot1qPvid 28 rows; dot1qVlanStatic 4 VLANs. LLDP-MIB answers and the remote table is populated, but the local port table lists only 3 ports although neighbours are seen on others. The uplink device sends no LLDP. The web login has a captcha.
 
