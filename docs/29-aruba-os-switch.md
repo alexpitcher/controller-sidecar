@@ -1,6 +1,6 @@
 # ArubaOS-Switch (Aruba 2530): the `aos-s` connector
 
-**Status: built offline from documentation. Not run against any real switch.** Every statement below about what a 2530 returns is unverified until a row of [19-verification-debt](19-verification-debt.md) V15 to V18 passes. Read only; this connector has no write path.
+**Status: built offline from documentation. Not run against any real switch.** Every statement below about what a 2530 returns is unverified until a row of [19-verification-debt](19-verification-debt.md) V15 to V18 passes. Read only; this connector has no write path yet (writes follow once the read path has run on hardware).
 
 The Aruba 2530 runs ArubaOS-Switch (AOS-S, formerly ProVision), a different operating system from AOS-CX with a different REST API. `internal/aoss` reads it and returns the same vendor-neutral snapshot as the other switch connectors, so the persona, the port panel and the client view work the same way.
 
@@ -61,9 +61,23 @@ sources:
 Run with `lab -live-switch aos-s` or `run`.
 
 - **Version.** Never defaulted. Which versions firmware YA/YB.16.11 serves has not been observed.
-- **Login.** Omit `username` and `credential_ref` only for a switch with no user configured. An operator login is enough for everything read here, according to the guide; not observed.
-- **Transport.** HTTPS with a pinned certificate or `ca_file`. Whether the 2530 offers TLS 1.2 has not been observed. Plain HTTP is the switch's factory default and sends the password in clear text; it is refused unless `settings.allow_http: "true"` is set, which is for an isolated lab only.
+- **Login.** Any account: `username` plus the password file. Omit both only for a switch with no user configured. An operator login is enough for everything read here, according to the guide; not observed. If the switch refuses a GET for that account (401 or 403 even after a new login), the error names the path and the status. A refused required resource (`system/status/switch`, `ports`, `port-statistics`) fails the poll; a refused optional one (`system/status`, `ports/<id>/poe/stats`, `mac-table`, `lldp/remote-device`) is logged once and its data stays unknown. The old session is closed before each new login, so a refusal never uses up the switch's five sessions.
+- **Transport.** HTTPS. Certificate checking is never disabled: either `ca_file`, or `pinned_cert_sha256`, which trusts exactly the one certificate with that SHA-256 fingerprint (the same pin as AOS-CX, docs/10 D-045). Get the fingerprint from the host that will run the service, then have someone with console access confirm it is the switch's own certificate before using it:
+
+  ```sh
+  openssl s_client -connect <switch>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+  ```
+
+  Not observed on a 2530: that YA/YB.16.x offers TLS 1.2 (the minimum this client accepts), and which key exchange it offers. Go's TLS client no longer offers RSA key exchange by default; if the switch has nothing else, the handshake fails before any credential is sent, and that is a finding to report, not something to work around by hand. Plain HTTP is the switch's factory default and sends the password in clear text; it is refused unless `settings.allow_http: "true"` is set, which is for an isolated lab only.
 - **On the switch.** `show rest-interface` must report `REST Operational Status : Up`. Nothing is configured on the switch by this project.
+
+## First contact with a switch
+
+`probe-switch` reads the switch once through the connector, with no controller involved, and prints the part number, the port counts, the persona that would be chosen and one line per port. It prints no client address, neighbour name or host name.
+
+```sh
+controller-sidecar probe-switch -config <file> -type aos-s -ack-read-only-access
+```
 
 ## Models
 
@@ -71,6 +85,7 @@ Run with `lab -live-switch aos-s` or `run`.
 |---|---|---|---|
 | J9773A | 2530-24G-PoE+ | USW-Pro-HD-24-PoE (`USWED72`) | none |
 | J9776A | 2530-24G | USW-Pro-HD-24 (`USWED73`; the name for that code is inferred) | none |
-| any other AOS-S switch, for example J9854A | | chosen by port count and PoE, as for any switch without a row | none |
+| J9854A | 2530-24G-PoE+-2SFP+ | USW-Pro-24-PoE (`USLP24P`). Row built from a search-index excerpt of HPE's QuickSpecs (24 PoE+ ports, 195 W) and the product name (two SFP+); the document itself could not be fetched | none; this is the unit the lab will test |
+| any other AOS-S switch | | chosen by port count and PoE, as for any switch without a row | none |
 
 The persona's copper ports are multi-gigabit; the speed shown is what the real port negotiated.

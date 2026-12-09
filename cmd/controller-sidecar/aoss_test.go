@@ -12,11 +12,10 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 )
 
-// A sources.devices entry of type aos-s is enough to run against an
-// ArubaOS-Switch: the reader is built from config, and the persona comes from
-// the pairing table through the part number the switch reports (synthetic
-// 2530-24G-PoE+ fixture, served without a login as a switch with no user does).
-func TestAnAOSSwitchIsSelectedFromConfigAndPairedBySKU(t *testing.T) {
+// fakeAOSS serves the synthetic 2530-24G-PoE+ fixture without a login, as a
+// switch with no user configured does.
+func fakeAOSS(t *testing.T) *httptest.Server {
+	t.Helper()
 	b, err := os.ReadFile("../../testdata/aoss/synthetic-2530-24g-poep.json")
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +32,16 @@ func TestAnAOSSwitchIsSelectedFromConfigAndPairedBySKU(t *testing.T) {
 		}
 		_, _ = w.Write(body)
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// A sources.devices entry of type aos-s is enough to run against an
+// ArubaOS-Switch: the reader is built from config, and the persona comes from
+// the pairing table through the part number the switch reports (synthetic
+// 2530-24G-PoE+ fixture).
+func TestAnAOSSwitchIsSelectedFromConfigAndPairedBySKU(t *testing.T) {
+	srv := fakeAOSS(t)
 
 	ex, err := os.ReadFile("../../config.lab.example.yaml")
 	if err != nil {
@@ -72,5 +80,44 @@ func TestAOSSFactoryNamesWhatIsMissing(t *testing.T) {
 	r, err := connector.NewSwitch(t.Context(), "aos-s", connector.Settings{"base_url": "https://192.0.2.20", "api_version": "v4", "username": "u", "secret": "p\n"})
 	if err != nil || r.Vendor() != "aos-s" {
 		t.Fatalf("%v", err)
+	}
+}
+
+// probe-switch prints what the connector read, and no client identifier.
+func TestProbeSwitchPrintsStateWithoutClientIdentifiers(t *testing.T) {
+	srv := fakeAOSS(t)
+	r, err := connector.NewSwitch(t.Context(), "aos-s", connector.Settings{"base_url": srv.URL, "api_version": "v4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close(t.Context())
+	var out strings.Builder
+	if err := probeSwitch(t.Context(), r, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{
+		"aos-s: part number J9773A, 24 access + 4 cage ports, PoE yes",
+		"persona: USW-Pro-HD-24-PoE (USWED72)",
+		"MAC table: read, 3 address(es) on 3 port(s); LLDP: read, 2 neighbour(s)",
+		"uptime: not read",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	var p1 string
+	for _, l := range strings.Split(got, "\n") {
+		if strings.HasPrefix(l, "1 ") {
+			p1 = strings.Join(strings.Fields(l), " ")
+		}
+	}
+	if p1 != "1 access up up 1000 full delivering 6.2 54.1 64000 150000 2 0 -" {
+		t.Errorf("port 1 line: %q", p1)
+	}
+	for _, leak := range []string{"02:00:5e", "02005e", "synthetic-ap", "synthetic-2530", "192.0.2."} {
+		if strings.Contains(got, leak) {
+			t.Errorf("client or device identifier %q in the probe output", leak)
+		}
 	}
 }
