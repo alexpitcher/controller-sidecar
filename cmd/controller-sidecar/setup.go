@@ -17,8 +17,6 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/setup"
 )
 
@@ -69,27 +67,9 @@ func setupMain(args []string, out io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	in := bufio.NewReader(os.Stdin)
-	env := setup.Env{
-		In: in, Out: out, ConfigDir: *dir,
-		ReadSecret:       func(p string) (string, error) { return readSecret(in, out, p) },
-		FetchFingerprint: aoscx.FetchLeafFingerprint,
-		CXPorts:          setup.CXPortsViaREST,
-		CXVersion:        aoscx.DiscoverVersion,
-		MistSites: func(ctx context.Context, base, tok string) ([]mist.Site, error) {
-			d, err := mist.NewDiscoverer(base, tok, nil)
-			if err != nil {
-				return nil, err
-			}
-			return d.Sites(ctx)
-		},
-		MistAPs: func(ctx context.Context, base, tok, site string) ([]mist.AP, error) {
-			d, err := mist.NewDiscoverer(base, tok, nil)
-			if err != nil {
-				return nil, err
-			}
-			return d.APs(ctx, site)
-		},
-	}
+	env := discovery()
+	env.In, env.Out, env.ConfigDir = in, out, *dir
+	env.ReadSecret = func(p string) (string, error) { return readSecret(in, out, p) }
 	// A prompt blocks on a read that a cancelled context cannot interrupt, so Ctrl-C
 	// (or SIGTERM) used to look ignored (lab tester, 2026-12-08). Until the answers are
 	// complete, a signal ends setup: typing is shown again, and nothing has been written.

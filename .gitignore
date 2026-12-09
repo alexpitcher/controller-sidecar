@@ -8,3 +8,6 @@ state/
 *.pcap
 /bin/
 dist
+
+# container settings (deploy/container/compose.yaml)
+.env

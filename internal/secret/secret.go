@@ -1,5 +1,6 @@
 // Package secret reads credentials from files named by "file:<path>"
-// references, never from config values, flags or the environment.
+// references, never from config values or flags. Environment configuration
+// (internal/setup FromEnv) writes its secrets to such files first.
 package secret
 
 import (

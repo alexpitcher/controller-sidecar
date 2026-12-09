@@ -19,4 +19,6 @@ COPY --from=build --chown=65532:65532 /out/etc /etc/controller-sidecar
 ENV STATE_DIRECTORY=/var/lib/controller-sidecar
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/controller-sidecar"]
-CMD ["run", "-config", "/etc/controller-sidecar/config.yaml"]
+# Configuration: SIDECAR_* environment variables, or a config.yaml written by `setup`
+# and mounted at /etc/controller-sidecar (docs/22-container.md).
+CMD ["run"]

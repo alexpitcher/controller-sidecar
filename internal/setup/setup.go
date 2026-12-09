@@ -69,7 +69,8 @@ type Result struct {
 	MistSecretPath    string
 	ConfigPath        string
 	ManagementVLANs   []int
-	APIKey, APIPin    string // optional: rename the two persona devices (production only)
+	UplinkPorts       []string // real ports facing the gateway (environment configuration; the wizard does not ask)
+	APIKey, APIPin    string   // optional: rename the two persona devices (production only)
 	APIKeyPath        string
 	NotesForTheReader []string
 }
@@ -547,6 +548,9 @@ personas:
     unifi_model: "auto"
     real_vendor: "hpe-aruba"
     real_model: "{{.SwitchRealModel}}"
+{{- if .UplinkPorts}}
+    uplink_ports: [{{range $i, $p := .UplinkPorts}}{{if $i}}, {{end}}"{{$p}}"{{end}}]
+{{- end}}
 {{- if .ManagementVLANs}}
     management_vlans: [{{range $i, $v := .ManagementVLANs}}{{if $i}}, {{end}}{{$v}}{{end}}]
 {{- end}}

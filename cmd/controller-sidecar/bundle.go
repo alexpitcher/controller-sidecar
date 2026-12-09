@@ -63,9 +63,9 @@ func filterLog(text string) string {
 func bundleMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("bundle", flag.ContinueOnError)
 	fs.SetOutput(out)
-	cfgPath := fs.String("config", "/etc/controller-sidecar/config.yaml", "the config written by setup")
+	cfgPath := fs.String("config", defaultConfigPath(), "the config written by setup, or built from the SIDECAR_* environment by the running service")
 	hours := fs.Int("hours", 6, "how many hours of service log to include")
-	stateDir := fs.String("state-dir", "/var/lib/controller-sidecar", "where the service keeps its audit log and journal")
+	stateDir := fs.String("state-dir", defaultStateDir(), "where the service keeps its audit log and journal")
 	logFile := fs.String("log", "", "read the service log from this file instead of journalctl (a service started from a shell)")
 	dest := fs.String("o", fmt.Sprintf("hpen-bundle-%s.txt", time.Now().Format("20060102-1504")), "file to write")
 	if err := fs.Parse(args); err != nil {

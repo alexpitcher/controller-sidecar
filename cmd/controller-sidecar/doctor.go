@@ -30,7 +30,7 @@ import (
 func doctorMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(out)
-	cfgPath := fs.String("config", "/etc/controller-sidecar/config.yaml", "the config written by setup")
+	cfgPath := fs.String("config", defaultConfigPath(), "the config written by setup, or built from the SIDECAR_* environment by the running service")
 	metrics := fs.String("metrics-addr", "127.0.0.1:9109", "where the running service answers /healthz")
 	if err := fs.Parse(args); err != nil {
 		return err

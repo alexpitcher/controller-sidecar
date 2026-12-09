@@ -52,7 +52,7 @@ type runFlags struct {
 func runMain(args []string) error {
 	var rf runFlags
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	fs.StringVar(&rf.Config, "config", "", "config file (mode: lab) with the live sources enabled")
+	fs.StringVar(&rf.Config, "config", "", "config file written by setup (default: built from SIDECAR_* environment variables when SIDECAR_CONTROLLER is set, else "+fileConfigPath+")")
 	fs.StringVar(&rf.StateDir, "state-dir", defaultStateDir(), "directory for adoption state and the identity seed (0700)")
 	fs.StringVar(&rf.MappingDir, "mapping-dir", "", "directory holding the port-translation manifests (default: the copy built into the binary)")
 	fs.StringVar(&rf.DeviceIP, "device-ip", "", "IP address the emulated switch reports (required)")
@@ -69,8 +69,11 @@ func runMain(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if rf.Config == "" {
-		return errors.New("-config is required")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var err error
+	if rf.Config, err = resolveRunConfig(ctx, rf.Config, rf.StateDir, discovery(), os.Getenv); err != nil {
+		return err
 	}
 	cfg, err := config.Load(rf.Config)
 	if err != nil {
@@ -92,8 +95,6 @@ func runMain(args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	return runLab(ctx, o, os.Stdout)
 }
 

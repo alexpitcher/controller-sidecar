@@ -6,3 +6,5 @@ local.yaml
 aoscx-password
 mist-token
 unifi-api-key
+.env
+**/.env

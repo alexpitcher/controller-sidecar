@@ -3,53 +3,91 @@
 The container is the primary way to run controller-sidecar; `docs/21-production-runbook.md` covers the systemd alternative. **Status (2026-12-08): the lab tester ran it start to finish, from these docs only, on a real Docker Engine 29.1.3 (Ubuntu `docker.io`, rootful) with Compose 2.40.3: build, `setup` to the end with hidden secrets and the switch's REST version discovery (v10.17), `up -d`, a graceful `docker compose restart`, read-only root and no capabilities (0 errors), the same identity across restart, stop and up, and a host reboot, and the container coming back by itself. It also ran on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1. Not yet seen: `healthy`, because the test devices were never adopted (`/healthz` is 503 until they are).**
 
 ## Requirements
-- **Docker and Compose are yours to install** (on Ubuntu: `sudo apt install docker.io docker-compose-v2`; on other systems follow Docker's own instructions). Every `docker` command below needs `sudo`, or your user in the `docker` group; without one of them the first `docker compose pull` fails with `permission denied ... Docker daemon socket`.
+- **Docker and Compose are yours to install** (on Ubuntu: `sudo apt install docker.io docker-compose-v2`; on other systems follow Docker's own instructions). Every `docker` command below needs `sudo`, or your user in the `docker` group; without one of them the first `docker compose up` fails with `permission denied ... Docker daemon socket`.
 - **Only when you build from source: BuildKit is recommended, not required.** Docker 23+ has it by default; Ubuntu's `docker.io` packages build without the `buildx` plugin and Compose prints a warning (`configured to build using Bake, but buildx isn't installed`) that can be ignored. Without BuildKit `COPY --chmod` is ignored; the service tightens its own state directory to 0700 if that happens.
 - Linux host (amd64 or arm64), Docker Engine with **Compose v2 or v5** (`docker compose version`). The file has no `version:` key and uses only keys common to both.
-- The host can reach the controller (8080), the switch (443) and Mist's cloud. That is all the read path uses (directed HTTP only, no discovery broadcasts). For writes the service must know which switch port leads back to this host: it looks for the host's MAC and its default gateway's MAC in the switch's MAC table, and on a production or lab-owned switch writes are held until one is found. On a host the switch does not carry (routed from elsewhere), set `personas.switch.uplink_ports` instead. Every run recorded here had the host on the switch's own network; a routed host is untested.
+- The host can reach the controller (8080), the switch (443) and Mist's cloud. That is all the read path uses (directed HTTP only, no discovery broadcasts). For writes the service must know which switch port leads back to this host: it looks for the host's MAC and its default gateway's MAC in the switch's MAC table, and on a production or lab-owned switch writes are held until one is found. On a host the switch does not carry (routed from elsewhere), set `SIDECAR_UPLINK_PORTS` instead. Every run recorded here had the host on the switch's own network; a routed host is untested.
 
 ## Why host networking
 The service finds the switch port facing its host from the switch's MAC table, and presents the host's address to the controller. A bridge network would hide the host's identity behind NAT. So the service runs with `network_mode: host` (and therefore no `ports:`). `/healthz` and `/metrics` stay on the host's `127.0.0.1:9109`.
 
 ## Install
+Copy the `compose.yaml` from the README into an empty directory, fill in its `environment:` block and start it. Nothing is prepared on the host and there is no config file to write.
 ~~~sh
-git clone https://github.com/alexpitcher/controller-sidecar && cd controller-sidecar
-sudo install -d -m 0700 -o 65532 -g 65532 /etc/controller-sidecar      # uid 65532 = the image's non-root user
-# rootless Podman instead: podman unshare chown -R 65532:65532 /etc/controller-sidecar   (verified by the lab tester; `chown 0:0` does NOT work)
-# if the directory does not exist, Compose creates it owned by YOU, not uid 65532: create it first as above
-docker compose -f deploy/container/compose.yaml pull              # ghcr.io/alexpitcher/controller-sidecar:0.1.0, amd64 or arm64, no login needed
-docker compose -f deploy/container/compose.yaml run --rm setup    # same questions as the runbook; writes /etc/controller-sidecar
-docker compose -f deploy/container/compose.yaml up -d controller-sidecar
-docker compose -f deploy/container/compose.yaml exec controller-sidecar /usr/local/bin/controller-sidecar doctor
+docker compose up -d
+docker compose logs controller-sidecar      # first start: the switch's certificate fingerprint
+# check the fingerprint against the switch, set SIDECAR_SWITCH_CERT_SHA256, then:
+docker compose up -d
+docker compose exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 ~~~
-The repository is cloned only for the Compose file; the README has the same file without the `build:` block to copy instead, and with it the commands need no `-f`. `SIDECAR_VERSION` selects the release and defaults to 0.1.0; `sudo` drops exported variables, so with sudo write `sudo SIDECAR_VERSION=0.1.0 docker compose ...` on every command.
+Start with `SIDECAR_WRITE_MODE=read-only`, then `dry-run`, then `live`, as in the runbook.
+
+## Settings
+The service reads these at every start, discovers the rest (the switch's REST version; the access point's Mist site, model and address) and refuses to start, naming every problem at once, if something is missing or wrong. A refused start shows in `docker compose logs`; with `restart: unless-stopped` the container retries.
+
+| Variable | Needed | Meaning |
+|---|---|---|
+| `SIDECAR_CONTROLLER` | yes | Address of the UniFi controller. Setting it is what selects environment configuration. |
+| `SIDECAR_CONTROLLER_KIND` | yes | `isolated`: a test controller. `production`: the controller that runs your real network (production mode: the production write scope applies). There is no default; the service never guesses. |
+| `SIDECAR_PRODUCTION_CONTROLLERS` | no | With `isolated`: address(es) of your real controller, comma separated, which the service then refuses to ever inform. |
+| `SIDECAR_SWITCH_HOST` | yes | Address of the Aruba CX switch. |
+| `SIDECAR_SWITCH_USER` | no | Default `monitor`. A write mode needs a user that may write. |
+| `SIDECAR_SWITCH_PASSWORD` or `SIDECAR_SWITCH_PASSWORD_FILE` | yes | The password, or a file whose first line is the password. |
+| `SIDECAR_SWITCH_CERT_SHA256` | yes, after the first start | SHA-256 fingerprint of the switch's certificate. Empty: the service fetches the certificate, prints its subject and fingerprint, and stops. Certificate checking is never switched off. |
+| `SIDECAR_SWITCH_IP` | only if the host is a name | IP address the switch shows in UniFi. |
+| `SIDECAR_SWITCH_API_VERSION` | no | REST version, for example `v10.13`. Default: asked from the switch. |
+| `SIDECAR_UPLINK_PORTS` | no | Real ports facing the gateway, for example `1/1/25,1/1/26`: reported as uplinks and never written. Needed for writes when the host is not on a network the switch carries. |
+| `SIDECAR_WRITE_MODE` | no | `read-only` (default), `dry-run` (logs what it would write) or `live` (writes to the real devices). |
+| `SIDECAR_MANAGE_AP` | no | `true`: UniFi may also change the access point (needs `dry-run` or `live`). |
+| `SIDECAR_MANAGEMENT_VLANS` | no | Production only: VLAN ids the service never creates, deletes or puts a port on, for example `10,20`. |
+| `SIDECAR_MIST_TOKEN` or `SIDECAR_MIST_TOKEN_FILE` | for an AP | Mist API token. Without it no access point is shown. |
+| `SIDECAR_MIST_AP_MAC` | with a token | MAC address of the access point. |
+| `SIDECAR_MIST_HOST` | no | Your Mist cloud's API host, for example `api.eu.mist.com`. Default `api.mist.com`. Only official Mist hosts are accepted. |
+| `SIDECAR_MIST_SITE_ID` | no | The AP's site. Default: every site the token can see is searched. |
+| `SIDECAR_MIST_AP_IP` | no | IP address the AP shows in UniFi. Default: what Mist reports. |
+| `SIDECAR_UNIFI_API_KEY` or `SIDECAR_UNIFI_API_KEY_FILE`, `SIDECAR_CONTROLLER_CERT_SHA256` | no | Production only: lets the service give the two devices their real hostnames in UniFi. The fingerprint works like the switch's. |
+
+**Secrets.** A value in `environment:` is visible to anyone who can run `docker inspect` on the host, and to anyone who can read the Compose file. To avoid that, use the `_FILE` form with a Compose secret:
+~~~yaml
+    environment:
+      SIDECAR_SWITCH_PASSWORD_FILE: /run/secrets/switch_password
+    secrets: [switch_password]
+secrets:
+  switch_password:
+    file: ./switch-password      # mode 0644 or readable by uid 65532
+~~~
+The service copies the settings and the secrets into `env-config/` inside the `state` volume (mode 0700, files 0600) at every start and deletes what was there before, so removing a variable removes its secret. `doctor` and `bundle` read that copy.
 
 ### Build from source instead
-Replace the `pull` line with a build; everything after it is the same. The image is built from your checkout and tagged with the same name, and `version` prints the `SIDECAR_VERSION` you gave.
+Clone the repository and use `deploy/container/compose.yaml`: the same service with a `build:` block, taking its settings from `deploy/container/.env` (git-ignored; start from `env.example`).
 ~~~sh
-SIDECAR_VERSION=0.1.0 docker compose -f deploy/container/compose.yaml build
+cp deploy/container/env.example deploy/container/.env
+docker compose -f deploy/container/compose.yaml build
+docker compose -f deploy/container/compose.yaml up -d
 ~~~
-Choose **managed dry run** first, then re-run setup for **managed live**, exactly as in the runbook. To use another config directory set `SIDECAR_CONFIG_DIR`.
+
+### A config file instead of the environment
+The interactive `setup` still exists and is what the systemd install uses. In a container: leave `SIDECAR_CONTROLLER` unset, mount a directory owned by uid 65532 at `/etc/controller-sidecar`, and run `docker compose run --rm -it controller-sidecar setup` once with that mount writable. `run` uses `/etc/controller-sidecar/config.yaml` when no `SIDECAR_CONTROLLER` is set; an explicit `-config` wins over both.
 
 ## Everyday
 ~~~sh
-docker compose -f deploy/container/compose.yaml logs -f controller-sidecar
-docker compose -f deploy/container/compose.yaml ps                # "healthy" only after you have adopted both devices in UniFi (until then `compose ps` shows `starting` for about 3.5 minutes and then `unhealthy`, /healthz is 503, and `doctor` reports the service unhealthy: all expected)
-docker compose -f deploy/container/compose.yaml restart controller-sidecar   # graceful on Docker (SIGTERM, exit 0); on Podman plain `restart` was killed (exit 137), so there use  stop  and then  up -d
-docker compose -f deploy/container/compose.yaml run --rm controller-sidecar bundle -hours 6
+docker compose logs -f controller-sidecar
+docker compose ps                # "healthy" only after you have adopted both devices in UniFi (until then `compose ps` shows `starting` for about 3.5 minutes and then `unhealthy`, /healthz is 503, and `doctor` reports the service unhealthy: all expected)
+docker compose restart controller-sidecar   # graceful on Docker (SIGTERM, exit 0); on Podman plain `restart` was killed (exit 137), so there use  stop  and then  up -d
+docker compose exec controller-sidecar /usr/local/bin/controller-sidecar bundle -hours 6 -o /tmp/bundle.txt
 ~~~
 State (adoption, identity seed, audit logs, AP write backups) lives in the named volume `controller-sidecar_state`. **Do not delete it**: it holds the identity seed, so the virtual MACs and the adoption would change.
 
-## Files and settings
-- Setup writes three files into the config directory (`/etc/controller-sidecar` by default): `config.yaml`, `aoscx-password` and `mist-token` (plus `unifi-api-key` if you give one), all mode 0600 owned by uid 65532.
-- `config.yaml` has a `service:` block that `run` needs: `device_ip`, `ap_ip`, the `ack_*` statements and `managed_cx` / `managed_ap` / `managed_apply`. `setup` writes it; do not hand-write a config.
-- Config errors make the container restart in a loop (`restart: unless-stopped`); read `docker compose logs controller-sidecar`. A state volume created with wrong permissions is repaired by the service itself if it owns it; otherwise remove the volume (`docker compose down -v` loses the identity seed, so only before first adoption).
-- Typed passwords are hidden by the binary itself; if the terminal cannot hide them, setup stops instead of echoing.
+## When it does not start
+- A settings error makes the container restart in a loop (`restart: unless-stopped`); `docker compose logs controller-sidecar` names the variable.
+- The switch or Mist being unreachable at start is also a refused start, because the REST version and the access point are looked up then; the container retries until they answer.
+- A state volume created with wrong permissions is repaired by the service itself if it owns it; otherwise remove the volume (`docker compose down -v` loses the identity seed, so only before first adoption).
 
 ## What the container restricts
-Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, config mounted read-only, no secrets in the image (`.dockerignore` excludes them). The secret files must be mode 0600 and owned by uid 65532; the service refuses group/other-readable secrets.
+Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image (`.dockerignore` excludes them). The only writable paths are the `state` volume and a `/tmp` tmpfs.
 
 ## Verified so far, and what is still owed
-Verified (lab tester, 2026-12-08): on a real Docker Engine 29.1.3 with Compose 2.40.3 (rootful) the whole path above, including setup past the switch login on a switch serving REST v10.17, a graceful restart, identity unchanged across restart, stop and up and a host reboot, and automatic restart after the reboot; on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1: config, build, `up -d`, state volume, read-only root, no capabilities, host-networking port learning (only visible in managed mode with `uplink_ports` empty), state-directory tightening and the hidden password prompt in a TTY (not with piped input, which is read silently from the pipe). Compose may warn that it is `configured to build using Bake, but buildx isn't installed`; the build still works.
+Verified with a config file written by `setup`, before environment configuration existed (lab tester, 2026-12-08): on a real Docker Engine 29.1.3 with Compose 2.40.3 (rootful) the whole path above, including setup past the switch login on a switch serving REST v10.17, a graceful restart, identity unchanged across restart, stop and up and a host reboot, and automatic restart after the reboot; on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1: config, build, `up -d`, state volume, read-only root, no capabilities, host-networking port learning (only visible in managed mode with `uplink_ports` empty), state-directory tightening and the hidden password prompt in a TTY (not with piped input, which is read silently from the pipe). Compose may warn that it is `configured to build using Bake, but buildx isn't installed`; the build still works.
 Published image (2026-12-08): `ghcr.io/alexpitcher/controller-sidecar:0.1.0`, built from the v0.1.0 tag, was pulled without credentials, `version` printed 0.1.0 on amd64 and arm64, and `docker manifest inspect` listed both. Everything in the paragraph above was run with a locally built image, not the published one.
-Still owed: the path above repeated with the published image, and `healthy` (needs the devices adopted in UniFi).
+Environment configuration (0.2.0): covered by offline tests (`internal/setup/env_test.go`, `cmd/controller-sidecar/env_config_test.go`); in the image, a start with no settings, with incomplete settings and the certificate-fingerprint step against a local TLS listener were run (2026-12-09). Not run: login, REST version discovery and the Mist lookup against a real switch and Mist, adoption from an environment-configured container, and `doctor` and `bundle` inside one.
+Still owed: those, the published image through adoption, and `healthy` (needs the devices adopted in UniFi).

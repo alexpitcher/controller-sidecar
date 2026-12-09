@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/setup"
+)
+
+// run with no -config builds its config from the environment into the state
+// directory, replaces it on every start, and an explicit -config still wins.
+func TestRunConfigFromEnvironment(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	e := setup.Env{CXVersion: func(context.Context, string, string) (string, error) { return "v10.17", nil }}
+	vars := map[string]string{
+		setup.EnvController: "192.0.2.50", setup.EnvControllerKind: "isolated",
+		setup.EnvSwitchHost: "192.0.2.11", setup.EnvSwitchPassword: "one", setup.EnvSwitchPin: strings.Repeat("ab", 32),
+	}
+	getenv := func(k string) string { return vars[k] }
+	p, err := resolveRunConfig(context.Background(), "", state, e, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := config.Load(p); err != nil || cfg.Sources.Mist.Enabled || cfg.Service.DeviceIP != "192.0.2.11" {
+		t.Fatalf("%v %+v", err, cfg)
+	}
+	if st, _ := os.Stat(filepath.Dir(p)); st.Mode().Perm() != 0o700 {
+		t.Fatalf("config directory mode %v", st.Mode().Perm())
+	}
+	stale := filepath.Join(filepath.Dir(p), "mist-token")
+	if err := os.WriteFile(stale, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vars[setup.EnvSwitchPassword] = "two"
+	if _, err := resolveRunConfig(context.Background(), "", state, e, getenv); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(filepath.Dir(p), "aoscx-password")); strings.TrimSpace(string(b)) != "two" {
+		t.Fatalf("password not refreshed: %q", b)
+	}
+	if fileExists(stale) {
+		t.Fatal("a secret no longer in the environment was left on disk")
+	}
+	if got, _ := resolveRunConfig(context.Background(), "/x/config.yaml", state, e, getenv); got != "/x/config.yaml" {
+		t.Fatalf("explicit -config did not win: %s", got)
+	}
+}

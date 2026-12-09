@@ -18,23 +18,36 @@ Today it supports an **HPE Aruba CX 6300M switch** (AOS-CX REST) and **Juniper M
 
 ## Run it (Docker Compose)
 
-controller-sidecar ships as a container: one static binary on a distroless, non-root, read-only image, published for amd64 and arm64 at `ghcr.io/alexpitcher/controller-sidecar`. It needs a Linux host with Docker Engine and Compose v2 or v5 that can reach the switch (HTTPS, 443), the controller (8080) and Mist's cloud. Reading needs no more than that. For writes, the service must also know which switch port leads back to its host: it learns that from the switch's MAC table when the host is on a network the switch carries, and otherwise you name the port in `personas.switch.uplink_ports`. Only a host on the switch's own network has been tested. Save this as `compose.yaml` in an empty directory:
+controller-sidecar ships as a container: one static binary on a distroless, non-root, read-only image, published for amd64 and arm64 at `ghcr.io/alexpitcher/controller-sidecar`. It needs a Linux host with Docker Engine and Compose v2 or v5 that can reach the switch (HTTPS, 443), the controller (8080) and Mist's cloud. Reading needs no more than that. For writes, the service must also know which switch port leads back to its host: it learns that from the switch's MAC table when the host is on a network the switch carries, and otherwise you name the port in `SIDECAR_UPLINK_PORTS`. Only a host on the switch's own network has been tested.
+
+Save this as `compose.yaml`, fill in the `environment:` block, and run `docker compose up -d`. There is nothing to prepare on the host and no config file.
 
 ```yaml
 name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.1.0
+    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0
     network_mode: host          # required, see below
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp"]
+    environment:
+      SIDECAR_CONTROLLER: "192.0.2.10"        # your UniFi controller
+      SIDECAR_CONTROLLER_KIND: "isolated"     # "isolated" = a test controller; "production" = the one running your real network
+      SIDECAR_SWITCH_HOST: "192.0.2.20"       # the Aruba CX switch
+      SIDECAR_SWITCH_USER: "monitor"
+      SIDECAR_SWITCH_PASSWORD: ""
+      SIDECAR_SWITCH_CERT_SHA256: ""          # leave empty for the first start, see below
+      SIDECAR_WRITE_MODE: "read-only"         # or "dry-run", or "live"
+      # A Mist access point too (optional):
+      # SIDECAR_MIST_HOST: "api.mist.com"     # your Mist cloud, e.g. api.eu.mist.com
+      # SIDECAR_MIST_TOKEN: ""
+      # SIDECAR_MIST_AP_MAC: ""
     volumes:
-      - /etc/controller-sidecar:/etc/controller-sidecar:ro   # config and secrets
-      - state:/var/lib/controller-sidecar                     # identity, adoption, audit logs: keep it
+      - state:/var/lib/controller-sidecar     # identity, adoption, audit logs: keep it
     healthcheck:
       test: ["CMD", "/usr/local/bin/controller-sidecar", "healthcheck"]
       interval: 60s
@@ -42,43 +55,29 @@ services:
       retries: 3
       start_period: 90s
 
-  # First-time interactive setup; needs the config directory writable.
-  setup:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.1.0
-    profiles: ["setup"]
-    network_mode: host
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    stdin_open: true
-    tty: true
-    command: ["setup"]
-    volumes:
-      - /etc/controller-sidecar:/etc/controller-sidecar
-
 volumes:
   state:
 ```
 
-Then, in that directory:
+```sh
+sudo docker compose up -d
+sudo docker compose logs controller-sidecar      # first start: prints the switch's certificate fingerprint
+```
+
+**The first start stops on purpose.** With `SIDECAR_SWITCH_CERT_SHA256` empty the service trusts nothing: the log shows the certificate the switch presented and its SHA-256 fingerprint. Check it against the switch (`show https-server`), paste it into the Compose file and run `docker compose up -d` again. Then:
 
 ```sh
-sudo install -d -m 0700 -o 65532 -g 65532 /etc/controller-sidecar     # config and secrets, owned by the image's non-root user
-sudo docker compose pull
-sudo docker compose run --rm setup                 # interactive: controller, switch, Mist, read-only or managed
-sudo docker compose up -d controller-sidecar
 sudo docker compose exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 ```
 
-To build the image from source instead, clone this repository and use [`deploy/container/compose.yaml`](deploy/container/compose.yaml), which is the same file with a `build:` block ([docs/22-container](docs/22-container.md)).
+All variables, secrets from files (`SIDECAR_SWITCH_PASSWORD_FILE`, `SIDECAR_MIST_TOKEN_FILE`) and building from source are in [docs/22-container](docs/22-container.md).
 
 The new devices appear as pending in the controller's Devices page; adopt them. Things to know before you run it:
 
 - **Host networking is required.** The service learns which switch port faces its host by looking for the host's own MAC and its gateway's MAC in the switch's MAC table, and presents the host's own address to the controller; a bridge network would hide both behind NAT. So the container has no `ports:`, and `/healthz` and `/metrics` listen on the host's `127.0.0.1:9109`.
-- **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change.
-- **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, config mounted read-only, no secrets in the image.
-- **What has been run.** A local build, `setup`, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3; the same up to `up -d` on rootless Podman 4.9.3. The published image has been pulled without credentials and prints its version on amd64 and arm64; the rest of the path has not been repeated with it. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
-
-Full steps, Podman notes and day-to-day commands are in [docs/22-container](docs/22-container.md).
+- **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change. It also holds a copy of the settings, including the secrets, rebuilt from the environment at every start.
+- **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image.
+- **What has been run.** With a config file written by the interactive `setup` (still supported, [docs/22-container](docs/22-container.md)): a local build, `up -d`, graceful restart, identical identity across restart and host reboot, and automatic restart, on Docker Engine 29.1.3 with Compose 2.40.3. Environment configuration is new in 0.2.0: it is covered by tests and the fingerprint step has been run in the image, but it has not yet been run against a real switch or Mist. A `healthy` status has not been observed yet, because the test devices were never adopted (`/healthz` stays 503 until they are).
 
 ### Without a container
 
@@ -101,7 +100,7 @@ See [docs/18](docs/18-install-and-run.md) and [docs/21](docs/21-production-runbo
 
 ## Configuration
 
-`config.example.yaml` (production-style) and `config.lab.example.yaml` (isolated test controller) are annotated. The setup command writes the real thing; secrets live in `0600` files that the config only names.
+In a container, `SIDECAR_*` environment variables ([docs/22-container](docs/22-container.md)). Without one, the `setup` command asks the same questions and writes a config file; `config.example.yaml` (production-style) and `config.lab.example.yaml` (isolated test controller) are annotated examples of it. Either way secrets end up in `0600` files that the config only names.
 
 ## Documentation
 
