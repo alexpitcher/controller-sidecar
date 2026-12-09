@@ -1,0 +1,7 @@
+{
+ "Status": "Success",
+ "Status-code": 0,
+ "CLI Command executed": "show network\n",
+ "IAP IP address": "192.0.2.10",
+ "Command output": "cli output: \n\nCOMMAND=show network\n\r\nNetworks\n--------\nProfile Name   ESSID          Clients  Type      Band  Authentication Method  Key Management  IP Assignment  Status    Zone   Coding   Active  Max IPv4 Users\n------------   -----          -------  ----      ----  ---------------------  --------------  -------------  ------    ----   ------   ------  --------------\nlab-net        lab-net        2        employee  all   None                   WPA2-AES        Default VLAN   Enabled   -      Default  Yes     N/A\nlab-guest      lab-guest      1        guest     2.4   MAC Address            none            VLAN 1         Enabled   -      Default  Yes     5\nlab-off        lab-off        0        employee  all   None                   WPA2-AES        Default VLAN   Disabled  -      Default  No      N/A\nlab-elsewhere  lab-elsewhere  0        employee  5     None                   WPA2-AES        Default VLAN   Enabled   annex  Default  Yes     N/A\n"
+}

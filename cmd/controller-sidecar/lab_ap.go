@@ -19,6 +19,7 @@ import (
 
 	"github.com/alexpitcher/controller-sidecar/internal/bridge"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
 	"github.com/alexpitcher/controller-sidecar/internal/identity"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
@@ -43,6 +44,55 @@ type apPlan struct {
 	replayed func() model.APSnapshot
 	names    bool
 	peer     *bridge.Peer // set by the switch side (lab.go): where this AP is plugged in
+	// reader is a registered access point connector (-live-ap); nil for Mist
+	// and for fixture replay.
+	reader connector.APReader
+}
+
+// registeredAPSettings finds the enabled sources.devices entry of a registered
+// access point type and turns it into connector settings.
+func registeredAPSettings(cfg *config.Config, typ string) (connector.Settings, error) {
+	var dev *config.Device
+	for i := range cfg.Sources.Other {
+		if cfg.Sources.Other[i].Type == typ {
+			dev = &cfg.Sources.Other[i]
+		}
+	}
+	if dev == nil {
+		return nil, fmt.Errorf("-live-ap %s: no sources.devices entry of that type (the Mist AP uses -live-mist); registered access point connectors: %v", typ, connector.APTypes())
+	}
+	if !dev.Enabled {
+		return nil, fmt.Errorf("sources.devices entry %q is not enabled", dev.Type)
+	}
+	settings, err := deviceSettings(*dev)
+	if err != nil {
+		return nil, err
+	}
+	if _, set := settings["include_names"]; !set && cfg.Telemetry.Names() {
+		settings["include_names"] = "true"
+	}
+	return settings, nil
+}
+
+// apFromConnector builds the -live-ap reader and reads the AP's identity, so
+// the persona can be chosen from the hardware. Read-only.
+func apFromConnector(cfg *config.Config, typ string) (connector.APReader, connector.APIdentity, error) {
+	settings, err := registeredAPSettings(cfg, typ)
+	if err != nil {
+		return nil, connector.APIdentity{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	r, err := connector.NewAP(ctx, typ, settings)
+	if err != nil {
+		return nil, connector.APIdentity{}, err
+	}
+	id, err := r.Identify(ctx)
+	if err != nil {
+		r.Close(context.Background())
+		return nil, connector.APIdentity{}, fmt.Errorf("%s: reading the access point's identity: %w", typ, err)
+	}
+	return r, id, nil
 }
 
 func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client) (*apPlan, error) {
@@ -51,10 +101,16 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client
 	if o.APIP == "" {
 		bad("-ap-ip is required with -with-ap")
 	}
-	if (o.MistFixtureDir == "") == !o.LiveMist {
-		bad("give exactly one of -mist-fixture <dir> or -live-mist with -with-ap")
+	n := 0
+	for _, on := range []bool{o.MistFixtureDir != "", o.LiveMist, o.LiveAP != ""} {
+		if on {
+			n++
+		}
 	}
-	if o.LiveMist {
+	if n != 1 {
+		bad("give exactly one of -mist-fixture <dir>, -live-mist or -live-ap <type> with -with-ap")
+	}
+	if o.LiveMist || o.LiveAP != "" {
 		if err := needAck(o.AckReadOnly); err != nil {
 			errs = append(errs, err)
 		}
@@ -63,6 +119,32 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client
 		return nil, errors.Join(errs...)
 	}
 
+	var reader connector.APReader
+	if o.LiveAP != "" {
+		r, id, err := apFromConnector(cfg, o.LiveAP)
+		if err != nil {
+			return nil, err
+		}
+		reader = r
+		if config.IsAuto(cfg.Personas.AP.UnifiModel) {
+			ch, cerr := catalog.ChooseAPPersona(id.Model)
+			if cerr != nil {
+				r.Close(context.Background())
+				return nil, cerr
+			}
+			if ch.Note != "" {
+				log.Printf("AP persona: %s", ch.Note)
+			}
+			log.Printf("AP persona chosen from the hardware (%s reports %s, bands %v): %s", o.LiveAP, id.Model, id.Bands, ch.Persona.Name)
+			cfg.Personas.AP.UnifiModel = ch.Persona.Name
+		}
+	}
+	planned := false
+	defer func() {
+		if reader != nil && !planned {
+			reader.Close(context.Background())
+		}
+	}()
 	if config.IsAuto(cfg.Personas.AP.UnifiModel) {
 		name := ""
 		if !o.LiveMist {
@@ -163,6 +245,10 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client
 	}
 
 	p := &apPlan{persona: persona, modelID: modelID, mac: mac, ip: o.APIP, names: cfg.Telemetry.Names()}
+	if reader != nil {
+		p.reader, planned = reader, true
+		return p, nil
+	}
 	if o.LiveMist {
 		if _, ok := model.NormalizeMAC(cfg.Sources.Mist.APMAC); !ok {
 			return nil, errors.New("sources.mist.ap_mac must be set for -live-mist")
@@ -261,7 +347,43 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 	}
 	snapshot := p.replayed
 	h := &apHandles{stop: func() {}, client: p.client, maxAge: o.MaxAge}
-	h.latest = func() (model.APSnapshot, bool) { return p.replayed(), true }
+	if p.reader != nil {
+		interval := time.Duration(cfg.Polling.MistSeconds) * time.Second // the access point poll interval, whatever the vendor
+		if o.pollInterval > 0 {
+			interval = o.pollInterval
+		}
+		h.maxAge = effectiveMaxAge(o.MaxAge, interval)
+		name := p.reader.Vendor()
+		poll := &poller.Poller[model.APSnapshot]{
+			Name: name, Interval: interval, Jitter: 0.1,
+			Fetch: p.reader.Fetch,
+			OnError: func(name string, err error, n int, next time.Duration) {
+				log.Printf("%s poll failed (%d in a row, retry in %s): %v", name, n, next.Round(time.Second), err)
+			},
+		}
+		snapshot = func() model.APSnapshot {
+			if v, ok := poll.Latest(); ok {
+				return v
+			}
+			return model.APSnapshot{Source: name, Health: model.SourceUnreachable}
+		}
+		pctx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); poll.Run(pctx) }()
+		h.stop = func() {
+			cancel()
+			<-done
+			// log out: the AP or controller holds a session until it times out
+			cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer ccancel()
+			if err := p.reader.Close(cctx); err != nil {
+				log.Printf("%s: closing the session: %v", name, err)
+			}
+		}
+		h.status, h.latest = poll.Status, poll.Latest
+	} else {
+		h.latest = func() (model.APSnapshot, bool) { return p.replayed(), true }
+	}
 	if p.client != nil {
 		interval := time.Duration(cfg.Polling.MistSeconds) * time.Second
 		if o.pollInterval > 0 {

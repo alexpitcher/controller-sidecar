@@ -12,7 +12,7 @@
 //	controller-sidecar cx-write -config f -ack-write-access -port 1/1/5 -set admin=down [-apply] [-revert-after 30s]   (allowlisted CX port write; dry run unless -apply)
 //	controller-sidecar wlan-write -config f -ack-write-access -ssid hpen-test-x -set enabled=false [-apply] [-revert-after 60s]   (the allowed SSID edits; -action create|delete for hpen-test-* SSIDs)
 //	controller-sidecar ap-write -config f -ack-write-access -set led=off [-apply] [-revert-after 60s]   (allowlisted AP LED write via Mist; dry run unless -apply)
-//	controller-sidecar probe-shape -config f -ack-read-only-access -cx system,system/interfaces/1%2F1%2F1 [-mist /stats/devices/<id>]   (key paths and value TYPES only, no values)
+//	controller-sidecar probe-shape -config f -ack-read-only-access -cx system,system/interfaces/1%2F1%2F1 [-mist /stats/devices/<id>] [-aruba "show aps,show clients"]   (key paths and value TYPES only, no values)
 //	controller-sidecar clients -config f -ack-read-only-access [-summary|-json]   (unified wired and wireless client view from the CX and Mist, GET only)
 //	controller-sidecar run -config f -device-ip A [-ap-ip B] -ack-isolated-controller -ack-unadopted-model-code -ack-read-only-access   (the unattended service: sources and identity from the config, state under -state-dir)
 //	controller-sidecar acceptance -config f -ack-read-only-access   (docs/13 legs B/C/D: read-only checks against the real CX and Mist)

@@ -62,7 +62,10 @@ type labOpts struct {
 	pollInterval        time.Duration // tests only; production uses polling.*_seconds
 
 	// AP half (optional): one synthetic E7 reporting a Mist AP.
-	WithAP, LiveMist, NoVAP     bool
+	WithAP, LiveMist, NoVAP bool
+	// LiveAP names a registered access point connector other than Mist
+	// ("aruba-instant", "aruba-aos8"); its sources.devices entry is the AP read.
+	LiveAP                      string
 	ctx                         context.Context // set by runLab: lets start-up waits end on a stop signal
 	NoSwitch                    bool            // access point only: no switch persona is shown (set by `run` when no switch source is configured)
 	APIP, APMAC, MistFixtureDir string
@@ -102,6 +105,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.StringVar(&o.LiveSwitch, "live-switch", "", "report REAL state read through another registered switch connector (the sources.devices entry of that type); read-only")
 	fs.BoolVar(&o.AckReadOnly, ackReadOnlyAccess, false, "with -live-aoscx: confirm the maintainer approved this exact read-only test")
 	fs.BoolVar(&o.WithAP, "with-ap", false, "also run one synthetic E7 reporting a Mist AP")
+	fs.StringVar(&o.LiveAP, "live-ap", "", "with -with-ap: report REAL state read through a registered access point connector (the sources.devices entry of that type); read-only")
 	fs.StringVar(&o.APIP, "ap-ip", "", "with -with-ap: IPv4 address the synthetic AP reports as its own")
 	fs.StringVar(&o.APMAC, "ap-mac", "", "with -with-ap: virtual MAC for the AP (or derive it from -seed-file)")
 	fs.StringVar(&o.MistFixtureDir, "mist-fixture", "", "with -with-ap: directory of Mist example payloads to replay (testdata/mist)")
@@ -195,7 +199,7 @@ func planLab(o labOpts) (*labPlan, error) {
 	}
 	if o.APManaged {
 		if !o.WithAP || !o.LiveMist {
-			bad("-ap-managed needs -with-ap and -live-mist: managed mode writes to the AP whose state is being shown")
+			bad("-ap-managed needs -with-ap and -live-mist: managed mode writes to the AP whose state is being shown, and only the Mist AP has writers wired into the service")
 		}
 		if !o.AckWrite {
 			bad("refusing -ap-managed without -%s", ackWriteAccess)
@@ -374,7 +378,7 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 				plan.pm.MACAlias = map[string]string{real: virt}
 			}
 		}
-	} else if o.APIP != "" || o.APMAC != "" || o.MistFixtureDir != "" || o.LiveMist || o.NoVAP {
+	} else if o.APIP != "" || o.APMAC != "" || o.MistFixtureDir != "" || o.LiveMist || o.LiveAP != "" || o.NoVAP {
 		return nil, errors.New("AP flags given without -with-ap")
 	}
 	if o.LiveAOSCX {
@@ -776,7 +780,11 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		registerDevice(reg, "ap", e, plan.ap.mac)
 		registerAPView(reg, ah.latest, ah.client)
 		if ah.status != nil {
-			registerSource(reg, "mist", ah.status, func() (time.Time, bool) {
+			srcName := "mist"
+			if plan.ap.reader != nil {
+				srcName = plan.ap.reader.Vendor()
+			}
+			registerSource(reg, srcName, ah.status, func() (time.Time, bool) {
 				v, ok := ah.latest()
 				return v.ObservedAt, ok
 			}, o.MaxAge)
@@ -784,6 +792,9 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		src := "official Mist example payloads replayed (SYNTHETIC)"
 		if plan.ap.client != nil {
 			src = "LIVE read-only Mist API (GET only)"
+		}
+		if plan.ap.reader != nil {
+			src = "LIVE read-only " + plan.ap.reader.Vendor() + " (GET plus session login/logout); nothing is written to the access point"
 		}
 		fmt.Fprintf(out, "  AP persona %s -> inform model %s (status %s), source: %s\n", plan.ap.persona.Name, plan.ap.modelID, plan.ap.persona.CodeStatus, src)
 	}

@@ -1,0 +1,55 @@
+{
+ "Aruba AP BSS Table": [
+  {
+   "bss": "02:00:00:00:04:00",
+   "ess": "lab-net",
+   "port": "N/A",
+   "ip": "192.0.2.20",
+   "phy": "g-HT",
+   "type": "ap",
+   "ch/EIRP/max-EIRP": "6/19/19",
+   "cur-cl": "1",
+   "ap name": "lab-ap-315",
+   "in-t(s)": "0",
+   "tot-t": "27d:21h:54m:23s",
+   "mtu": "1578",
+   "acl-state": "-",
+   "acl": "58",
+   "fm": "T"
+  },
+  {
+   "bss": "02:00:00:00:04:10",
+   "ess": "lab-net",
+   "port": "N/A",
+   "ip": "192.0.2.20",
+   "phy": "a-VHT",
+   "type": "ap",
+   "ch/EIRP/max-EIRP": "36E/10/20",
+   "cur-cl": "1",
+   "ap name": "lab-ap-315",
+   "in-t(s)": "0",
+   "tot-t": "27d:21h:54m:23s",
+   "mtu": "1578",
+   "acl-state": "-",
+   "acl": "58",
+   "fm": "T"
+  }
+ ],
+ "_meta": [
+  "bss",
+  "ess",
+  "port",
+  "ip",
+  "phy",
+  "type",
+  "ch/EIRP/max-EIRP",
+  "cur-cl",
+  "ap name",
+  "in-t(s)",
+  "tot-t",
+  "mtu",
+  "acl-state",
+  "acl",
+  "fm"
+ ]
+}

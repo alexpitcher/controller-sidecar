@@ -133,6 +133,16 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 	o.ConfigPath = rf.Config
 	o.Production = cfg.Production()
 	s := cfg.Sources
+	// a registered access point connector other than Mist (docs/25)
+	liveAP := ""
+	for _, d := range s.Other {
+		if d.Enabled && slices.Contains(connector.APTypes(), d.Type) {
+			if liveAP != "" || (s.Mist.Enabled && s.Mist.APMAC != "") {
+				return o, errors.New("more than one access point is configured; this release serves one switch and one AP")
+			}
+			liveAP = d.Type
+		}
+	}
 	switch {
 	case s.AOSCX.Enabled:
 		o.LiveAOSCX = true
@@ -147,8 +157,8 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 			}
 		}
 		if o.LiveSwitch == "" {
-			if !s.Mist.Enabled || s.Mist.APMAC == "" {
-				return o, errors.New("run needs a live source: a switch (sources.aoscx, sources.mist with switch_mac, or a sources.devices entry of a registered switch connector) or a Mist access point (sources.mist with ap_mac), or both (use `lab` for fixture replay)")
+			if (!s.Mist.Enabled || s.Mist.APMAC == "") && liveAP == "" {
+				return o, errors.New("run needs a live source: a switch (sources.aoscx, sources.mist with switch_mac, or a sources.devices entry of a registered switch connector) or an access point (sources.mist with ap_mac, or a sources.devices entry of a registered access point connector), or both (use `lab` for fixture replay)")
 			}
 			o.NoSwitch = true // an access point on its own
 			if rf.CXManaged {
@@ -162,6 +172,16 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 			return o, errors.New("-ap-ip is required: the AP is configured (sources.mist.ap_mac)")
 		}
 		o.APIP = rf.APIP
+	}
+	if liveAP != "" {
+		o.WithAP, o.LiveAP = true, liveAP
+		if rf.APIP == "" {
+			return o, fmt.Errorf("-ap-ip is required: an access point is configured (sources.devices, type %s)", liveAP)
+		}
+		o.APIP = rf.APIP
+		if rf.APManaged {
+			return o, fmt.Errorf("managed_ap is set, but writes to a %s access point are not available: only the Mist AP can be managed", liveAP)
+		}
 	}
 	if rf.DeviceIP == "" && !o.NoSwitch {
 		return o, errors.New("-device-ip is required")

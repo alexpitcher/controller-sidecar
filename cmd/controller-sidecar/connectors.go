@@ -8,6 +8,7 @@ import (
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/aoss"
+	"github.com/alexpitcher/controller-sidecar/internal/aruba"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
@@ -21,6 +22,60 @@ func init() {
 	connector.RegisterSwitch(aoss.VendorName, newAOSSReader)
 	connector.RegisterAP("mist-ap", newMistAPReader)
 	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
+	connector.RegisterAP("aruba-instant", newArubaInstantReader)
+	connector.RegisterAP("aruba-aos8", newArubaAOS8Reader)
+}
+
+func arubaOptions(s connector.Settings) (aruba.Options, error) {
+	pw := s["password"]
+	if pw == "" {
+		pw = strings.TrimSpace(s["secret"])
+	}
+	if pw == "" {
+		return aruba.Options{}, errors.New("missing the password: set credential_ref")
+	}
+	if err := need(s, "base_url", "username"); err != nil {
+		return aruba.Options{}, err
+	}
+	return aruba.Options{BaseURL: s["base_url"], Username: s["username"], Password: pw, CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"]}, nil
+}
+
+// newArubaInstantReader: an Aruba AP in Instant mode, read through its own
+// REST API. base_url (https://<AP or cluster conductor>:4343), username, the
+// password (credential_ref), ap_ip (the AP to report, as "show aps" lists it);
+// optional pinned_cert_sha256 or ca_file, include_names=true.
+func newArubaInstantReader(_ context.Context, s connector.Settings) (connector.APReader, error) {
+	if err := need(s, "ap_ip"); err != nil {
+		return nil, err
+	}
+	o, err := arubaOptions(s)
+	if err != nil {
+		return nil, err
+	}
+	c, err := aruba.NewInstantClient(o)
+	if err != nil {
+		return nil, err
+	}
+	return &aruba.InstantReader{Client: c, APIP: strings.TrimSpace(s["ap_ip"]), Names: s["include_names"] == "true"}, nil
+}
+
+// newArubaAOS8Reader: an Aruba AP managed by an ArubaOS 8 mobility controller,
+// read through the controller's API. base_url (https://<controller>:4343),
+// username, the password (credential_ref), ap_name (the AP's name on the
+// controller); optional pinned_cert_sha256 or ca_file.
+func newArubaAOS8Reader(_ context.Context, s connector.Settings) (connector.APReader, error) {
+	if err := need(s, "ap_name"); err != nil {
+		return nil, err
+	}
+	o, err := arubaOptions(s)
+	if err != nil {
+		return nil, err
+	}
+	c, err := aruba.NewAOS8Client(o)
+	if err != nil {
+		return nil, err
+	}
+	return &aruba.AOS8Reader{Client: c, APName: strings.TrimSpace(s["ap_name"])}, nil
 }
 
 func need(s connector.Settings, keys ...string) error {

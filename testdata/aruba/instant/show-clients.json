@@ -1,0 +1,7 @@
+{
+ "Status": "Success",
+ "Status-code": 0,
+ "CLI Command executed": "show clients\n",
+ "IAP IP address": "192.0.2.10",
+ "Command output": "cli output: \n\nCOMMAND=show clients\n\r\nClient List\n-----------\nName         IP Address   MAC Address        OS  ESSID      Access Point  Channel  Type  Role       IPv6 Address  Signal    Speed (mbps)\n----         ----------   -----------        --  -----      ------------  -------  ----  ----       ------------  ------    ------------\nlaptop-one   192.0.2.101  02:00:00:00:01:01      lab-net    lab-ap-315    149E     AC    lab-net    --            47(good)  866(good)\n             192.0.2.102  02:00:00:00:01:02      lab-guest  lab-ap-315    1        GN    lab-guest  --            31(good)  72(ok)\nphone-three  192.0.2.103  02:00:00:00:01:03      lab-net    lab-ap-other  36E      AC    lab-net    --            40(good)  433(good)\n\nNumber of Clients   :3\nInfo timestamp      :605085\n"
+}

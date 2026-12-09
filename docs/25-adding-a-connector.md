@@ -1,6 +1,6 @@
 # Adding hardware: the porting guide
 
-**Status: draft, written from the code as it stands.** The contract has only ever been implemented by AOS-CX and Mist, both written by the author, so it may leak those two. No second vendor is planned now; until one is ported, treat anything here as unproven beyond the fake vendors in the tests.
+**Status: draft, written from the code as it stands.** The contract has only ever been implemented by AOS-CX and Mist, both written by the author, so it may leak those two. A third access point implementation, `internal/aruba` (Aruba APs on ArubaOS 8, docs/30), was written against this contract on 2026-12-09 from documentation; it needed no change to the contract, and one to the service: the `-live-ap <type>` path below. It has not run on hardware. No second vendor is planned now; until one is ported, treat anything here as unproven beyond the fake vendors in the tests.
 
 ## A new switch or AP model from a supported vendor (data only)
 
@@ -15,7 +15,7 @@
 2. Write a test that calls `conformance.RunSwitch` / `conformance.RunAP` against a fake of the device (see `internal/mist/reader_test.go`, `internal/aoscx/reader_test.go`). Passing it is the entry ticket.
 3. Register it in `cmd/controller-sidecar/connectors.go`: `connector.RegisterSwitch("<type>", factory)`.
 4. Add SKU/model rows (above) so a persona can be chosen.
-5. A user selects it with one `sources.devices` entry of that type (see below) and runs `lab -live-switch <type>` or `run`. No edit to `lab.go`, `writeguard`, `render` or `bridge`.
+5. A user selects it with one `sources.devices` entry of that type (see below) and runs `lab -live-switch <type>` or `run`. No edit to `lab.go`, `writeguard`, `render` or `bridge`. An access point connector is selected the same way with `lab -with-ap -live-ap <type>` or `run`; its persona is chosen from the model `Identify` returns.
 
 ### The device entry a connector receives
 
@@ -31,7 +31,7 @@ sources:
         some_key: "value"
 ```
 
-The factory gets all of that as `connector.Settings` (string to string) and returns a `connector.SwitchReader`. The service calls `Identify` once to choose the persona (a switch that reports no ports is refused), then polls `Fetch` through the same path the built-in readers use. A device of a type that is not registered is refused at start with the list of registered types.
+The factory gets all of that as `connector.Settings` (string to string) and returns a `connector.SwitchReader`. An access point factory also receives `include_names: "true"` when `telemetry.include_real_client_names` is on and the entry does not set it. The service calls `Identify` once to choose the persona (a switch that reports no ports is refused), then polls `Fetch` through the same path the built-in readers use. A device of a type that is not registered is refused at start with the list of registered types.
 
 ## Writes
 
