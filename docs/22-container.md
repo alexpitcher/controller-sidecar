@@ -47,7 +47,7 @@ The service reads these at every start, discovers the rest (the switch's REST ve
 | `SIDECAR_SWITCH_USER` | no | Default `monitor`. A write mode needs a user that may write. |
 | `SIDECAR_SWITCH_PASSWORD` or `SIDECAR_SWITCH_PASSWORD_FILE` | with a switch | The password, or a file whose first line is the password. |
 | `SIDECAR_SWITCH_CERT_SHA256` | with a switch, after the first start | SHA-256 fingerprint of the switch's certificate. Empty: the service fetches the certificate, prints its subject and fingerprint, and stops. Certificate checking is never switched off. |
-| `SIDECAR_SWITCH_IP` | only if the host is a name | IP address the switch shows in UniFi. |
+| `SIDECAR_SWITCH_IP` | only if the host is a name | IP address the switch shows in UniFi. It is not read from the switch; `doctor` prints it and warns when it is a documentation address. |
 | `SIDECAR_SWITCH_API_VERSION` | no | REST version, for example `v10.13`. Default: asked from the switch. |
 | `SIDECAR_UPLINK_PORTS` | no | Real ports facing the gateway, for example `1/1/25,1/1/26`: reported as uplinks and never written. Needed for writes when the host is not on a network the switch carries. |
 | `SIDECAR_WRITE_MODE` | no | `read-only` (default), `dry-run` (logs what it would write) or `live` (writes to the real devices). Without a switch a write mode needs `SIDECAR_MANAGE_AP=true`. |
@@ -57,7 +57,7 @@ The service reads these at every start, discovers the rest (the switch's REST ve
 | `SIDECAR_MIST_AP_MAC` | with a token | MAC address of the access point. |
 | `SIDECAR_MIST_HOST` | no | Your Mist cloud's API host, for example `api.eu.mist.com`. Default `api.mist.com`. Only official Mist hosts are accepted. |
 | `SIDECAR_MIST_SITE_ID` | no | The AP's site. Default: every site the token can see is searched. |
-| `SIDECAR_MIST_AP_IP` | no | IP address the AP shows in UniFi. Default: what Mist reports. |
+| `SIDECAR_MIST_AP_IP` | no | Fallback only. The AP shows the address Mist reports for it, and follows it when it changes; this value is shown until Mist first answers and while Mist reports no address. It cannot pin the address. |
 | `SIDECAR_UNIFI_API_KEY` or `SIDECAR_UNIFI_API_KEY_FILE`, `SIDECAR_CONTROLLER_CERT_SHA256` | no | Production only: lets the service give the two devices their real hostnames in UniFi. The fingerprint works like the switch's. |
 
 **Secrets.** A value in `environment:` is visible to anyone who can run `docker inspect` on the host, and to anyone who can read the Compose file. To avoid that, use the `_FILE` form with a Compose secret:

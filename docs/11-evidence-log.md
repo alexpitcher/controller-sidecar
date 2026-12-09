@@ -849,3 +849,39 @@ No hardware run exists for this connector. The lab session and the home session 
 | Any write to a real HP 1910 | **not observed** | No unit available (V23 in docs/19). |
 
 What this does not show: that a real 1910 answers these objects, reports its product number over SNMP, numbers its interfaces in front-panel order, or adopts under the paired personas. See docs/31 "Hardware checklist" and V22 in docs/19.
+
+### 2026-12-09: issue #2, the access point persona reports the address Mist has for it (`fe99301`), offline only
+
+- Command: `make ci` on the session branch at `fe99301` (macOS, no controller, switch or Mist contacted).
+- Result: **PASS**. New tests: Mist's `ip` is carried into the snapshot and anything that is not an IPv4 address is unavailable (`internal/mist`); an observed address replaces the descriptor's `ip` in the inform payload (`internal/inform`); the bridge reports the configured address until the source reports one, then the source's, and keeps the last reported one when the source is stale (`internal/bridge`); `doctor`'s address line and documentation-range warning (`cmd/controller-sidecar`).
+- What this does **not** prove: anything about a controller. Whether UniFi Network accepts a changed `ip` on an already-adopted device without re-adoption or an event is **not observed**; a request with exact steps was sent to the lab test session (isolated 11.1.61 controller) and its result is recorded below when it arrives. Not run on the home bed.
+
+### 2026-12-09: issue #2 (`fe99301`) in the lab: a changed `ip` on adopted personas, isolated 11.1.61
+
+Reported by the lab test session, about 12:45Z to 13:05Z. Binary built from `fe99301024559d3ab35c4a87fe5b352bc3457fdf`; lab-owned CX and AP45; isolated UniFi Network 11.1.61; both personas already adopted with the previous build, same state directory and virtual MACs; configured AP address `192.0.2.12`; run read-only (all write flags dropped). The controller was sampled through `stat/device` every 10 s for 580 s (59 samples), and every 2.5 s for 122 s after the restart.
+
+| # | Check | Verdict | Observed |
+|---|---|---|---|
+| 1a | Controller's `ip` for the AP persona follows Mist | **PASS** | First sample (about 1 s after start): the configured address. Next sample, 10 s later: Mist's address, kept for the remaining 58 samples. In the capture exactly one inform carried the configured address; the second, at +10 s, carried Mist's address in `ip` and in the `if_table` eth0 row. |
+| 1b | Stays adopted, no re-adoption | **PASS** | `adopted` true in all 59 samples. `state` 5 in the first sample only, for both personas at once, then 1; the previous build shows the same for about 10 s on restart. No `set-adopt` in the service log; adoption restored from the state store; AP `cfgversion` identical in every sample. |
+| 1c | Controller events or alarms | **PASS** | None naming either persona (`stat/event`, `stat/alarm`). |
+| 1d | `server.log` | **PASS** | 0 lines naming either persona MAC. |
+| 1e | No re-provision loop | **PASS** | AP replies: `setparam` 1, `noop` 37. Switch: `setparam` 1, `noop` 38. No `setstate`. |
+| 1f | 4xx/5xx | **PASS** | 0; every inform HTTP 200. |
+| 2 | One `ap address:` log line, no address in it | **PASS** | Exactly one per start, 10 s after start. |
+| 3 | Uplink row and topology | **PASS** | `uplink.ip` and `config_network.ip` show Mist's address; no field of the AP's record holds the configured one. `stat/device` returns `if_table` null (as before), so the eth0 row was checked in the capture. Switch-to-AP edge identical to before. |
+| 4 | Restart | **PASS** | The controller showed the configured address in the samples at 2.5 to 10 s (state 5 in the same samples), then Mist's address and state 1 from 12.5 s. `adopted` true throughout; no event, alarm or `server.log` line. |
+| 5 | `doctor`, access point | **PASS** | Exit 0; OK line with Mist's address, then the note that `service.ap_ip` is a documentation address and unused. |
+| 6 | `doctor`, switch on `198.51.100.4` | **PASS** | Exit 0; the WARN and `Fix:` lines naming `service.device_ip`; last line `No problems found; 1 warning(s) above.` The `SIDECAR_SWITCH_IP` wording: not observed (no container config). |
+| 7 | The real AP's address changes while the service runs | **not observed** | Changing the DHCP lease was outside the tester's approval. The `Mist reports a new address` path is tested offline only. |
+| 8 | Regression | **PASS** | `/healthz` 200, both personas state 1, audit files unchanged (0 writes), no REST session left after stop. |
+
+Limits of this result: the change the controller saw was placeholder to real address (at start and at restart); the previous value in the controller equalled Mist's. The controller UI was not looked at. One controller version. Not run on the home bed.
+
+Findings, not fixed here:
+
+1. `doctor` reads only the config file, so it cannot see `-ap-ip` / `-device-ip` given on the service's command line; for such an install it prints a note saying so and judges nothing. Items 5 and 6 used a config copy with a `service:` section.
+2. The controller shows the configured address for about 10 s after every start: the first inform goes out before Mist's first answer. No controller reaction was seen.
+3. The order of doctor's two secret-file OK lines differs between runs (present before this change).
+
+Follow-up (same day): the branch was rebased onto `next` (the 0.3.0-alpha line) after this run, so the commit tested here, `fe99301`, is not in the history that lands; the same change is there under another id (`git log --grep '(#2)' origin/next`). Finding 1 was then fixed: the service publishes where each persona's address comes from and whether it is a documentation address (`sidecar_persona_address` on `/metrics`, no address in it) and `doctor` judges that, saying so when it cannot. The rebased code and that fix have **not** been run in the lab; offline `make ci` only. Finding 2 is recorded as a known behaviour in docs/18. Finding 3 is left.

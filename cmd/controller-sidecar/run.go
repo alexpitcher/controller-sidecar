@@ -56,7 +56,7 @@ func runMain(args []string) error {
 	fs.StringVar(&rf.StateDir, "state-dir", defaultStateDir(), "directory for adoption state and the identity seed (0700)")
 	fs.StringVar(&rf.MappingDir, "mapping-dir", "", "directory holding the port-translation manifests (default: the copy built into the binary)")
 	fs.StringVar(&rf.DeviceIP, "device-ip", "", "IP address the emulated switch reports (required)")
-	fs.StringVar(&rf.APIP, "ap-ip", "", "IP address the emulated AP reports (required when the AP is configured)")
+	fs.StringVar(&rf.APIP, "ap-ip", "", "IP address the emulated AP reports until Mist reports the AP's own, and when it reports none (required when the AP is configured)")
 	fs.StringVar(&rf.Metrics, "metrics-addr", "127.0.0.1:9109", "serve /metrics and /healthz here (loopback); \"off\" disables")
 	fs.BoolVar(&rf.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, never the production UDM SE")
 	fs.BoolVar(&rf.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts still run): a database-listed model code is allowed with a warning")

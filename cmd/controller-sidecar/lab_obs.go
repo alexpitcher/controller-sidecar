@@ -6,6 +6,9 @@ package main
 // SSIDs, client data or URLs.
 
 import (
+	"strconv"
+
+	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
@@ -239,5 +242,26 @@ func registerClientCounts(reg *obs.Registry, latest func() (model.SwitchSnapshot
 			g("sidecar_switch_lldp_read", "1 when the LLDP neighbour tables were read completely on the last poll.", b(snap.NeighborsKnown)),
 			g("sidecar_switch_lldp_neighbours", "LLDP neighbours in the last complete read.", float64(len(snap.Neighbors))),
 		}
+	})
+}
+
+// addressMetric says where the address a persona reports to the controller comes
+// from and whether it is in a documentation range, so `doctor` judges what the running
+// service uses and not only what the config file says. The address itself is not a
+// label: no identifier appears in metrics.
+const addressMetric = "sidecar_persona_address"
+
+func registerAddress(reg *obs.Registry, role string, address func() (string, bool)) {
+	reg.AddCollector(func() []obs.Sample {
+		ip, fromSource := address()
+		if ip == "" {
+			return nil
+		}
+		origin := "configured"
+		if fromSource {
+			origin = "source"
+		}
+		return []obs.Sample{g(addressMetric, "Where the IPv4 address the persona reports to the controller comes from (origin: source or configured) and whether it is in a range reserved for documentation.", 1,
+			"device", role, "origin", origin, "documentation", strconv.FormatBool(config.IsDocumentationIP(ip)))}
 	})
 }

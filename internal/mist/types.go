@@ -48,6 +48,7 @@ type APStat struct {
 	MAC        string              `json:"mac"` // 12 bare hex digits in Mist
 	Name       *string             `json:"name"`
 	Model      *string             `json:"model"`
+	IP         string              `json:"ip"`     // stats_ap.ip: the AP's current IPv4 address
 	Status     *string             `json:"status"` // spec: free string; filter enum all|connected|disconnected
 	Uptime     *float64            `json:"uptime"` // seconds
 	LastSeen   *float64            `json:"last_seen"`

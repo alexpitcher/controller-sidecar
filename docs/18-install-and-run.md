@@ -22,6 +22,7 @@ You need a Linux machine (a small VM or Raspberry Pi is fine) that can reach thr
 |---|---|
 | doctor: cannot read the switch | check address, password, REST enabled, certificate pin (re-run setup if the switch certificate was replaced) |
 | doctor: cannot read Mist | token expired or wrong region; make a new token and re-run setup |
+| doctor: WARN, a persona reports an address reserved for documentation | the configured address is a placeholder: set `service.device_ip` (switch) or `service.ap_ip` (AP) to the real one and restart. `service.ap_ip` is a fallback: the AP shows the address Mist reports, and the configured one only while Mist reports none |
 | doctor: access point model not supported | that AP model has no UniFi persona yet; the switch still works without it |
 | Devices never appear in UniFi | doctor's controller line; the controller must be reachable on port 8080 from this machine |
 | The switch is "larger than any supported persona" | 24 access + 4 uplink ports is the largest verified panel so far |
@@ -46,7 +47,7 @@ sudo install -m 0755 controller-sidecar /usr/local/bin/controller-sidecar
 sudo mkdir -p /etc/controller-sidecar /usr/share/controller-sidecar && sudo cp -r mapping /usr/share/controller-sidecar/
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin controller-sidecar
 sudo install -m 0600 -o controller-sidecar -g controller-sidecar local.yaml /etc/controller-sidecar/config.yaml
-sudo cp deploy/controller-sidecar.service /etc/systemd/system/    # edit -device-ip and -ap-ip first
+sudo cp deploy/controller-sidecar.service /etc/systemd/system/    # edit -device-ip and -ap-ip first (-ap-ip is a fallback: the AP shows the address Mist reports, and this one only while Mist reports none)
 sudo systemctl daemon-reload && sudo systemctl enable --now controller-sidecar
 ~~~
 Check it before relying on it:
@@ -60,6 +61,13 @@ curl -s localhost:9109/healthz           # ok only while devices are CONNECTED a
 - Sources come from the config; the identity seed (`/var/lib/controller-sidecar/identity.seed`) is created on first start so the virtual MACs never change; adoption survives restarts (state under `/var/lib/controller-sidecar/adoption`).
 - You adopt the two pending devices once in the controller's UI. It then reports the switch's real ports, PoE, MAC table, LLDP neighbours, uptime and the AP's radios and clients (client insight is on; opt out with `telemetry.client_insights: false`).
 - A controller outage shows as UNREACHABLE and recovers on its own; a source outage shows as unknown, never as zero.
+
+## The address each device shows in UniFi
+
+- The access point shows the address Mist reports for it and follows it when it changes. `service.ap_ip` / `-ap-ip` is a fallback, shown only while Mist reports none.
+- Known behaviour: for about 10 seconds after every start the access point shows the fallback address, because the first inform is sent before Mist's first answer. Seen on UniFi Network 11.1.61 (docs/11, 2026-12-09): the controller took the change without an event or re-adoption.
+- The switch shows `service.device_ip` / `-device-ip`; it is not read from the switch.
+- `doctor` prints the address each one reports. It asks the running service where the address comes from and whether it is a documentation address (`sidecar_persona_address` on its `/metrics` page, which carries no address), so an address given on the service's command line is judged too, though doctor cannot print its value; when the service does not answer it judges the config and says so, and when neither holds the address it says it could not be checked.
 
 ## What it does not do
 No firmware, reboot or reset on anything. Writes to the CX and Mist exist only as the explicit, allowlisted tools (`cx-write`, `ap-write`, and `lab -cx-writes`); the service never writes.

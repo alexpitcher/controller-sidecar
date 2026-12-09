@@ -393,3 +393,21 @@ func TestSwitchInformCarriesTheRealPoEBudget(t *testing.T) {
 		t.Fatalf("total_max_power %v", m["total_max_power"])
 	}
 }
+
+// Issue #2: an observed address replaces the descriptor's, before and after adoption.
+func TestTelemetryIPReplacesTheDescriptorIP(t *testing.T) {
+	s := NewSession(Descriptor{MAC: "02:00:00:00:00:02", Model: "UAPA697", Type: "uap", IP: "10.0.0.3", Version: "1.0.0"}, "http://x/inform", time.Unix(100, 0))
+	ip := func() any {
+		var m map[string]any
+		if err := json.Unmarshal(s.BuildPayload(time.Unix(200, 0)), &m); err != nil {
+			t.Fatal(err)
+		}
+		return m["ip"]
+	}
+	for _, c := range []struct{ tel, want string }{{"", "10.0.0.3"}, {"not an address", "10.0.0.3"}, {"fe80::1", "10.0.0.3"}, {"10.0.0.77", "10.0.0.77"}} {
+		s.SetTelemetry(&Telemetry{IP: c.tel})
+		if got := ip(); got != c.want {
+			t.Errorf("telemetry ip %q: payload ip %v, want %s", c.tel, got, c.want)
+		}
+	}
+}

@@ -71,19 +71,21 @@ type APClient struct {
 
 // APSnapshot is one timestamped observation of a real AP.
 type APSnapshot struct {
-	Source     string            `json:"source"`
-	Provenance string            `json:"provenance"`
-	ObservedAt time.Time         `json:"observed_at"`
-	Health     SourceHealth      `json:"health"`
-	Name       string            `json:"name,omitempty"` // the AP's own name in the vendor cloud
-	DeviceID   string            `json:"device_id,omitempty"`
-	CPUPct     Optional[float64] `json:"cpu_pct"`
-	MemPct     Optional[float64] `json:"mem_pct"`
-	Connected  Optional[bool]    `json:"connected"` // does the vendor cloud see the AP as connected
-	UptimeSec  Optional[int64]   `json:"uptime_sec"`
-	Radios     []APRadio         `json:"radios"`
-	Ports      []APPort          `json:"ports"`
-	Clients    []APClient        `json:"clients"`
+	Source     string       `json:"source"`
+	Provenance string       `json:"provenance"`
+	ObservedAt time.Time    `json:"observed_at"`
+	Health     SourceHealth `json:"health"`
+	Name       string       `json:"name,omitempty"` // the AP's own name in the vendor cloud
+	DeviceID   string       `json:"device_id,omitempty"`
+	// IP is the AP's own IPv4 address as the vendor reports it now; "" when it reports none.
+	IP        string            `json:"ip,omitempty"`
+	CPUPct    Optional[float64] `json:"cpu_pct"`
+	MemPct    Optional[float64] `json:"mem_pct"`
+	Connected Optional[bool]    `json:"connected"` // does the vendor cloud see the AP as connected
+	UptimeSec Optional[int64]   `json:"uptime_sec"`
+	Radios    []APRadio         `json:"radios"`
+	Ports     []APPort          `json:"ports"`
+	Clients   []APClient        `json:"clients"`
 	// WLANs are the site's enabled WLANs and the bands each is on, so a VAP can be
 	// reported for an SSID that has no client yet (lab the lab-pair record: without VAP rows the
 	// controller leaves every radio INIT and says the AP broadcasts nothing).
