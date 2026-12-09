@@ -41,6 +41,13 @@ type Reader struct {
 	S *Session
 	// Clients adds the MAC table and LLDP neighbours to each snapshot.
 	Clients bool
+	// Slots limits the persona to the line cards in these slots of a modular
+	// chassis ("A", "B", ...), by the letters a port name starts with. Empty:
+	// every port. A chassis with more ports than any UniFi model cannot be one
+	// persona; this presents part of it.
+	Slots []string
+	// SNMP, when set, adds uptime, CPU, memory and the PoE budget (snmp.go).
+	SNMP *Health
 	// Source labels snapshots ("aos-s-live" when empty).
 	Source string
 	// Now is the clock (time.Now when nil); tests set it.
@@ -107,12 +114,12 @@ var copperSubType = regexp.MustCompile(`^([0-9]+(?:/[0-9]+)*)TX?$`)
 // switch lists its ports. A port typed PT_RJ45, or with no type, is an access
 // port; any other type (PT_GBIC in the recording) is a cage, hence uplink
 // class. Ports the switch marks internal are not front-panel ports.
-func layoutOf(st switchStatus) ([]model.PortSpec, map[string]dataPort) {
+func layoutOf(st switchStatus, slots []string) ([]model.PortSpec, map[string]dataPort) {
 	var layout []model.PortSpec
 	byName := map[string]dataPort{}
 	for _, b := range st.Blades {
 		for _, dp := range b.DataPorts {
-			if dp.PortName == "" || dp.IsInternal {
+			if dp.PortName == "" || dp.IsInternal || !inSlots(dp.PortName, slots) {
 				continue
 			}
 			if _, dup := byName[dp.PortName]; dup {
@@ -140,6 +147,47 @@ func layoutOf(st switchStatus) ([]model.PortSpec, map[string]dataPort) {
 	return layout, byName
 }
 
+// slotOf is the letters a port name starts with ("A" of "A12"; "" of "12").
+func slotOf(port string) string {
+	i := 0
+	for i < len(port) && (port[i] < '0' || port[i] > '9') {
+		i++
+	}
+	return strings.ToUpper(port[:i])
+}
+
+func inSlots(port string, slots []string) bool {
+	if len(slots) == 0 {
+		return true
+	}
+	for _, s := range slots {
+		if strings.EqualFold(strings.TrimSpace(s), slotOf(port)) {
+			return true
+		}
+	}
+	return false
+}
+
+// partNumber is what the pairing table is asked about: the chassis part
+// number, or, when the ports shown all belong to one line card of a modular
+// chassis, that card's own part number.
+func partNumber(st switchStatus, slots []string) string {
+	var cards []string
+	for _, b := range st.Blades {
+		shown := false
+		for _, dp := range b.DataPorts {
+			shown = shown || (dp.PortName != "" && !dp.IsInternal && inSlots(dp.PortName, slots))
+		}
+		if shown {
+			cards = append(cards, strings.TrimSpace(b.ProductNumber))
+		}
+	}
+	if len(st.Blades) > 1 && len(cards) == 1 && cards[0] != "" {
+		return cards[0]
+	}
+	return strings.TrimSpace(st.ProductNumber)
+}
+
 func (r *Reader) switchStatus(ctx context.Context) (switchStatus, error) {
 	var st switchStatus
 	if err := r.S.getJSON(ctx, "system/status/switch", &st); err != nil {
@@ -158,14 +206,14 @@ func (r *Reader) Identify(ctx context.Context) (connector.Identity, error) {
 	if err != nil {
 		return connector.Identity{}, err
 	}
-	layout, _ := layoutOf(st)
+	layout, _ := layoutOf(st, r.Slots)
 	if len(layout) == 0 {
 		return connector.Identity{}, ErrNoPorts
 	}
 	r.mu.Lock()
 	r.layout = layout
 	r.mu.Unlock()
-	return connector.Identity{Layout: append([]model.PortSpec(nil), layout...), PoE: st.IsPoESupported, SKU: strings.TrimSpace(st.ProductNumber)}, nil
+	return connector.Identity{Layout: append([]model.PortSpec(nil), layout...), PoE: st.IsPoESupported, SKU: partNumber(st, r.Slots)}, nil
 }
 
 // Fetch reads one observation. The switch status, the ports and their
@@ -189,7 +237,7 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	if err != nil {
 		return model.SwitchSnapshot{}, err
 	}
-	_, hw := layoutOf(st)
+	_, hw := layoutOf(st, r.Slots)
 	var pr portsReply
 	if err := r.S.getJSON(ctx, "ports", &pr); err != nil {
 		return model.SwitchSnapshot{}, err
@@ -312,6 +360,7 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 			snap.ChassisMAC = mac
 		}
 	}
+	notes = append(notes, r.SNMP.Apply(ctx, &snap)...)
 	notes = append(notes, r.vlans(ctx, &snap)...)
 	notes = append(notes, r.transceivers(ctx, &snap)...)
 	if ctx.Err() != nil {
@@ -572,4 +621,7 @@ func optF(v *float64) model.Optional[float64] {
 }
 
 // Close logs out. It is safe to call twice.
-func (r *Reader) Close(ctx context.Context) error { return r.S.Close(ctx) }
+func (r *Reader) Close(ctx context.Context) error {
+	r.SNMP.Close()
+	return r.S.Close(ctx)
+}

@@ -25,6 +25,6 @@ Run it twice if both accounts are still available, otherwise with whichever exis
    A key that is absent in the controller is a result: write "absent".
 3. Count the logins in the switch's event log for the run: expected one for (b), two for (a).
 
-Whatever extra hardware the lab coordinator grants (a powered device, a wired client, a transceiver, a two-port trunk, all within ports 1 to 8 and the cages) is used in step 2: add those ports to the table and to the console commands. Without it, record those rows as not observed.
+On another ArubaOS-Switch unit (the lab coordinator names it): the same steps with that unit's port names and its own approved list of requests; if it is a modular chassis, say which slots hold cards and set `settings.slots` only if this note's sender asks. Whatever extra hardware the lab coordinator grants (a powered device, a wired client, a transceiver, a two-port trunk, all within ports 1 to 8 and the cages) is used in step 2: add those ports to the table and to the console commands. Without it, record those rows as not observed.
 
 Stop conditions as in the first read test. Report PASS / FAIL / not observed per row, identifiers removed (addresses, MACs, names, serials masked; say "matches" instead of pasting them).

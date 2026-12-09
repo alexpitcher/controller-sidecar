@@ -1191,7 +1191,7 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+f97268
 | 2. `-port 1 -set description=sidecar-test`, dry run | **PASS** | `before=""`, `DRY RUN`. |
 | 2. The same with `-apply -revert-after 60s` | **FAIL** | `PUT ports/1: HTTP 400`. The guard then sent a revert `PUT`, also answered 400. `applied=false reverted=false`. |
 | 3 to 8 | not run | Stopped, as the note requires. |
-| Switch state after the stop (console) | not reported yet | The lab session is reading port 1, VLAN 3900, the running-config difference and the account's log lines. |
+| Switch state after the stop (console, four reads over 11 minutes) | **PASS** | Port 1 name empty, enabled, down, PoE settings as before; VLAN 3900 absent; running-config identical to the copy taken before. The switch's event log has the account's logins (one per refusal, two for the dry run, two for the apply) and **no line for either rejected write**: this firmware does not log a refused REST write. |
 
 Findings, and what the commit that records this changes (none of it run on hardware):
 1. YA.16.11.0032 rejects `PUT ports/1` with body `{"id":"1","name":"sidecar-test"}` from a manager login. That body is what Aruba's own sample and Ansible module send (SOURCES 29, 30), so the sources are wrong or incomplete for this firmware. The build printed only the status. Errors now include the switch's reply text.
@@ -1199,3 +1199,9 @@ Findings, and what the commit that records this changes (none of it run on hardw
 3. Each command logged in twice (a read-only session to find trunk members, then the write session), and a policy refusal logged in once. Now one session per command, and a port refused by the settings alone (not listed, or an uplink) contacts nothing.
 4. The audit log held two lines and no password.
 
+
+### 2026-12-09: `aos-s` SNMP supplement and modular chassis preparation, offline only
+
+- Built: an opt-in SNMPv2c source for uptime, CPU, memory and PoE budget (objects and sources in docs/29 and docs/SOURCES.md 49, 50); `settings.slots` and line-card part numbers for a modular chassis.
+- Command: `make ci`. Result: pass. Tests use this project's SNMP test agent and a fake chassis built from the fixture.
+- **Not run on hardware:** all of it. Not verified: that a 2530 or a 5400 implements those SNMP objects; anything about a real chassis's `system/status/switch`.

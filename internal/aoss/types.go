@@ -52,7 +52,9 @@ type switchStatus struct {
 	ProductNumber  string `json:"product_number"`
 	IsPoESupported *bool  `json:"is_poe_supported"`
 	Blades         []struct {
-		DataPorts []dataPort `json:"data_ports"`
+		// ProductNumber is the line card's own part number on a modular chassis (R).
+		ProductNumber string     `json:"product_number"`
+		DataPorts     []dataPort `json:"data_ports"`
 	} `json:"blades"`
 }
 

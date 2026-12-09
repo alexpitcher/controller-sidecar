@@ -73,6 +73,11 @@ The HPE documentation site refused automated fetches on that day; where a copy w
 47. HP V1910 user guide, service management chapter, excerpts (`https://manualsdump.com/en/manuals/hp-v1910/293017/311`, `/312`): SSH is one of the services and is disabled by default.
 48. HPE OfficeConnect 1820 Switch Series QuickSpecs (J9979A to J9984A), read in full from a reseller's copy of the HPE document: 1820-8G is 8 x 10/100/1000 RJ-45 with no SFP and no PoE; SNMP v1/v2c; management by web browser; no MIB list and no command line.
 
+## Added 2026-12-09 (`aos-s` SNMP supplement, docs/29)
+
+49. [RFC 3418](https://www.rfc-editor.org/rfc/rfc3418) (`sysUpTime`) and [RFC 3621](https://www.rfc-editor.org/rfc/rfc3621) (POWER-ETHERNET-MIB, `pethMainPsePower`: nominal PSE power in watts). Object identifiers from the RFCs' MIB modules; not fetched during this work.
+50. HP's STATISTICS-MIB (`hpSwitchCpuStat`), NETSWITCH-MIB (`hpLocalMemTotalBytes`, `hpLocalMemFreeBytes`) and HP-ICF-OID (the `hpSwitch` branch), read from the copies in [librenms/librenms](https://github.com/librenms/librenms/tree/master/mibs/hp) at `6d027c5`: HP's own MIB files redistributed by a third party. HPE's MIB and trap matrix for the 2530 (techdocs, refuses automated fetches) was not read, so that a 2530 implements these objects is **unverified**.
+
 ## What the evidence supports
 
 **Manufacturer docs:** physical port and radio layouts; existence of vendor GET APIs and minimum controller requirements where specified.  

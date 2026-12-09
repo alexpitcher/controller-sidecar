@@ -57,7 +57,7 @@ Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX swit
 | PoE status | yes | yes | searching yes; delivering **needs a powered device** |
 | PoE drawn power, voltage | yes | yes, for ports that are not searching or disabled (one request per such port) | **needs a powered device** |
 | PoE current, allocated power | yes | no: `poe/stats` as documented has neither (29); `allocated_power_in_watts` of `ports/<id>/poe` is a configured limit, not a measurement | n/a |
-| PoE budget | yes | no documented REST field; the CLI shows it (195 W on the lab unit). Candidate to look at on hardware: `system/status/power/supply` (30) | n/a |
+| PoE budget | yes | not in REST; with the SNMP supplement: `pethMainPsePower` (49) | not run |
 | MAC table, client attribution | yes | yes; no static flag in the API | table read; attribution **needs a client on an access port** |
 | LLDP neighbours, `mgmt_ips`, `chassis_id_subtype`, capabilities | yes | yes (new: subtypes, capabilities) | neighbour count yes; the new fields not run |
 | VLAN mode, native and tagged VLANs | yes | new: from `vlans-ports`; needs a manager login (28), otherwise unknown. Not sent to the controller on either path | not run |
@@ -65,15 +65,44 @@ Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX swit
 | SFP identity and DOM | vendor, part, serial, DOM | new: serial, DOM, and the switch's `type` as the part; no vendor field is documented (29) | **needs a transceiver** |
 | Host name | yes | yes | yes |
 | Chassis MAC (uplink `if_table`) | yes | new: `system/status` `base_ethernet_address` | not run |
-| Uptime | yes | no documented REST field for a standalone switch (29 shows one for stacks only) | n/a |
-| CPU, memory | yes | no documented REST field; `total_memory_in_bytes` is a total, not usage | n/a |
+| Uptime | yes | not in REST; with the SNMP supplement: `sysUpTime` (49) | not run |
+| CPU, memory | yes | not in REST; with the SNMP supplement: `hpSwitchCpuStat`, `hpLocalMem*Bytes` (50) | not run |
 | Temperature, fans | not in the model for either path | `sys_temp`, `sys_fan_status` exist (31) but have nowhere to go | n/a |
 | Serial, firmware | not sent for either path | read but unused | n/a |
 | Uplink port | detected or configured | configured (`uplink_ports`); the controller also derived it from LLDP | yes |
 | `telemetry.uplink_chassis_mac` | config | same config | not run |
 | Topology edge | yes | same render | **needs a UniFi neighbour** |
 
-Rows marked "no" stay unknown in the persona; nothing is invented. Uptime, CPU and memory exist on the switch (CLI, SNMP) but not in the REST resources any source documents; reading them would need SNMP enabled on the switch and is not built.
+Rows marked "no" stay unknown in the persona; nothing is invented. PoE current and allocated power per port exist in HP's PoE MIB, but tying its port index to the REST port names is an assumption nobody has checked, so they are not read.
+
+## Uptime, CPU, memory and PoE budget over SNMP (optional)
+
+**Status: built offline, not run on a switch.** The REST API has no field for these, so they are read over SNMPv2c when, and only when, the entry names a community file:
+
+```yaml
+      settings:
+        snmp_community_ref: "file:/run/secrets/aos-s-snmp-community"
+        # snmp_address: "<host>"      # default: the host of base_url, port 161
+```
+
+Read only: the client can send GET and GETBULK and nothing else. The community is read from the file, never logged. The switch must already have an SNMP read community that the service's host may use; this project does not configure it. An object the switch does not answer leaves its value unknown and is logged once. SNMPv2c is not encrypted: the community crosses the network in clear text.
+
+| Value | Object | Defined in |
+|---|---|---|
+| Uptime | `sysUpTime.0` | RFC 3418 |
+| CPU | `hpSwitchCpuStat.0` (percent) | HP STATISTICS-MIB |
+| Memory | used = total - free over the rows of `hpLocalMemTotalBytes` and `hpLocalMemFreeBytes` | HP NETSWITCH-MIB |
+| PoE budget | sum of `pethMainPsePower` (watts) | RFC 3621 |
+
+## Modular chassis (5400 zl, 5400R zl2)
+
+**Status: prepared offline from the shape of `system/status/switch`; no chassis has been read.**
+
+- Ports of every line card are read in the order the switch lists them, by the switch's own names (`A1`, `B24`); empty slots contribute nothing. `uplink_ports` and `write_ports` take those names.
+- One service shows one persona. The largest UniFi switch models have about 52 ports, so a chassis reporting more than that is refused at start with a message saying so; nothing is truncated silently.
+- `settings.slots: "A"` (or `"A,B"`) shows only the line cards in those slots, by the letters port names start with. With exactly one card shown, the persona is chosen from that card's own part number, which is how the pairing table's "5400R zl2 (one access line card)" rows are meant. Ports of the other cards are not shown at all: their clients, neighbours and uplinks are invisible to the persona, and an uplink that sits on another card cannot be flagged.
+- Cannot be presented: the whole of a chassis larger than one UniFi model; management modules, redundant power supplies and fans (the model has no place for them); a stack.
+- Unknown until a unit is read: whether port names really are slot letter plus number in `system/status/switch` and equal to the ids of `ports`; whether a management module or internal ports appear among the blades; whether each blade reports its own `product_number`; which REST versions K and KB firmware serve. HPE's REST guide (28) lists the 5400R zl2 (J9821A, J9822A, J9850A, J9851A and others) but **not** the older 5400 zl (K firmware): for that chassis, that the REST API exists at all is unverified.
 
 ## Configuration
 

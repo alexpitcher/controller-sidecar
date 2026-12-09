@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
 	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
+	"github.com/alexpitcher/controller-sidecar/internal/snmpv2c"
 )
 
 // The built-in connectors. A new vendor adds its package and one line here
@@ -123,7 +125,37 @@ func newAOSSReader(_ context.Context, s connector.Settings) (connector.SwitchRea
 	if err != nil {
 		return nil, err
 	}
-	return &aoss.Reader{S: sess, Clients: s["client_insight"] != "false"}, nil
+	r := &aoss.Reader{S: sess, Clients: s["client_insight"] != "false"}
+	// settings.slots: "A" or "A,B" shows only those line cards of a modular chassis
+	for sl := range commaSet(s["slots"]) {
+		r.Slots = append(r.Slots, sl)
+	}
+	// opt-in: settings.snmp_community_ref (a file: reference) turns on the
+	// SNMPv2c reads for uptime, CPU, memory and PoE budget; snmp_address
+	// defaults to the host of base_url
+	if ref := s["snmp_community_ref"]; ref != "" {
+		if !strings.HasPrefix(ref, "file:") {
+			return nil, errors.New("settings.snmp_community_ref must be a file: reference")
+		}
+		community, err := secret.Read(ref)
+		if err != nil {
+			return nil, err
+		}
+		addr := s["snmp_address"]
+		if addr == "" {
+			u, err := url.Parse(s["base_url"])
+			if err != nil || u.Hostname() == "" {
+				return nil, errors.New("settings.snmp_address is needed: base_url has no host")
+			}
+			addr = u.Hostname()
+		}
+		c, err := snmpv2c.Dial(snmpv2c.Options{Address: addr, Community: strings.TrimSpace(community)})
+		if err != nil {
+			return nil, err
+		}
+		r.SNMP = &aoss.Health{C: c}
+	}
+	return r, nil
 }
 
 // newHP1910Reader: settings.address (host or host:port, SNMP over UDP) and the

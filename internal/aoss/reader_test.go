@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -580,5 +581,77 @@ func TestARefusedResourceIsNamedAndLeaksNoSession(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.sessions) != 0 {
 		t.Fatalf("%d sessions left open", len(f.sessions))
+	}
+}
+
+// chassis turns the fixture into a modular chassis: card A (J9986A, 24 PoE
+// copper), card B (J9993A, 8 cages), an empty slot, 32 ports named A1.., B1..
+func chassis(t *testing.T, f *fakeSwitch) {
+	t.Helper()
+	f.set(t, "system/status/switch", func(m map[string]any) {
+		m["product_number"] = "J9821A"
+		var a, b []any
+		for i := 1; i <= 24; i++ {
+			a = append(a, map[string]any{"port_name": "A" + strconv.Itoa(i), "type": "PT_RJ45", "sub_type": "10/100/1000T", "poe_status": "POES_SEARCHING"})
+		}
+		for i := 1; i <= 8; i++ {
+			b = append(b, map[string]any{"port_name": "B" + strconv.Itoa(i), "type": "PT_GBIC"})
+		}
+		m["blades"] = []any{
+			map[string]any{"product_number": "J9986A", "data_ports": a},
+			map[string]any{"product_number": "J9993A", "data_ports": b},
+			map[string]any{"product_number": "", "data_ports": []any{}},
+		}
+	})
+	rename := func(path, key string) {
+		f.set(t, path, func(m map[string]any) {
+			for _, e := range m[key].([]any) {
+				p := e.(map[string]any)
+				n, _ := strconv.Atoi(p["id"].(string))
+				if n <= 24 {
+					p["id"] = "A" + strconv.Itoa(n)
+				} else {
+					p["id"] = "B" + strconv.Itoa(n-24)
+				}
+			}
+		})
+	}
+	rename("ports", "port_element")
+	rename("port-statistics", "port_statistics_element")
+}
+
+// A modular chassis: letter-prefixed ports over several cards, an empty slot.
+func TestModularChassisLayoutAndSlots(t *testing.T) {
+	f := newFake(t)
+	chassis(t, f)
+	r := f.reader(t)
+	defer r.Close(t.Context())
+	id, err := r.Identify(t.Context())
+	if err != nil || len(id.Layout) != 32 || id.Layout[0].NativeID != "A1" || id.Layout[24].NativeID != "B1" || id.SKU != "J9821A" {
+		t.Fatalf("whole chassis: %v n=%d sku=%q", err, len(id.Layout), id.SKU)
+	}
+	snap, err := r.Fetch(t.Context())
+	if err != nil || len(snap.Ports) != 32 {
+		t.Fatalf("%v %d", err, len(snap.Ports))
+	}
+	if v, ok := snap.Ports[0].LinkUp.Get(); !ok || !v || snap.Ports[0].Kind != model.KindAccess || snap.Ports[24].Kind != model.KindUplink {
+		t.Fatalf("A1 %+v / B1 kind %s", snap.Ports[0], snap.Ports[24].Kind)
+	}
+
+	one := f.reader(t)
+	one.Slots = []string{"a"}
+	defer one.Close(t.Context())
+	id, err = one.Identify(t.Context())
+	if err != nil || len(id.Layout) != 24 || id.SKU != "J9986A" {
+		t.Fatalf("slot A alone is its line card: %v n=%d sku=%q", err, len(id.Layout), id.SKU)
+	}
+	if snap, err = one.Fetch(t.Context()); err != nil || len(snap.Ports) != 24 || snap.Ports[23].NativeID != "A24" {
+		t.Fatalf("%v %d", err, len(snap.Ports))
+	}
+	none := f.reader(t)
+	none.Slots = []string{"F"}
+	defer none.Close(t.Context())
+	if _, err := none.Identify(t.Context()); !errors.Is(err, ErrNoPorts) {
+		t.Fatalf("an empty slot: %v", err)
 	}
 }
