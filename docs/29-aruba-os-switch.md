@@ -1,6 +1,6 @@
 # ArubaOS-Switch (Aruba 2530): the `aos-s` connector
 
-**Status: built offline from documentation. Not run against any real switch.** Every statement below about what a 2530 returns is unverified until a row of [19-verification-debt](19-verification-debt.md) V15 to V18 passes. Read only; this connector has no write path yet (writes follow once the read path has run on hardware).
+**Status: read path run once on one real switch** (a lab J9854A on YA.16.11.0032, 2026-12-09, [11-evidence-log](11-evidence-log.md)): login, layout, port state against the CLI, and 45 minutes adopted on an isolated controller all passed. Not observed there: a port delivering PoE, half duplex, trunk groups, clients on access ports. No other model or firmware has been run; [19-verification-debt](19-verification-debt.md) V15 to V18 has the detail. Read only; this connector has no write path yet (writes follow once the read path has run on hardware).
 
 The Aruba 2530 runs ArubaOS-Switch (AOS-S, formerly ProVision), a different operating system from AOS-CX with a different REST API. `internal/aoss` reads it and returns the same vendor-neutral snapshot as the other switch connectors, so the persona, the port panel and the client view work the same way.
 
@@ -69,6 +69,7 @@ Run with `lab -live-switch aos-s` or `run`.
   ```
 
   Not observed on a 2530: that YA/YB.16.x offers TLS 1.2 (the minimum this client accepts), and which key exchange it offers. Go's TLS client no longer offers RSA key exchange by default; if the switch has nothing else, the handshake fails before any credential is sent, and that is a finding to report, not something to work around by hand. Plain HTTP is the switch's factory default and sends the password in clear text; it is refused unless `settings.allow_http: "true"` is set, which is for an isolated lab only.
+- **Sessions.** The service logs `aos-s: logged in` and `aos-s: logged out`. On YA.16.11 the switch has no command that lists REST sessions (`show rest-interface session` prints nothing); its event log records each login and logout of the account, and a session that ends on the idle timeout leaves no line (seen 2026-12-09, docs/11).
 - **On the switch.** `show rest-interface` must report `REST Operational Status : Up`. Nothing is configured on the switch by this project.
 
 ## First contact with a switch
@@ -85,7 +86,7 @@ controller-sidecar probe-switch -config <file> -type aos-s -ack-read-only-access
 |---|---|---|---|
 | J9773A | 2530-24G-PoE+ | USW-Pro-HD-24-PoE (`USWED72`) | none |
 | J9776A | 2530-24G | USW-Pro-HD-24 (`USWED73`; the name for that code is inferred) | none |
-| J9854A | 2530-24G-PoE+-2SFP+ | USW-Pro-24-PoE (`USLP24P`). Row built from a search-index excerpt of HPE's QuickSpecs (24 PoE+ ports, 195 W) and the product name (two SFP+); the document itself could not be fetched | none; this is the unit the lab will test |
+| J9854A | 2530-24G-PoE+-2SFP+ | USW-Pro-24-PoE (`USLP24P`). Row built from a search-index excerpt of HPE's QuickSpecs (24 PoE+ ports, 195 W) and the product name (two SFP+); the document itself could not be fetched | 2026-12-09, lab, read-only: read, compared with the CLI, adopted 45 min as `USLP24P` (which the controller database names "UniFi Switch XP 24 POE", not Pro; the table's code is under review). The unit confirmed 24 PoE ports + 2 cages and a 195 W budget (console) |
 | any other AOS-S switch | | chosen by port count and PoE, as for any switch without a row | none |
 
 The persona's copper ports are multi-gigabit; the speed shown is what the real port negotiated.

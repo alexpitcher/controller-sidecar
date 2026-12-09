@@ -41,6 +41,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -229,7 +230,9 @@ func (s *Session) login(ctx context.Context) error {
 	s.mu.Lock()
 	s.cookie = reply.Cookie
 	s.logins++
+	n := s.logins
 	s.mu.Unlock()
+	log.Printf("aos-s: logged in to the switch's REST interface (login %d of this run)", n)
 	return nil
 }
 
@@ -340,5 +343,6 @@ func (s *Session) Close(ctx context.Context) error {
 	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("aoss: logout: HTTP %d", resp.StatusCode)
 	}
+	log.Printf("aos-s: logged out of the switch's REST interface")
 	return nil
 }
