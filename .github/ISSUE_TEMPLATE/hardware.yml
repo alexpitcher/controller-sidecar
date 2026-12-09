@@ -1,0 +1,62 @@
+name: Hardware or controller report
+description: A switch, access point or UniFi Network version you ran this with, working or not.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports like this are how a pairing moves from "spec sheet only" to "seen working" in the support matrix (`docs/24-support-matrix.md`). This repository is public: **no real MAC addresses, serials, IP addresses, SSIDs or secrets**.
+  - type: input
+    id: device
+    attributes:
+      label: Real device
+      description: Vendor, exact model, firmware or REST version.
+      placeholder: Juniper Mist AP34
+    validations:
+      required: true
+  - type: input
+    id: persona
+    attributes:
+      label: UniFi model it appeared as
+      description: From the start-up log line "persona chosen from the hardware".
+      placeholder: U6-Enterprise
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: UniFi Network version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: controller-sidecar version
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Adopted and reports correctly
+        - Adopted, something is wrong or missing
+        - Appears as pending but does not adopt
+        - Does not appear
+        - Refused at start-up
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: What you saw
+      description: What is right, what is wrong or missing (ports, PoE, radios, clients), and the relevant log lines with identifiers removed.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scrubbed
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed real identifiers and secrets from everything above.
+          required: true

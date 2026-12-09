@@ -1,0 +1,99 @@
+name: Bug report
+description: Something does not work the way the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. **Remove real MAC addresses, serial numbers, IP addresses, SSIDs, client names, tokens and passwords** before you paste anything. `controller-sidecar bundle` masks most of them; read its output first.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences. What is wrong, and where you see it (UniFi screen, log, command).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps someone else can follow on their own setup, starting from a running service. Say what must be true of the setup (for example "the switch's uplink goes to a UniFi gateway").
+      placeholder: |
+        1. Run controller-sidecar with a switch whose uplink ...
+        2. Adopt the switch in UniFi.
+        3. Open ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What you saw instead. A screenshot helps; check it for names and addresses first.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: controller-sidecar version
+      description: Output of `controller-sidecar version` (or the image tag).
+      placeholder: 0.2.0-alpha.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it runs
+      options:
+        - Container, SIDECAR_* environment variables
+        - Container, config file
+        - systemd service
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: UniFi Network version
+      placeholder: 11.1.61
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Switch and access point
+      description: Model and firmware or REST version; leave out what you do not use.
+      placeholder: Aruba CX 6300M (REST v10.18), Mist AP45
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Write mode
+      options:
+        - read-only
+        - dry-run
+        - live
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines and doctor output
+      description: The relevant lines of `docker compose logs controller-sidecar` (or `journalctl -u controller-sidecar`) and of `controller-sidecar doctor`, identifiers removed.
+      render: text
+  - type: textarea
+    id: analysis
+    attributes:
+      label: Anything you already worked out
+      description: Optional. Cause, what you tried, a workaround. Say what you verified and what you are guessing.
+  - type: checkboxes
+    id: scrubbed
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed real identifiers and secrets from everything above.
+          required: true

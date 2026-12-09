@@ -1,0 +1,22 @@
+name: Feature request
+description: Something the project should do and does not.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Does it write to a real device or controller?
+      description: If so, say what it would change. Writes stay inside the scope described in the README ("How it stays safe"); a request outside it needs a reason.
