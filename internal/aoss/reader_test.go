@@ -597,6 +597,7 @@ func chassis(t *testing.T, f *fakeSwitch) {
 		for i := 1; i <= 8; i++ {
 			b = append(b, map[string]any{"port_name": "B" + strconv.Itoa(i), "type": "PT_GBIC"})
 		}
+		m["oobm_ports"] = []any{map[string]any{"port_id": 1, "port_name": "OOBM", "type": "PT_RJ45", "operStatus": "OPER_UP"}}
 		m["blades"] = []any{
 			map[string]any{"product_number": "J9986A", "data_ports": a},
 			map[string]any{"product_number": "J9993A", "data_ports": b},
@@ -616,6 +617,12 @@ func chassis(t *testing.T, f *fakeSwitch) {
 			}
 		})
 	}
+	f.set(t, "lldp/remote-device", func(m map[string]any) {
+		m["lldp_remote_device_element"] = []any{map[string]any{"local_port": "OOBM", "chassis_type": "RCT_LOCALLY_ASSIGNED", "chassis_id": "mgmt-core", "port_id": "1/1/1"}}
+	})
+	f.set(t, "mac-table", func(m map[string]any) {
+		m["mac_table_entry_element"] = []any{map[string]any{"mac_address": "02005e-000009", "port_id": "OOBM", "vlan_id": 1}}
+	})
 	rename("ports", "port_element")
 	rename("port-statistics", "port_statistics_element")
 }
@@ -633,6 +640,19 @@ func TestModularChassisLayoutAndSlots(t *testing.T) {
 	snap, err := r.Fetch(t.Context())
 	if err != nil || len(snap.Ports) != 32 {
 		t.Fatalf("%v %d", err, len(snap.Ports))
+	}
+	for _, p := range snap.Ports {
+		if strings.EqualFold(p.NativeID, "oobm") {
+			t.Fatal("the out-of-band management port was presented as a switch port")
+		}
+	}
+	for _, n := range snap.Neighbors {
+		if strings.EqualFold(n.Port, "oobm") {
+			t.Fatal("a neighbour on the out-of-band management port was reported")
+		}
+	}
+	if len(snap.Neighbors) != 0 || len(snap.MACs) != 0 {
+		t.Fatalf("only the OOBM neighbour and address exist in this fake: %v %v", snap.Neighbors, snap.MACs)
 	}
 	if v, ok := snap.Ports[0].LinkUp.Get(); !ok || !v || snap.Ports[0].Kind != model.KindAccess || snap.Ports[24].Kind != model.KindUplink {
 		t.Fatalf("A1 %+v / B1 kind %s", snap.Ports[0], snap.Ports[24].Kind)

@@ -102,6 +102,7 @@ Read only: the client can send GET and GETBULK and nothing else. The community i
 - One service shows one persona. The largest UniFi switch models have about 52 ports, so a chassis reporting more than that is refused at start with a message saying so; nothing is truncated silently.
 - `settings.slots: "A"` (or `"A,B"`) shows only the line cards in those slots, by the letters port names start with. With exactly one card shown, the persona is chosen from that card's own part number, which is how the pairing table's "5400R zl2 (one access line card)" rows are meant. Ports of the other cards are not shown at all: their clients, neighbours and uplinks are invisible to the persona, and an uplink that sits on another card cannot be flagged.
 - Cannot be presented: the whole of a chassis larger than one UniFi model; management modules, redundant power supplies and fans (the model has no place for them); a stack.
+- The out-of-band management port is not a switch port: it is listed apart from the line cards (`oobm_ports`) and is never read into the layout, so it cannot be shown or chosen as an uplink; neighbours and addresses seen on it are left out (tested on a fake).
 - Unknown until a unit is read: whether port names really are slot letter plus number in `system/status/switch` and equal to the ids of `ports`; whether a management module or internal ports appear among the blades; whether each blade reports its own `product_number`; which REST versions K and KB firmware serve. HPE's REST guide (28) lists the 5400R zl2 (J9821A, J9822A, J9850A, J9851A and others) but **not** the older 5400 zl (K firmware): for that chassis, that the REST API exists at all is unverified.
 
 ## Configuration
@@ -185,3 +186,19 @@ Scope. The guard's policy is the usual one; the connector adds:
 ```
 
 From the controller: `lab -live-switch aos-s -cx-writes [-cx-vlans] -ack-write-access` (a dry run unless `-cx-writes-apply`). One change by hand, with no controller: `cx-write -config <file> -type aos-s -port <port> -set <kind>=<value> -ack-write-access` (a dry run unless `-apply`; `-revert-after` restores the previous value).
+
+### The lab 5406R zl2 (J9850A, KB.16.11), as described by the lab; nothing has been read from it
+
+Cards: A = J9993A, B = J9995A, C = J9990A; 40 ports. What each card is comes from the pairing table's rows, which cite HPE's documents: J9993A eight 1/10G SFP+ cages; J9995A eight Smart Rate (1/2.5/5/10GBASE-T) PoE+ ports; J9990A twenty gigabit PoE+ copper ports and four 1/10G SFP+ cages. That makes 28 copper ports and 12 cages.
+
+- **Whole chassis: no honest persona exists.** No UniFi model in the controller database has both 28 copper ports and 12 cages. The chassis part number has no pairing row, and none is proposed. Capability matching picks the Enterprise 48 PoE (`US648P`, 48 copper + 4 cages) and puts eight SFP+ cages on copper PoE slots; it says so in its notes, but the panel would show cages as copper ports. Not recommended.
+- **One card at a time (`settings.slots`) is honest**, using rows the table already has:
+
+| `slots` | Card | Persona | What it shows on this unit | What it hides |
+|---|---|---|---|---|
+| `B` | J9995A | USW-Pro-XG-8-PoE (`USWED76`: 8 PoE copper + 2 SFP+, name unconfirmed) | the AP on B1: link, speed, PoE delivery, its address and LLDP row | the uplink (A8), so `uplink_ports` must be empty and no uplink is flagged |
+| `A` | J9993A | USW-Aggregation (`USL8A`: 8 SFP+) | the uplink A8 and its LLDP neighbour | everything else |
+| `C` | J9990A | USW-Pro-HD-24-PoE (`USWED72`: 24 PoE copper + 4 SFP+, name unconfirmed) | twenty copper ports and four cages, all down; a trunk if the lab configures one there | the AP and the uplink |
+
+The persona's copper ports are multi-gigabit in all three; the speed shown is what the real port negotiated. If the blades do not report their own part numbers, a single card is matched by port count and PoE instead of by its row.
+
