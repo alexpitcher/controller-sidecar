@@ -1,6 +1,6 @@
 // Command controller-sidecar: offline tooling for the research phase.
 //
-// Subcommands other than "lab", "probe-aoscx" and "probe-mist" perform NO
+// Subcommands other than "lab", "probe-aoscx", "probe-switch" and "probe-mist" perform NO
 // network I/O and only read local files. "lab" informs the single controller
 // named in a mode: lab config; the probes make read-only requests to the
 // configured CX / Mist and refuse to run without -ack-read-only-access.
@@ -21,6 +21,7 @@
 //	controller-sidecar inbox [-all] [-check]   (list/validate notes other agents left in agent-inbox/)
 //	controller-sidecar scan-identifiers [-denylist f] [-history]   (fail on committed MACs/secrets)
 //	controller-sidecar probe-aoscx|probe-mist -config <file> -ack-read-only-access   (one read-only look at the real device/cloud)
+//	controller-sidecar probe-switch -config <file> -type <connector> -ack-read-only-access   (the same for a sources.devices switch)
 package main
 
 import (
@@ -49,7 +50,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: controller-sidecar setup|doctor|healthcheck|bundle|validate-config|render-fixture|check-command|lab|preflight|acceptance|run|switch-config|probe-shape|clients|wlan-plan|cx-write|ap-write|wlan-write|capture-check|capture-commands|inbox|scan-identifiers|probe-aoscx|probe-mist ...")
+		return fmt.Errorf("usage: controller-sidecar setup|doctor|healthcheck|bundle|validate-config|render-fixture|check-command|lab|preflight|acceptance|run|switch-config|probe-shape|clients|wlan-plan|cx-write|ap-write|wlan-write|capture-check|capture-commands|inbox|scan-identifiers|probe-aoscx|probe-mist|probe-switch ...")
 	}
 	switch args[0] {
 	case "validate-config":
@@ -152,6 +153,8 @@ func run(args []string) error {
 		return probeAOSCXMain(args[1:])
 	case "probe-mist":
 		return probeMistMain(args[1:])
+	case "probe-switch":
+		return probeSwitchMain(args[1:])
 	case "check-command":
 		if len(args) != 2 {
 			return fmt.Errorf("usage: check-command <name>")

@@ -1,0 +1,145 @@
+package main
+
+// probe-switch: one read-only look at a switch through a registered connector
+// (a sources.devices entry), with no controller involved. It prints what the
+// connector reports in summary form: no client MACs, neighbour names or host
+// name. This is the first step against real hardware for a new connector.
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/alexpitcher/controller-sidecar/internal/catalog"
+	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
+)
+
+func probeSwitchMain(args []string) error {
+	fs := flag.NewFlagSet("probe-switch", flag.ContinueOnError)
+	var cfgPath, typ string
+	var ack bool
+	fs.StringVar(&cfgPath, "config", "", "config file")
+	fs.StringVar(&typ, "type", "", "the sources.devices type to read (a registered switch connector)")
+	fs.BoolVar(&ack, ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if cfgPath == "" || typ == "" {
+		return fmt.Errorf("-config and -type are required (registered switch connectors: %v)", connector.SwitchTypes())
+	}
+	if err := needAck(ack); err != nil {
+		return err
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	dev, settings, err := registeredSwitchSettings(cfg, typ)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	r, err := connector.NewSwitch(ctx, dev.Type, settings)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cc()
+		if err := r.Close(c); err != nil {
+			fmt.Fprintf(os.Stderr, "logout: %v\n", err)
+		}
+	}()
+	return probeSwitch(ctx, r, cfg.Personas.Switch.RealModel, os.Stdout)
+}
+
+func probeSwitch(ctx context.Context, r connector.SwitchReader, realModel string, w io.Writer) error {
+	id, err := r.Identify(ctx)
+	if err != nil {
+		return fmt.Errorf("identify: %w", err)
+	}
+	fp := catalog.FingerprintOf(id.Layout)
+	fp.PoE, fp.SKU = id.PoE, id.SKU
+	poe := "not reported"
+	if id.PoE != nil {
+		poe = map[bool]string{true: "yes", false: "no"}[*id.PoE]
+	}
+	sku := id.SKU
+	if sku == "" {
+		sku = "not reported"
+	}
+	fmt.Fprintf(w, "%s: part number %s, %d access + %d cage ports, PoE %s\n", r.Vendor(), sku, fp.Access, fp.Cages, poe)
+	if ch, err := catalog.ChooseSwitchFP(fp, id.Layout, realModel); err != nil {
+		fmt.Fprintf(w, "persona: none (%v)\n", err)
+	} else {
+		fmt.Fprintf(w, "persona: %s (%s): %s\n", ch.Persona.Name, ch.Persona.ModelCode, strings.Join(ch.Notes, "; "))
+	}
+	snap, err := r.Fetch(ctx)
+	if err != nil {
+		return fmt.Errorf("fetch: %w", err)
+	}
+	yn := func(v, ok bool, t, f string) string {
+		if !ok {
+			return "?"
+		}
+		return map[bool]string{true: t, false: f}[v]
+	}
+	fmt.Fprintf(w, "%-6s %-7s %-6s %-5s %-9s %-7s %-11s %-7s %-6s %-14s %-14s %-9s %-9s %s\n",
+		"port", "kind", "admin", "link", "speedMbps", "duplex", "poe", "drawnW", "volts", "rxBytes", "txBytes", "rxErrors", "txErrors", "lag")
+	for _, p := range snap.Ports {
+		a, aok := p.AdminUp.Get()
+		l, lok := p.LinkUp.Get()
+		d, dok := p.FullDuplex.Get()
+		speed, st, drawn, volts := "?", "-", "-", "-"
+		if v, ok := p.SpeedMbps.Get(); ok {
+			speed = fmt.Sprint(v)
+		}
+		if p.PoE != nil {
+			st, drawn, volts = "?", "?", "?"
+			if v, ok := p.PoE.Status.Get(); ok {
+				st = string(v)
+			}
+			if v, ok := p.PoE.DrawnWatts.Get(); ok {
+				drawn = fmt.Sprintf("%.1f", v)
+			}
+			if v, ok := p.PoE.Volts.Get(); ok {
+				volts = fmt.Sprintf("%.1f", v)
+			}
+		}
+		lag := p.LAG
+		if lag == "" {
+			lag = "-"
+		}
+		fmt.Fprintf(w, "%-6s %-7s %-6s %-5s %-9s %-7s %-11s %-7s %-6s %-14s %-14s %-9s %-9s %s\n", p.NativeID, p.Kind,
+			yn(a, aok, "up", "down"), yn(l, lok, "up", "down"), speed, yn(d, dok, "full", "half"), st, drawn, volts,
+			optStr(p.RxBytes.Get()), optStr(p.TxBytes.Get()), optStr(p.RxErrors.Get()), optStr(p.TxErrors.Get()), lag)
+	}
+	known := func(b bool) string { return map[bool]string{true: "read", false: "not read"}[b] }
+	fmt.Fprintf(w, "host name: %s; uptime: %s; CPU: %s; memory: %s; PoE budget: %s\n", known(snap.Hostname != ""),
+		known(snap.UptimeSec.Known()), known(snap.CPUPct.Known()), known(snap.MemPct.Known()), known(snap.PoEBudgetW.Known()))
+	perPort := map[string]int{}
+	for _, m := range snap.MACs {
+		perPort[m.Port]++
+	}
+	fmt.Fprintf(w, "MAC table: %s, %d address(es) on %d port(s); LLDP: %s, %d neighbour(s)\n",
+		known(snap.MACsKnown), len(snap.MACs), len(perPort), known(snap.NeighborsKnown), len(snap.Neighbors))
+	for _, p := range snap.Ports {
+		n := 0
+		for _, nb := range snap.Neighbors {
+			if nb.Port == p.NativeID {
+				n++
+			}
+		}
+		if perPort[p.NativeID] > 0 || n > 0 {
+			fmt.Fprintf(w, "  port %s: %d address(es), %d neighbour(s)\n", p.NativeID, perPort[p.NativeID], n)
+		}
+	}
+	fmt.Fprintf(w, "('?' = the switch did not report it; unavailable is not down. Nothing was written to the switch. Problems the connector met are in the log lines above.)\n")
+	return nil
+}

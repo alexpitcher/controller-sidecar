@@ -1,0 +1,91 @@
+# ArubaOS-Switch (Aruba 2530): the `aos-s` connector
+
+**Status: built offline from documentation. Not run against any real switch.** Every statement below about what a 2530 returns is unverified until a row of [19-verification-debt](19-verification-debt.md) V15 to V18 passes. Read only; this connector has no write path yet (writes follow once the read path has run on hardware).
+
+The Aruba 2530 runs ArubaOS-Switch (AOS-S, formerly ProVision), a different operating system from AOS-CX with a different REST API. `internal/aoss` reads it and returns the same vendor-neutral snapshot as the other switch connectors, so the persona, the port panel and the client view work the same way.
+
+## What was established, and from what
+
+Source numbers refer to [SOURCES](SOURCES.md).
+
+| Fact | Source | Confidence |
+|---|---|---|
+| The 2530 series (J9773A, J9776A, J9853A, J9854A and the rest) has the REST API on 16.x firmware | 28, HPE REST API guide 16.09, "Applicable products" | Documented by HPE |
+| `/rest/<version>/` on the web-management port; REST is on by default but answers only while web management is enabled | 28 | Documented by HPE |
+| Login `POST login-sessions` with `userName`/`password`, reply `cookie: sessionId=...`; logout `DELETE login-sessions`; five sessions at most; idle timeout 600 s by default | 28 | Documented by HPE |
+| An operator login may only GET; from 16.08 the VLAN and SNMP-community GETs are manager only | 28 | Documented by HPE |
+| Resource names `ports`, `port-statistics`, `mac-table`, `lldp/remote-device`, `ports/<id>/poe/stats`, `system/status` and the field names Aruba's samples read | 29, 30, Aruba's sample code for API v4 | Published by Aruba, not a schema |
+| `system/status/switch` (port hardware, PoE support, part number) and the remaining field names | 31, a third party's recording of a 2930M on WC.16.10, API v6 | A different model; shape only |
+| 2530-24G and 2530-24G-PoE+ have 24 gigabit RJ-45 ports and four gigabit SFP ports; the PoE+ model has 195 W | 32, HPE data sheet | Documented by HPE |
+
+Not found: HPE's JSON schema for the API (the guide links to a download portal that no longer answers). That is why field names rest on sample code and a recording rather than on a schema.
+
+SNMP and the CLI over SSH were not chosen: the REST API is documented for this series, needs no new dependency, and its login and GET-only reads fit the existing read-only transport guard.
+
+## What it reads
+
+| Shown in UniFi | Resource | Notes |
+|---|---|---|
+| Port layout, PoE capability, part number | `system/status/switch` | `PT_RJ45` is an access port, any other type a cage. A stack is refused. |
+| Admin state, link, description, trunk group | `ports` | A port the switch does not list is unknown, never down. |
+| Speed, byte, packet and error counters, transmit drops, throughput | `port-statistics` | Speed only while the link is up. Throughput arrives in bit/s and is stored as byte/s. |
+| Duplex | `system/status/switch` `oper_mode` | Only a `_FDX` or `_HDX` suffix is read. |
+| PoE status per port | `system/status/switch` `poe_status` | `POES_X` becomes `x`. |
+| PoE power and voltage | `ports/<id>/poe/stats` | Read only for ports that are not searching or disabled. |
+| Host name | `system/status` | |
+| MAC table | `mac-table` | Rows learned on a trunk group are left out. |
+| LLDP neighbours | `lldp/remote-device` | |
+
+Not available from these resources, so reported as unknown: uptime, CPU, memory use, PoE budget, receive drops, allocated PoE power, SFP identity and DOM.
+
+## Configuration
+
+```yaml
+personas:
+  switch:
+    unifi_model: "auto"
+    uplink_ports: ["25"]          # the 2530 names its ports 1..28
+sources:
+  devices:
+    - type: aos-s
+      enabled: true
+      base_url: "https://<switch>"
+      api_version: "v4"           # the version Aruba's samples target; see below
+      username: "<login>"
+      credential_ref: "file:/run/secrets/aos-s-password"
+      pinned_cert_sha256: "<fingerprint of the switch's certificate>"
+      settings:
+        client_insight: "true"    # "false" leaves out the MAC table and LLDP neighbours
+```
+
+Run with `lab -live-switch aos-s` or `run`.
+
+- **Version.** Never defaulted. Which versions firmware YA/YB.16.11 serves has not been observed.
+- **Login.** Any account: `username` plus the password file. Omit both only for a switch with no user configured. An operator login is enough for everything read here, according to the guide; not observed. If the switch refuses a GET for that account (401 or 403 even after a new login), the error names the path and the status. A refused required resource (`system/status/switch`, `ports`, `port-statistics`) fails the poll; a refused optional one (`system/status`, `ports/<id>/poe/stats`, `mac-table`, `lldp/remote-device`) is logged once and its data stays unknown. The old session is closed before each new login, so a refusal never uses up the switch's five sessions.
+- **Transport.** HTTPS. Certificate checking is never disabled: either `ca_file`, or `pinned_cert_sha256`, which trusts exactly the one certificate with that SHA-256 fingerprint (the same pin as AOS-CX, docs/10 D-045). Get the fingerprint from the host that will run the service, then have someone with console access confirm it is the switch's own certificate before using it:
+
+  ```sh
+  openssl s_client -connect <switch>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+  ```
+
+  Not observed on a 2530: that YA/YB.16.x offers TLS 1.2 (the minimum this client accepts), and which key exchange it offers. Go's TLS client no longer offers RSA key exchange by default; if the switch has nothing else, the handshake fails before any credential is sent, and that is a finding to report, not something to work around by hand. Plain HTTP is the switch's factory default and sends the password in clear text; it is refused unless `settings.allow_http: "true"` is set, which is for an isolated lab only.
+- **On the switch.** `show rest-interface` must report `REST Operational Status : Up`. Nothing is configured on the switch by this project.
+
+## First contact with a switch
+
+`probe-switch` reads the switch once through the connector, with no controller involved, and prints the part number, the port counts, the persona that would be chosen and one line per port. It prints no client address, neighbour name or host name.
+
+```sh
+controller-sidecar probe-switch -config <file> -type aos-s -ack-read-only-access
+```
+
+## Models
+
+| SKU | Model | Persona from the pairing table | Hardware run |
+|---|---|---|---|
+| J9773A | 2530-24G-PoE+ | USW-Pro-HD-24-PoE (`USWED72`) | none |
+| J9776A | 2530-24G | USW-Pro-HD-24 (`USWED73`; the name for that code is inferred) | none |
+| J9854A | 2530-24G-PoE+-2SFP+ | USW-Pro-24-PoE (`USLP24P`). Row built from a search-index excerpt of HPE's QuickSpecs (24 PoE+ ports, 195 W) and the product name (two SFP+); the document itself could not be fetched | none; this is the unit the lab will test |
+| any other AOS-S switch | | chosen by port count and PoE, as for any switch without a row | none |
+
+The persona's copper ports are multi-gigabit; the speed shown is what the real port negotiated.
