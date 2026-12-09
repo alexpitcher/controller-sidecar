@@ -121,8 +121,18 @@ func probeSwitch(ctx context.Context, r connector.SwitchReader, realModel string
 			optStr(p.RxBytes.Get()), optStr(p.TxBytes.Get()), optStr(p.RxErrors.Get()), optStr(p.TxErrors.Get()), lag)
 	}
 	known := func(b bool) string { return map[bool]string{true: "read", false: "not read"}[b] }
-	fmt.Fprintf(w, "host name: %s; uptime: %s; CPU: %s; memory: %s; PoE budget: %s\n", known(snap.Hostname != ""),
-		known(snap.UptimeSec.Known()), known(snap.CPUPct.Known()), known(snap.MemPct.Known()), known(snap.PoEBudgetW.Known()))
+	val := func(v any, ok bool, unit string) string {
+		if !ok {
+			return "not read"
+		}
+		return fmt.Sprintf("%v%s", v, unit)
+	}
+	up, upOK := snap.UptimeSec.Get()
+	cpu, cpuOK := snap.CPUPct.Get()
+	mem, memOK := snap.MemPct.Get()
+	bud, budOK := snap.PoEBudgetW.Get()
+	fmt.Fprintf(w, "host name: %s; chassis MAC: %s; uptime: %s; CPU: %s; memory: %s; PoE budget: %s\n", known(snap.Hostname != ""), known(snap.ChassisMAC != ""),
+		val(up, upOK, " s"), val(fmt.Sprintf("%.0f", cpu), cpuOK, " %"), val(fmt.Sprintf("%.0f", mem), memOK, " %"), val(fmt.Sprintf("%.0f", bud), budOK, " W"))
 	perPort := map[string]int{}
 	for _, m := range snap.MACs {
 		perPort[m.Port]++
