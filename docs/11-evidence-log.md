@@ -814,3 +814,16 @@ Defects reported, and what was done in the commit after `4ca618a`:
 | 13 | Controller address unmasked in the bundle | Fixed: IPv4 addresses other than loopback are masked (test added). |
 | 14 | Default name `hpen-bundle-...` | Fixed: `controller-sidecar-bundle-...`. |
 
+### 2026-12-09: released `v0.2.0-alpha.1` (`2b4d459`) on the home bed (systemd, existing config file)
+
+Reported by the homelab test session. The release asset `controller-sidecar-linux-amd64` from GitHub release `v0.2.0-alpha.1`, checksum verified, on the existing unit and config; earlier binaries kept for rollback.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| `version` | **PASS** | `controller-sidecar 0.2.0-alpha.1` |
+| Regression | **PASS** | `doctor` 9/9 OK; `/healthz` 200; both personas `CONNECTED` and adopted; 0 4xx/5xx; audit log line counts unchanged (0 writes); `NRestarts=0`. The AP note no longer starts with an empty field. |
+| Uplink `lldp_table` row back to what the gateway advertises | **PASS** | `port_id` is a 6-byte MAC again, `port_desc` `eth10`. |
+| Stop without a kill | **PASS, with a finding** | `systemctl stop` finished in under 1 s, no SIGKILL, `Result=success`; but the process ended on SIGTERM itself (`ExecMainStatus=15`), and the next start logged out one REST session left behind. The home unit runs `lab`, and `labMain` handled only SIGINT (`run` and `setup` handle both). |
+
+Follow-up: `labMain` now handles SIGTERM as well (the commit after `2b4d459`). Not re-run on the bed.
+

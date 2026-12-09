@@ -33,7 +33,7 @@ name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0-alpha.1
+    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0
     network_mode: host          # required, see below
     restart: unless-stopped
     read_only: true
@@ -84,7 +84,7 @@ The new devices appear as pending in the controller's Devices page; adopt them. 
 - **Host networking is required.** The service learns which switch port faces its host by looking for the host's own MAC and its gateway's MAC in the switch's MAC table, and presents the host's own address to the controller; a bridge network would hide both behind NAT. So the container has no `ports:`, and `/healthz` and `/metrics` listen on the host's `127.0.0.1:9109`.
 - **Keep the `state` volume.** It holds the identity seed, adoption state, audit logs and AP write backups. Delete it and the virtual MACs, and the adoption, change. It also holds a copy of the settings, including the secrets, rebuilt from the environment at every start.
 - **Hardened by default.** Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image.
-- **What has been run.** As 0.2.0-alpha.1 in the lab, read-only, against an Aruba CX (REST v10.17), a Mist AP45 and an isolated UniFi Network 11.1.61 controller: configuration from the environment, the fingerprint step, both devices adopted and `healthy`, a restart with the same identity, and an access point on its own. On the author's home network the same build runs under systemd with a config file. Not yet run from an environment-configured container: production mode and the write modes. The published image has not been run. Evidence: [docs/11](docs/11-evidence-log.md).
+- **What has been run.** As the pre-release 0.2.0-alpha.1, in the lab, read-only, against an Aruba CX (REST v10.17), a Mist AP45 and an isolated UniFi Network 11.1.61 controller: configuration from the environment, the fingerprint step, both devices adopted and `healthy`, a restart with the same identity, and an access point on its own. On the author's home network the same pre-release runs under systemd with a config file, in production mode. Not yet run from an environment-configured container: production mode and the write modes. The published image has been pulled and started, not run against devices. Evidence: [docs/11](docs/11-evidence-log.md).
 
 ### Without a container
 

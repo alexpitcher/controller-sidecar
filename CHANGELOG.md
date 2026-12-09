@@ -1,12 +1,15 @@
 # Changelog
 
-## 0.2.0-alpha.1 (alpha)
+## 0.2.0
+
+First published as the pre-release 0.2.0-alpha.1; 0.2.0 adds the `lab` SIGTERM fix.
 
 - The container is configured with `SIDECAR_*` environment variables: no config directory to prepare, no interactive setup, one service in the Compose file (docs/22). The interactive `setup` and its config file still work and are what the systemd install uses.
 - The switch is optional: with only a Mist access point configured, the AP persona is shown on its own.
 - `run` no longer needs `-config`: it uses the environment when `SIDECAR_CONTROLLER` is set, else `/etc/controller-sidecar/config.yaml`. The image's command is now plain `run`.
 - An unpinned switch certificate is never trusted: the service prints the fingerprint it was shown and stops until `SIDECAR_SWITCH_CERT_SHA256` is set.
-- Known: the UniFi topology shows `undefined` for the gateway's port on the switch's uplink. The controller takes that number from the gateway's own LLDP table, which holds the real switch's MAC, not the persona's (docs/11, 2026-12-09). Not fixable without presenting the real switch's identity; no change made.
+- `lab` now stops cleanly on SIGTERM and logs out of the switch (a unit that runs `lab` used to be killed, leaving a REST session open).
+- Known: the UniFi topology shows `undefined` for the gateway's port on the switch's uplink. The controller takes that number from the gateway's own LLDP table, which holds the real switch's MAC, not the persona's (docs/11, 2026-12-09). Tracked in issue #1.
 - Run so far (docs/11, 2026-12-09): the systemd path on the home bed, and the environment-configured container and AP-only mode in the lab against an isolated controller, read-only. Production mode and write modes from the container have not run.
 - `bundle -o -` writes to standard output (the only way to get it out of the container); the bundle masks IP addresses; its default file name is `controller-sidecar-bundle-<time>.txt`.
 - The image is published at `ghcr.io/alexpitcher/controller-sidecar` for amd64 and arm64.
