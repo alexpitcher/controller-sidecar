@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Run the environment-configured container (0.2.0-alpha.1) against the lab switch, Mist and the isolated controller
 date: 2026-12-09
-status: open
+status: closed
 to: lab-tester
 refs: docs/22-container.md
 ---
@@ -25,3 +25,5 @@ Build from the branch (`docker compose -f deploy/container/compose.yaml build`) 
 10. CX sessions: no session left open after a refused start (`show https-server session` or equivalent).
 11. Access point only: remove every `SIDECAR_SWITCH_*` variable, keep the Mist ones, fresh state volume. The AP persona appears and adopts; no switch device appears; `healthy` after adoption; the log line says `access point only`.
 12. (Done on the home bed, 2026-12-09: see docs/11-evidence-log.md. Nothing to run.)
+
+Closed 2026-12-09: items 1 to 11 were run by the lab session and item 12 on the home bed; results and the defects found are in docs/11-evidence-log.md.
