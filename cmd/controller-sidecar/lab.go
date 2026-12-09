@@ -477,6 +477,10 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			if err != nil {
 				return err
 			}
+			// the configured uplinks go to the connector so its own scope can deny them
+			if _, set := settings["uplink_ports"]; !set && len(plan.cfg.Personas.Switch.UplinkPorts) > 0 {
+				settings["uplink_ports"] = strings.Join(plan.cfg.Personas.Switch.UplinkPorts, ",")
+			}
 			sw, err := connector.NewSwitchWriters(ctx, o.LiveSwitch, settings)
 			if err != nil {
 				return err
@@ -488,6 +492,11 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 					sw.Close(c)
 				}
 			}()
+			// a capability the connector lacks is unavailable, never handed to
+			// another vendor's transport
+			if err := missingWriter(o, sw); err != nil {
+				return err
+			}
 			sc = sw.Scope
 			wr = &writeguard.Writer{V: sw.Port, LV: sw.Link, VV: sw.VLAN, Policy: writeguard.LabPolicy(sc), Audit: o.IntentAudit}
 			log.Printf("write scope: from the %s connector (the policy is the guard's)", o.LiveSwitch)
@@ -1338,4 +1347,18 @@ func warnUnverifiedCode(p unifi.Persona) {
 		return
 	}
 	log.Printf("note: model code %s (%s) comes from the controller's hardware database and has not yet been adopted by this project. It is expected to work; if the controller does not list or adopt the device, report it with the output of `doctor`", p.ModelCode, p.Name)
+}
+
+// missingWriter refuses a write mode whose capability the registered
+// connector does not have.
+func missingWriter(o labOpts, sw connector.SwitchWriters) error {
+	switch {
+	case sw.Port == nil:
+		return fmt.Errorf("-cx-writes: the %s connector cannot write port settings", o.LiveSwitch)
+	case o.CXLinks && sw.Link == nil:
+		return fmt.Errorf("-cx-links: the %s connector cannot write speed or duplex", o.LiveSwitch)
+	case o.CXVLANs && sw.VLAN == nil:
+		return fmt.Errorf("-cx-vlans: the %s connector cannot write VLANs", o.LiveSwitch)
+	}
+	return nil
 }

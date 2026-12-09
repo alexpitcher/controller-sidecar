@@ -98,7 +98,9 @@ type macTableReply struct {
 // lldpReply is GET lldp/remote-device (A: the path, the element name,
 // local_port, system_name, system_description, port_description,
 // remote_management_address; R: chassis_type, chassis_id, port_id).
-// remote_management_address is one object in A and a list in R.
+// remote_management_address is one object in A and a list in R. port_type and
+// the two capability objects (keys repeater, bridge, wlan_access_point, router,
+// telephone, cable_device, station_only) are from R.
 type lldpReply struct {
 	Devices []struct {
 		LocalPort       string          `json:"local_port"`
@@ -109,5 +111,8 @@ type lldpReply struct {
 		SystemName      string          `json:"system_name"`
 		SystemDesc      json.RawMessage `json:"system_description"`
 		MgmtAddress     json.RawMessage `json:"remote_management_address"`
+		PortType        string          `json:"port_type"`
+		CapsSupported   map[string]bool `json:"capabilities_supported"`
+		CapsEnabled     map[string]bool `json:"capabilities_enabled"`
 	} `json:"lldp_remote_device_element"`
 }

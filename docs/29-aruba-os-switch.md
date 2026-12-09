@@ -1,6 +1,6 @@
 # ArubaOS-Switch (Aruba 2530): the `aos-s` connector
 
-**Status: read path run once on one real switch** (a lab J9854A on YA.16.11.0032, 2026-12-09, [11-evidence-log](11-evidence-log.md)): login, layout, port state against the CLI, and 45 minutes adopted on an isolated controller all passed. Not observed there: a port delivering PoE, half duplex, trunk groups, clients on access ports. No other model or firmware has been run; [19-verification-debt](19-verification-debt.md) V15 to V18 has the detail. Read only; this connector has no write path yet (writes follow once the read path has run on hardware).
+**Status: read path run once on one real switch** (a lab J9854A on YA.16.11.0032, 2026-12-09, [11-evidence-log](11-evidence-log.md)): login, layout, port state against the CLI, and 45 minutes adopted on an isolated controller all passed. Not observed there: a port delivering PoE, half duplex, trunk groups, clients on access ports. No other model or firmware has been run; [19-verification-debt](19-verification-debt.md) V15 to V18 has the detail.
 
 The Aruba 2530 runs ArubaOS-Switch (AOS-S, formerly ProVision), a different operating system from AOS-CX with a different REST API. `internal/aoss` reads it and returns the same vendor-neutral snapshot as the other switch connectors, so the persona, the port panel and the client view work the same way.
 
@@ -90,3 +90,32 @@ controller-sidecar probe-switch -config <file> -type aos-s -ack-read-only-access
 | any other AOS-S switch | | chosen by port count and PoE, as for any switch without a row | none |
 
 The persona's copper ports are multi-gigabit; the speed shown is what the real port negotiated.
+
+## Writes
+
+**Status: built offline, never sent to a switch.** Not approved on the lab unit. Everything in this section is unverified.
+
+The connector offers two of the three switch write capabilities, behind `internal/writeguard` like every other write (dry run first, audit record, read-back, revert):
+
+| Capability | Requests (Aruba's sample code and Ansible module, SOURCES 29 and 30) | Suite |
+|---|---|---|
+| Port name, admin state | `PUT ports/<id>` with `{"id","name"}` or `{"id","is_port_enabled"}` | `conformance.RunPortWriter` |
+| PoE on or off | `PUT ports/<id>/poe`: the port's own PoE settings sent back with `is_poe_enabled` changed | `conformance.RunPortWriter` |
+| VLAN create and delete, port membership | `POST vlans`, `DELETE vlans/<id>`, `POST vlans-ports`, `PUT` and `DELETE vlans-ports/<vlan>-<port>` with `POM_UNTAGGED` or `POM_TAGGED_STATIC` | `conformance.RunVLANWriter` |
+| Speed, duplex | none: no documented request shape was found | not offered; `-cx-links` is refused for this connector |
+
+Assumed, not documented: a VLAN that does not exist answers 404; making a port untagged in one VLAN takes it out of the VLAN it was untagged in (as the CLI does); status codes other than 200, 201 and 204. Writes need a manager login; HPE's guide also restricts reading the VLAN resources to a manager.
+
+Scope. The guard's policy is the usual one; the connector adds:
+
+- `settings.write_ports`: a comma list of the ports that may be written. There is no default, and writers are not built without it.
+- Never written, even if listed: the ports in `personas.switch.uplink_ports`, members of a trunk group, and trunk groups themselves.
+- VLANs 3900 to 3999 only; VLAN 1 never. A port can be put back on a VLAN outside that range only if it was read as a member of it (the revert).
+- The write session's transport enforces the same list by itself: any other method, path, port, VLAN or body field is refused before it is sent. Firmware, reboot, the CLI resource, users, routing and spanning tree have no request shape in the code at all.
+
+```yaml
+      settings:
+        write_ports: "5,6,7"
+```
+
+Run as `lab -live-switch aos-s -cx-writes [-cx-vlans] -ack-write-access` (a dry run unless `-cx-writes-apply`).

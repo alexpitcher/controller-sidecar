@@ -23,6 +23,7 @@ func init() {
 	connector.RegisterSwitch("aoscx", newAOSCXReader)
 	connector.RegisterSwitch("mist-switch", newMistSwitchReader)
 	connector.RegisterSwitch(aoss.VendorName, newAOSSReader)
+	connector.RegisterSwitchWriters(aoss.VendorName, newAOSSWriters)
 	connector.RegisterSwitch("hp1910", newHP1910Reader)
 	connector.RegisterSwitchWriters("hp1910", newHP1910Writers)
 	connector.RegisterAP("mist-ap", newMistAPReader)
@@ -117,12 +118,7 @@ func newAOSSReader(_ context.Context, s connector.Settings) (connector.SwitchRea
 	if err := need(s, "base_url", "api_version"); err != nil {
 		return nil, err
 	}
-	pw := s["password"]
-	if pw == "" {
-		pw = strings.TrimSpace(s["secret"])
-	}
-	sess, err := aoss.NewSession(aoss.Options{BaseURL: s["base_url"], Version: s["api_version"], Username: s["username"], Password: pw,
-		CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"], AllowHTTP: s["allow_http"] == "true"})
+	sess, err := aoss.NewSession(aossOptions(s))
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +235,70 @@ func newHP1910Writers(ctx context.Context, s connector.Settings) (connector.Swit
 			Denied:   func(p string) bool { return !access[p] },
 		},
 		Close: func(c context.Context) { r.Close(c) },
+	}, nil
+}
+
+func aossOptions(s connector.Settings) aoss.Options {
+	pw := s["password"]
+	if pw == "" {
+		pw = strings.TrimSpace(s["secret"])
+	}
+	return aoss.Options{BaseURL: s["base_url"], Version: s["api_version"], Username: s["username"], Password: pw,
+		CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"], AllowHTTP: s["allow_http"] == "true"}
+}
+
+func commaSet(v string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+// newAOSSWriters: the reader's settings (a manager login is needed) plus
+// write_ports, a comma list of the front-panel ports that may be written.
+// There is no default: a port not named there is never written. Ports named in
+// uplink_ports (the service passes personas.switch.uplink_ports) and members of
+// a trunk group are refused even if listed. VLANs: the project's test range
+// 3900-3999 only. No link (speed/duplex) writer: the API has no documented
+// shape for it. Not run on a real switch (docs/29).
+func newAOSSWriters(ctx context.Context, s connector.Settings) (connector.SwitchWriters, error) {
+	if err := need(s, "base_url", "api_version", "username", "write_ports"); err != nil {
+		return connector.SwitchWriters{}, err
+	}
+	listed, uplinks := commaSet(s["write_ports"]), commaSet(s["uplink_ports"])
+	ro, err := aoss.NewSession(aossOptions(s))
+	if err != nil {
+		return connector.SwitchWriters{}, err
+	}
+	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	trunked, err := ro.TrunkMembers(rctx)
+	_ = ro.Close(rctx)
+	cancel()
+	if err != nil {
+		return connector.SwitchWriters{}, err
+	}
+	denied := func(p string) bool { return uplinks[p] || trunked[p] }
+	ports := map[string]bool{}
+	for p := range listed {
+		if !denied(p) {
+			ports[p] = true
+		}
+	}
+	o := aossOptions(s)
+	o.Write = &aoss.WriteScope{Ports: ports, VLANMin: 3900, VLANMax: 3999}
+	ws, err := aoss.NewSession(o)
+	if err != nil {
+		return connector.SwitchWriters{}, err
+	}
+	w := &aoss.Writer{S: ws}
+	return connector.SwitchWriters{
+		Port: w, VLAN: w,
+		Scope: connector.Scope{VLANMin: 3900, VLANMax: 3999, Reserved: map[int]bool{1: true},
+			Writable: func(p string) bool { return listed[p] }, Denied: denied},
+		Close: func(c context.Context) { _ = ws.Close(c) },
 	}, nil
 }
 

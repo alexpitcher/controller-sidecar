@@ -1194,7 +1194,25 @@
       "type": "AFM_IP4",
       "address": "192.0.2.50"
      }
-    ]
+    ],
+    "capabilities_supported": {
+     "repeater": false,
+     "bridge": true,
+     "wlan_access_point": true,
+     "router": true,
+     "telephone": false,
+     "cable_device": false,
+     "station_only": false
+    },
+    "capabilities_enabled": {
+     "repeater": false,
+     "bridge": true,
+     "wlan_access_point": true,
+     "router": false,
+     "telephone": false,
+     "cable_device": false,
+     "station_only": false
+    }
    },
    {
     "local_port": "25",

@@ -290,6 +290,13 @@ func TestFetchMapsWhatTheSwitchReportsAndNothingElse(t *testing.T) {
 	if n := snap.Neighbors[0]; n.ChassisID != "02:00:5e:00:01:01" || n.PortID != "eth0" || len(n.MgmtIPs) != 1 || n.MgmtIPs[0] != "192.0.2.50" {
 		t.Errorf("first neighbour: %+v", n)
 	}
+	if n := snap.Neighbors[0]; n.ChassisIDSubtype != "macAddress" || n.PortIDSubtype != "interfaceName" ||
+		strings.Join(n.CapsSupported, ",") != "bridge,wlanAccessPoint,router" || strings.Join(n.CapsEnabled, ",") != "bridge,wlanAccessPoint" {
+		t.Errorf("first neighbour's LLDP detail: %+v", n)
+	}
+	if n := snap.Neighbors[1]; n.ChassisIDSubtype != "" || n.CapsSupported != nil {
+		t.Errorf("a subtype value not seen in any source must stay empty: %+v", n)
+	}
 	if n := snap.Neighbors[1]; n.ChassisID != "core-1" || n.Description != "synthetic gateway" || len(n.MgmtIPs) != 1 {
 		t.Errorf("second neighbour: %+v", n)
 	}

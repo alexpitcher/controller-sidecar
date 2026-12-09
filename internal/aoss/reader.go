@@ -337,15 +337,37 @@ func (r *Reader) clients(ctx context.Context, layout []model.PortSpec, snap *mod
 		}
 		n := model.Neighbor{Port: d.LocalPort, ChassisID: d.ChassisID, PortID: d.PortID, Name: d.SystemName,
 			Description: text(d.SystemDesc), PortDescription: d.PortDescription, MgmtIPs: mgmtAddresses(d.MgmtAddress)}
+		// Only the two enum values seen in the recording are translated; any
+		// other subtype stays empty rather than guessed.
 		if d.ChassisType == "RCT_MAC_ADDRESS" {
+			n.ChassisIDSubtype = "macAddress"
 			if mac, ok := model.NormalizeMAC(strings.NewReplacer("-", "", " ", "", ":", "").Replace(d.ChassisID)); ok {
 				n.ChassisID = mac
 			}
 		}
+		if d.PortType == "LPT_INTERFACE_NAME" {
+			n.PortIDSubtype = "interfaceName"
+		}
+		n.CapsSupported, n.CapsEnabled = lldpCaps(d.CapsSupported), lldpCaps(d.CapsEnabled)
 		snap.Neighbors = append(snap.Neighbors, n)
 	}
 	snap.NeighborsKnown = true
 	return notes
+}
+
+// lldpCapNames maps the REST API's capability keys to the LLDP-MIB names, in
+// LLDP-MIB order. The API has no key for "other".
+var lldpCapNames = [][2]string{{"repeater", "repeater"}, {"bridge", "bridge"}, {"wlan_access_point", "wlanAccessPoint"},
+	{"router", "router"}, {"telephone", "telephone"}, {"cable_device", "docsisCableDevice"}, {"station_only", "stationOnly"}}
+
+func lldpCaps(m map[string]bool) []string {
+	var out []string
+	for _, c := range lldpCapNames {
+		if m[c[0]] {
+			out = append(out, c[1])
+		}
+	}
+	return out
 }
 
 // text reads a value that is a string in one source and a list of strings in

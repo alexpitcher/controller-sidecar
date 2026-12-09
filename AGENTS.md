@@ -21,7 +21,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 |---|---|---|
 | Vendor | `internal/connector` | The contract between a vendor and the core: reader and writer interfaces, the registry, and the `conformance` test suite with fake devices. |
 | | `internal/aoscx` | HPE Aruba CX switches over AOS-CX REST. |
-| | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; read only, not yet run on hardware (docs/29). |
+| | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; the read path has run on one lab 2530, the writers have not been sent to a switch (docs/29). |
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
 | | `internal/aruba` | HPE Aruba access points on ArubaOS 8: Instant mode (the AP's REST API) and controller-managed (the mobility controller's API). Read-only; built from documentation, not yet run on hardware (`docs/30`). |
 | | `internal/hp1910` | HP 1910-24 switches (and, read-only, the HPE 1820-8G): reads over SNMPv2c, optionally filled in from the command line; writes of ports, link speed and VLANs over the command line (SSH) (`docs/31-hp1910.md`). Not yet run on hardware. |
@@ -78,7 +78,7 @@ go run ./cmd/controller-sidecar inbox    # open notes; read them at the start of
 
 A source is a connector: one Go package that reads one kind of device and returns `internal/model` types. The core never imports a vendor. Full detail is in [docs/25-adding-a-connector.md](docs/25-adding-a-connector.md); this is the short path.
 
-The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). Three more are built from documentation and have not run on real hardware: the ArubaOS-Switch reader (`internal/aoss`), the Aruba access point readers (`internal/aruba`) and the HP 1910-24 reader over SNMP (`internal/hp1910`). Treat anything beyond the first two as unproven and say so in what you write.
+The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). The ArubaOS-Switch reader (`internal/aoss`) was built from documentation and has since read one lab 2530, read-only (docs/11, 2026-12-09). Two more are built from documentation and have not run on real hardware: the Aruba access point readers (`internal/aruba`) and the HP 1910-24 reader over SNMP (`internal/hp1910`). Treat anything beyond the first two as unproven and say so in what you write.
 
 ### A new model from a supported vendor (data only, no Go)
 
@@ -139,7 +139,7 @@ Writes are capability interfaces in `internal/connector/write.go`. A connector i
 
 A connector supplies transport only. Scope, allowlists, audit, read-back and revert belong to `internal/writeguard` and are not reimplemented or bypassed in a connector. Register with `connector.RegisterSwitchWriters` or `connector.RegisterAPWriters`.
 
-State of the write wiring today: Mist AP writers are registered through the registry; the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests and by `hp1910` (port, link and VLAN writers, never run on a switch).
+State of the write wiring today: Mist AP writers are registered through the registry; the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests by `hp1910` (port, link and VLAN writers, never run on a switch) and by `aos-s` (port and VLAN writers, never sent to a switch).
 
 ### Done means
 

@@ -1073,3 +1073,10 @@ Same tester, site and controller (UniFi Network 11.1.61, production); the mainta
 
 Also read from real UniFi devices' rows there: `mgmt_ips` is a list of address strings (IPv4 and IPv6), the key they use where this project sent only `management_addresses`; the persona now sends both.
 
+### 2026-12-09: ArubaOS-Switch writers, offline only
+
+- **Nothing was sent to any switch.** Writes are not approved on the lab 2530.
+- Built: `internal/aoss` port writer (name, admin state, PoE) and VLAN writer (VLAN table, port membership), registered with `connector.RegisterSwitchWriters`; no link writer. Request shapes from Aruba's sample code and Ansible module (docs/SOURCES.md 29, 30); assumptions listed in docs/29.
+- Command: `make ci`. Result: pass. Includes `conformance.RunPortWriter` and `conformance.RunVLANWriter` against a fake switch written by this project, tests that the transport refuses every request outside its port list, VLAN range and field list, that a trunk member is refused, and that a port is restored to its own VLANs.
+- Also: the reader fills the LLDP subtype and capability fields of `model.Neighbor` from `chassis_type`, `port_type` and the two capability objects. Only the two subtype values seen in a recording are translated. Not run on hardware.
+- **Not shown (docs/19 V19, V20):** that a 2530 accepts any of these requests.

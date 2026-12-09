@@ -89,6 +89,10 @@ type Options struct {
 	// The password and everything read then cross the network unencrypted.
 	AllowHTTP bool
 	Timeout   time.Duration
+	// Write, when set, admits the narrow set of write requests in write.go for
+	// exactly these ports and this VLAN range. Without it the session can send
+	// only GET, the login and the logout.
+	Write *WriteScope
 }
 
 // Session is the read-only ArubaOS-Switch REST client: it can send GET, the
@@ -103,6 +107,12 @@ type Session struct {
 	mu     sync.Mutex
 	cookie string
 	logins int
+
+	// write is the transport's own allowlist (nil: read-only); seen records the
+	// VLANs each port was read as a member of, so a port can be put back on
+	// them (write.go).
+	write *WriteScope
+	seen  map[string]map[int]bool
 }
 
 var versionRE = regexp.MustCompile(`^v[0-9]+(\.[0-9]+)?$`)
@@ -158,17 +168,28 @@ func NewSession(o Options) (*Session, error) {
 	if o.Timeout <= 0 {
 		o.Timeout = 15 * time.Second
 	}
-	return &Session{
-		base: &url.URL{Scheme: u.Scheme, Host: u.Host}, version: o.Version, user: o.Username, pass: o.Password,
-		http: &http.Client{
-			Timeout: o.Timeout,
-			Transport: safety.ReadOnlyTransport(&http.Transport{TLSClientConfig: tlsCfg},
-				safety.WithSessionPOST(sessionRequestAllowed(o.Version, http.MethodPost)),
-				safety.WithDELETE(sessionRequestAllowed(o.Version, http.MethodDelete))),
-			// never follow redirects: one could carry the session to another host
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-	}, nil
+	s := &Session{base: &url.URL{Scheme: u.Scheme, Host: u.Host}, version: o.Version, user: o.Username, pass: o.Password}
+	login, logout := sessionRequestAllowed(o.Version, http.MethodPost), sessionRequestAllowed(o.Version, http.MethodDelete)
+	tOpts := []safety.Option{safety.WithSessionPOST(login), safety.WithDELETE(logout)}
+	if o.Write != nil {
+		if o.Username == "" {
+			return nil, errors.New("aoss: writes need a login")
+		}
+		w := *o.Write
+		s.write, s.seen = &w, map[string]map[int]bool{}
+		tOpts = []safety.Option{
+			safety.WithSessionPOST(func(r *http.Request) bool { return login(r) || s.writeAllowed(r) }),
+			safety.WithDELETE(func(r *http.Request) bool { return logout(r) || s.writeAllowed(r) }),
+			safety.WithPUT(s.writeAllowed),
+		}
+	}
+	s.http = &http.Client{
+		Timeout:   o.Timeout,
+		Transport: safety.ReadOnlyTransport(&http.Transport{TLSClientConfig: tlsCfg}, tOpts...),
+		// never follow redirects: one could carry the session to another host
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return s, nil
 }
 
 func isLoopback(h string) bool { return h == "127.0.0.1" || h == "localhost" || h == "::1" }
@@ -285,20 +306,31 @@ func (s *Session) Get(ctx context.Context, path string) ([]byte, error) {
 }
 
 func (s *Session) get(ctx context.Context, path string) ([]byte, int, error) {
+	return s.send(ctx, http.MethodGet, path, nil)
+}
+
+func (s *Session) send(ctx context.Context, method, path string, body []byte) ([]byte, int, error) {
 	s.mu.Lock()
 	cookie := s.cookie
 	s.mu.Unlock()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url(path), nil)
+	var rdr io.Reader
+	if body != nil {
+		rdr = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, s.url(path), rdr)
 	if err != nil {
-		return nil, 0, scrub("GET", err)
+		return nil, 0, scrub(method, err)
 	}
 	req.Header.Set("accept", "application/json")
+	if body != nil {
+		req.Header.Set("content-type", "application/json")
+	}
 	if cookie != "" {
 		req.Header.Set("cookie", cookie)
 	}
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return nil, 0, scrub("GET", err)
+		return nil, 0, scrub(method, err)
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))

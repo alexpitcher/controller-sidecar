@@ -121,3 +121,51 @@ func TestProbeSwitchPrintsStateWithoutClientIdentifiers(t *testing.T) {
 		}
 	}
 }
+
+// The aos-s writers' scope: only the listed ports, never an uplink, test VLANs only.
+func TestAOSSWritersScope(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/rest/v4/login-sessions" && r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"cookie":"sessionId=synthetic"}`))
+		case r.URL.Path == "/rest/v4/login-sessions":
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/rest/v4/ports" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"port_element":[{"id":"1","trunk_group":""},{"id":"2","trunk_group":""},{"id":"3","trunk_group":"Trk1"},{"id":"24","trunk_group":""}]}`))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	base := connector.Settings{"base_url": srv.URL, "api_version": "v4", "username": "u", "secret": "p"}
+	if _, err := connector.NewSwitchWriters(t.Context(), "aos-s", base); err == nil || !strings.Contains(err.Error(), "write_ports") {
+		t.Fatalf("writers without an explicit port list: %v", err)
+	}
+	base["write_ports"], base["uplink_ports"] = "2, 3, 24", "24"
+	sw, err := connector.NewSwitchWriters(t.Context(), "aos-s", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sw.Close(t.Context())
+	if sw.Port == nil || sw.VLAN == nil || sw.Link != nil {
+		t.Fatalf("capabilities: port=%v vlan=%v link=%v", sw.Port, sw.VLAN, sw.Link)
+	}
+	if err := missingWriter(labOpts{LiveSwitch: "aos-s", CXLinks: true}, sw); err == nil || !strings.Contains(err.Error(), "speed or duplex") {
+		t.Fatalf("-cx-links with a connector that has no link writer: %v", err)
+	}
+	if err := missingWriter(labOpts{LiveSwitch: "aos-s", CXVLANs: true}, sw); err != nil {
+		t.Fatal(err)
+	}
+	for port, want := range map[string]bool{"2": true, "1": false, "3": false, "24": false, "Trk1": false} {
+		if got := sw.Scope.PortOK(port); got != want {
+			t.Errorf("port %s writable=%v, want %v", port, got, want)
+		}
+	}
+	for id, want := range map[int]bool{3900: true, 3999: true, 1: false, 10: false, 4000: false} {
+		if got := sw.Scope.VLANOK(id); got != want {
+			t.Errorf("VLAN %d writable=%v, want %v", id, got, want)
+		}
+	}
+}
