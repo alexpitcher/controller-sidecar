@@ -17,11 +17,21 @@ Copy the `compose.yaml` from the README into an empty directory, fill in its `en
 ~~~sh
 docker compose up -d
 docker compose logs controller-sidecar      # first start: the switch's certificate fingerprint
-# check the fingerprint against the switch, set SIDECAR_SWITCH_CERT_SHA256, then:
+docker compose stop                          # it retries every few seconds until the fingerprint is set
+# check the fingerprint against the switch (below), set SIDECAR_SWITCH_CERT_SHA256, then:
 docker compose up -d
 docker compose exec controller-sidecar /usr/local/bin/controller-sidecar doctor
 ~~~
 Start with `SIDECAR_WRITE_MODE=read-only`, then `dry-run`, then `live`, as in the runbook.
+
+**Checking the fingerprint.** AOS-CX has no command that prints it (checked on FL.10.17: `show https-server` does not). Two ways that were compared on a real switch and gave the value the container printed:
+~~~sh
+# on the switch: show crypto pki certificate local-cert pem      (paste the PEM into the command below)
+openssl x509 -noout -fingerprint -sha256
+# or from any machine that reaches the switch:
+openssl s_client -connect <switch>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+~~~
+`openssl` prints it in capitals with colons and the container without; both forms are accepted in `SIDECAR_SWITCH_CERT_SHA256`. The first way does not depend on the network path between this host and the switch.
 
 ## Settings
 The service reads these at every start, discovers the rest (the switch's REST version; the access point's Mist site, model and address) and refuses to start, naming every problem at once, if something is missing or wrong. If only a lookup fails (the switch or Mist does not answer) and the settings are the same as at the last successful start, it starts on what it found then. A refused start shows in `docker compose logs`; with `restart: unless-stopped` the container retries.
@@ -75,14 +85,15 @@ The interactive `setup` still exists and is what the systemd install uses (it al
 docker compose logs -f controller-sidecar
 docker compose ps                # "healthy" only after you have adopted both devices in UniFi (until then `compose ps` shows `starting` for about 3.5 minutes and then `unhealthy`, /healthz is 503, and `doctor` reports the service unhealthy: all expected)
 docker compose restart controller-sidecar   # graceful on Docker (SIGTERM, exit 0); on Podman plain `restart` was killed (exit 137), so there use  stop  and then  up -d
-docker compose exec controller-sidecar /usr/local/bin/controller-sidecar bundle -hours 6 -o /tmp/bundle.txt
+docker compose exec -T controller-sidecar /usr/local/bin/controller-sidecar bundle -hours 6 -o - > bundle.txt   # no service log inside a container: add `docker compose logs controller-sidecar`
 ~~~
 State (adoption, identity seed, audit logs, AP write backups) lives in the named volume `controller-sidecar_state`. **Do not delete it**: it holds the identity seed, so the virtual MACs and the adoption would change.
 
 ## When it does not start
 - A settings error makes the container restart in a loop (`restart: unless-stopped`); `docker compose logs controller-sidecar` names the variable.
 - The switch or Mist being unreachable at the first start, or the first start after a settings change, is also a refused start, because the REST version and the access point are looked up then; the container retries until they answer. Later starts with unchanged settings do not depend on it.
-- A wrong switch password makes each retry log in again. Whether that uses up the switch's REST sessions or locks the user has not been tested: stop the container (`docker compose stop`) while you correct it.
+- A wrong switch password does not restart the container: the service stays up, logs `switch not readable yet (... HTTP 401 ...)` and tries again after 15 s, 30 s, 1 min, then every 2 min for ten minutes; `docker compose ps` shows `starting`. Each try is one failed login on the switch. On the lab switch (no login-attempt limit set) seven failed logins left every REST session free and locked nobody out; a switch with a login-attempt limit has not been tested, so stop the container while you correct the password.
+- A missing fingerprint or a wrong setting does restart the container, quickly at first (nine times in 28 s was seen), so the same message repeats in the log.
 - A state volume created with wrong permissions is repaired by the service itself if it owns it; otherwise remove the volume (`docker compose down -v` loses the identity seed, so only before first adoption).
 
 ## What the container restricts
@@ -91,5 +102,5 @@ Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-ro
 ## Verified so far, and what is still owed
 Verified with a config file written by `setup`, before environment configuration existed (lab tester, 2026-12-08): on a real Docker Engine 29.1.3 with Compose 2.40.3 (rootful) the whole path above, including setup past the switch login on a switch serving REST v10.17, a graceful restart, identity unchanged across restart, stop and up and a host reboot, and automatic restart after the reboot; on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1: config, build, `up -d`, state volume, read-only root, no capabilities, host-networking port learning (only visible in managed mode with `uplink_ports` empty), state-directory tightening and the hidden password prompt in a TTY (not with piped input, which is read silently from the pipe). Compose may warn that it is `configured to build using Bake, but buildx isn't installed`; the build still works.
 Published image (2026-12-08): `ghcr.io/alexpitcher/controller-sidecar:0.1.0`, built from the v0.1.0 tag, was pulled without credentials, `version` printed 0.1.0 on amd64 and arm64, and `docker manifest inspect` listed both. Everything in the paragraph above was run with a locally built image, not the published one.
-Environment configuration (0.2.0-alpha.1): covered by offline tests (`internal/setup/env_test.go`, `cmd/controller-sidecar/env_config_test.go`); in the image, a start with no settings, with incomplete settings and the certificate-fingerprint step against a local TLS listener were run (2026-12-09). An access point without a switch: the AP persona adopts and reports against the test suite's controller with replayed Mist data (`cmd/controller-sidecar/ap_only_test.go`); not run against real Mist or a real UniFi controller. Not run: login, REST version discovery and the Mist lookup against a real switch and Mist, adoption from an environment-configured container, and `doctor` and `bundle` inside one.
-Still owed: those, the published image through adoption, and `healthy` (needs the devices adopted in UniFi).
+Environment configuration (0.2.0-alpha.1, commit `33d0286`), lab tester 2026-12-09 on Docker 29.1.3 with a lab-owned CX (REST v10.17), an AP45 and the isolated 11.1.61 controller, read-only: the fingerprint refusal (value equal to the switch's own certificate), start with the fingerprint set, the AP found without a site id, both devices adopted and `healthy`, `doctor` without `-config`, `bundle`, the same identity across `restart`, a wrong password (no secret in the log, all REST sessions still free) and an access point with no switch (one AP device, no switch device, adopts, `healthy`). Details and the defects it found are in `docs/11-evidence-log.md`. The fixes made afterwards (stop during the password retry, `bundle -o -`, address masking, secrets removed after refused settings) are covered by tests only.
+Still owed: the published image; production mode and the write modes from an environment-configured container; a switch with a login-attempt limit; adoption by clicking in the UI (the lab adopted through the API).

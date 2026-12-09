@@ -115,7 +115,7 @@ func ChooseAPPersona(apModel string) (APChoice, error) {
 				c.Note = fmt.Sprintf("this AP is presented as %s, the model the project has verified a real controller adopts; the table's other candidate, %s, is not verified yet", r.RuntimePersona, r.UnifiModel)
 			}
 			if r.Shortfalls != "" {
-				c.Note += strings.TrimSpace("; capacity shortfalls: " + r.Shortfalls)
+				c.Note = strings.TrimPrefix(c.Note+"; capacity shortfalls: "+r.Shortfalls, "; ")
 			}
 			return c, nil
 		}

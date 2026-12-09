@@ -80,6 +80,10 @@ func resolveRunConfig(ctx context.Context, flagPath, stateDir string, e setup.En
 				log.Printf("a start-up lookup failed (%v); the settings are unchanged, so the configuration from the last successful start is used", err)
 				return prev, nil
 			}
+			if !errors.As(err, &de) {
+				// Settings that are wrong must not leave the secrets of earlier settings behind.
+				_ = os.RemoveAll(dir)
+			}
 			return "", err
 		}
 		if err := os.MkdirAll(stateDir, 0o700); err != nil {
@@ -97,6 +101,14 @@ func resolveRunConfig(ctx context.Context, flagPath, stateDir string, e setup.En
 		if err := os.WriteFile(stamp, []byte(want), 0o600); err != nil {
 			return "", err
 		}
+		what := "no switch"
+		if res.CXHost != "" {
+			what = "switch over REST " + res.CXVersion
+		}
+		if res.APMAC != "" {
+			what += ", access point " + res.APModel
+		}
+		log.Printf("configuration built from the environment: %s", what)
 		return res.ConfigPath, nil
 	case fileExists(fileConfigPath):
 		return fileConfigPath, nil

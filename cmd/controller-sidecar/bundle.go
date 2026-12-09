@@ -28,10 +28,18 @@ var (
 
 // redact masks MACs (keeping the first byte so the type is still visible) and
 // anything that looks like a credential.
+var ipv4RE = regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b`)
+
 func redact(s string) string {
 	s = macRE.ReplaceAllStringFunc(s, func(m string) string { return m[:2] + ":xx:xx:xx:xx:xx" })
 	s = secretRE.ReplaceAllString(s, `${1}<redacted>`)
 	s = bearerRE.ReplaceAllString(s, `${1} <redacted>`)
+	s = ipv4RE.ReplaceAllStringFunc(s, func(m string) string {
+		if strings.HasPrefix(m, "127.") {
+			return m // the service's own loopback endpoints say nothing about the site
+		}
+		return "<address>"
+	})
 	return s
 }
 
@@ -67,7 +75,7 @@ func bundleMain(args []string, out io.Writer) error {
 	hours := fs.Int("hours", 6, "how many hours of service log to include")
 	stateDir := fs.String("state-dir", defaultStateDir(), "where the service keeps its audit log and journal")
 	logFile := fs.String("log", "", "read the service log from this file instead of journalctl (a service started from a shell)")
-	dest := fs.String("o", fmt.Sprintf("hpen-bundle-%s.txt", time.Now().Format("20060102-1504")), "file to write")
+	dest := fs.String("o", fmt.Sprintf("controller-sidecar-bundle-%s.txt", time.Now().Format("20060102-1504")), "file to write; - writes to standard output (in a container: ... bundle -o - > bundle.txt)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -108,7 +116,7 @@ func bundleMain(args []string, out io.Writer) error {
 			b.WriteString(filterLog(tailLines(data, 5000)))
 		}
 	} else if _, err := exec.LookPath("journalctl"); err != nil {
-		b.WriteString("journalctl not found; send the service log by hand\n")
+		b.WriteString("journalctl not found (a container has none); send the output of `docker compose logs controller-sidecar` by hand\n")
 	} else if o, err := exec.Command("journalctl", "-u", "controller-sidecar", "--no-pager", "-o", "short-iso", "--since", fmt.Sprintf("%d hours ago", *hours)).CombinedOutput(); err != nil {
 		fmt.Fprintf(&b, "journalctl failed: %v\n%s\n", err, tailLines(o, 20))
 	} else {
@@ -140,6 +148,10 @@ func bundleMain(args []string, out io.Writer) error {
 		} else {
 			b.WriteString(tailLines(data, f.n) + "\n")
 		}
+	}
+	if *dest == "-" {
+		_, err := io.WriteString(out, redact(b.String()))
+		return err
 	}
 	if err := os.WriteFile(*dest, []byte(redact(b.String())), 0o600); err != nil {
 		return err

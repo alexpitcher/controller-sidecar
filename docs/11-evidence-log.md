@@ -776,3 +776,41 @@ Reported by the homelab test session. Build: `make dist VERSION=0.2.0-alpha.1+33
 Why it fails (the test session's reading of the 11.1.61 `ace.jar` bytecode, classes `devmgr/p/DLMj` and `devmgr/p/iIMrVBejDWUH`; not independently re-checked): the controller does not take `uplink_remote_port` from the downlink device's `port_id`. It searches the UPSTREAM device's `lldp_table` for a row whose `chassis_id` is the downlink device's MAC and copies that row's `local_port_idx`. The gateway's row holds the real switch's chassis MAC, learned over physical LLDP, which is not the persona's virtual MAC, so the search misses. The switch-to-AP edge works only because the upstream device there is our own persona, whose table carries the AP persona's MAC. This contradicts the `R-TOPO-1` entry of 2026-12-08 above, which concluded that `port_id: "Port 11"` alone would set the number; the live result here is the one to trust.
 
 Consequence: the `port_id` rewrite of `1c3f2f4` does not achieve its purpose and is removed again. Making the number appear would need the gateway to see the persona's MAC as the switch's LLDP chassis id (forbidden: no spoofed chassis identity on the production LAN) or the persona to use the real switch's MAC as its identity (a design decision for the maintainer; not made).
+
+### 2026-12-09: `0.2.0-alpha.1` (`33d0286`) environment-configured container in the lab
+
+Reported by the lab test session, about 09:50Z to 10:15Z. Image built from `33d028630c717a73e5f7245441975186ff041737` (`docker compose -f deploy/container/compose.yaml build`), Docker 29.1.3, lab-owned CX (REST v10.17), AP45, isolated UniFi Network 11.1.61, `SIDECAR_CONTROLLER_KIND=isolated`, `SIDECAR_WRITE_MODE=read-only`. Checklist: `agent-inbox/open/2026-12-09-env-config-container-lab-run.md`. Clean-up was read back: volumes removed, the three devices the container created forgotten, no switch or Mist change.
+
+| # | Check | Verdict | Observed |
+|---|---|---|---|
+| 1 | No fingerprint set: prints it, does not log in | **PASS** | Subject and one 64-hex line printed; no REST login from the host in the switch event log; value equal to the switch's own certificate. The container restarted 9 times in 28 s repeating the text. |
+| 2 | Fingerprint set: starts | **PASS**, log line **FAIL** | Service starts and reaches `health: starting`. No log line named the REST version (v10.17 only in the generated config). |
+| 3 | AP found without a site id | **PASS** | AP persona chosen (U6-Enterprise for the AP45), live Mist source; switch and AP pending in the controller. |
+| 4 | Both adopt, `healthy` | **PASS** | Adopted through the controller API; both `CONNECTED`; `healthy`; `/healthz` 200. Adoption by clicking in the UI: not observed. |
+| 5 | `doctor` without `-config` | **PASS** | Config valid, switch login (28 ports), Mist token, service healthy, exit 0. |
+| 6 | `bundle` | **PASS with defects** | Written, 0600; password, token, fingerprint, MACs, serial, switch address: 0 hits. Defects 11 to 14 below. |
+| 7 | `restart` keeps identity | **PASS** | Same two virtual MACs, `CONNECTED` again, healthy after 40 s. |
+| 8 | Removing the Mist token removes its file | **PASS only with the AP MAC removed too** | Token removed and AP MAC kept: start refused and `env-config/mist-token` stayed. Both removed: switch-only, healthy, file gone. |
+| 9 | Wrong password | **PASS** | `switch not readable yet (aoscx: login: HTTP 401 ...)`; the password value is not in the log. The line does not name the variable. |
+| 10 | No REST session left behind | **PASS** | 6 of 6 sessions free before and after; none opened in item 1. |
+| 11 | Access point with no switch | **PASS** | `access point only` banner; one AP device and no switch device; adopts, `CONNECTED`, healthy; `doctor` clean. |
+
+Also observed. The fingerprint: no AOS-CX CLI command prints it on FL.10.17 (`show https-server` does not); `show crypto pki certificate local-cert pem` piped through `openssl x509 -noout -fingerprint -sha256`, and `openssl s_client` from the host, both equal the container's value. Wrong password: the process does not exit, it retries in-process (15 s, 30 s, 1 min, 2 min), each a real failed login; 7 failed logins left 6 of 6 sessions free and nobody locked out, on a switch with no login-attempt limit set (a switch with one: not observed). `docker compose stop` during that wait took 10 s and exited 137.
+
+Defects reported, and what was done in the commit after `4ca618a`:
+
+| # | Defect | Disposition |
+|---|---|---|
+| 1 | Stop not graceful during the password retry | Fixed: the wait ends on a stop signal. Offline only. |
+| 2, 6, 7 | docs/22 wrong on the password case; fast restart loop on a missing fingerprint; no fingerprint command | Docs corrected with the observed behaviour and the two checked commands. The fast loop itself is unchanged. |
+| 3 | No log line for the REST version | Fixed: one line at start names the REST version and AP model. |
+| 4 | A refused start leaves earlier secrets in `env-config/` | Fixed for wrong settings (test added); a failed lookup still keeps the last good config on purpose. |
+| 5 | `env.example` does not say token and AP MAC go together | Fixed. |
+| 8 | Subject printed with a doubled backslash | Fixed (printed as presented). |
+| 9 | Banner says Mist is not contacted while the AP source is live | Fixed. |
+| 10 | `AP persona: ; capacity shortfalls` empty field | Fixed. |
+| 11 | Bundle cannot be taken out of the container | Fixed: `bundle -o -` writes to standard output. Offline only. |
+| 12 | No service log in a container bundle | Not fixed; the bundle and docs now say to add `docker compose logs`. |
+| 13 | Controller address unmasked in the bundle | Fixed: IPv4 addresses other than loopback are masked (test added). |
+| 14 | Default name `hpen-bundle-...` | Fixed: `controller-sidecar-bundle-...`. |
+

@@ -7,7 +7,8 @@
 - `run` no longer needs `-config`: it uses the environment when `SIDECAR_CONTROLLER` is set, else `/etc/controller-sidecar/config.yaml`. The image's command is now plain `run`.
 - An unpinned switch certificate is never trusted: the service prints the fingerprint it was shown and stops until `SIDECAR_SWITCH_CERT_SHA256` is set.
 - Known: the UniFi topology shows `undefined` for the gateway's port on the switch's uplink. The controller takes that number from the gateway's own LLDP table, which holds the real switch's MAC, not the persona's (docs/11, 2026-12-09). Not fixable without presenting the real switch's identity; no change made.
-- Run so far: the systemd path on the home bed (doctor 9/9, both devices connected, no writes). Environment configuration and the AP-only mode have not run on real hardware.
+- Run so far (docs/11, 2026-12-09): the systemd path on the home bed, and the environment-configured container and AP-only mode in the lab against an isolated controller, read-only. Production mode and write modes from the container have not run.
+- `bundle -o -` writes to standard output (the only way to get it out of the container); the bundle masks IP addresses; its default file name is `controller-sidecar-bundle-<time>.txt`.
 - The image is published at `ghcr.io/alexpitcher/controller-sidecar` for amd64 and arm64.
 
 ## 0.1.0

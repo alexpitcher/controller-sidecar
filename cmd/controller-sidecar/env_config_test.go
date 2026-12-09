@@ -56,6 +56,12 @@ func TestRunConfigFromEnvironment(t *testing.T) {
 	if _, err := resolveRunConfig(context.Background(), "", state, e, getenv); err == nil {
 		t.Fatal("changed settings ran on a config built from the old ones")
 	}
+	// Settings that are wrong (a write mode that does not exist) leave no secrets of earlier settings behind.
+	vars[setup.EnvWriteMode] = "sometimes"
+	if _, err := resolveRunConfig(context.Background(), "", state, e, getenv); err == nil || fileExists(filepath.Join(filepath.Dir(p), "aoscx-password")) {
+		t.Fatalf("refused settings kept the earlier secrets on disk (err %v)", err)
+	}
+	delete(vars, setup.EnvWriteMode)
 	if got, _ := resolveRunConfig(context.Background(), "/x/config.yaml", state, e, getenv); got != "/x/config.yaml" {
 		t.Fatalf("explicit -config did not win: %s", got)
 	}

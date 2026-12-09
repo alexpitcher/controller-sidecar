@@ -62,7 +62,8 @@ type labOpts struct {
 
 	// AP half (optional): one synthetic E7 reporting a Mist AP.
 	WithAP, LiveMist, NoVAP     bool
-	NoSwitch                    bool // access point only: no switch persona is shown (set by `run` when no switch source is configured)
+	ctx                         context.Context // set by runLab: lets start-up waits end on a stop signal
+	NoSwitch                    bool            // access point only: no switch persona is shown (set by `run` when no switch source is configured)
 	APIP, APMAC, MistFixtureDir string
 	StateDir                    string
 	CaptureDir, ReportPath      string
@@ -433,6 +434,7 @@ func effectiveMaxAge(configured, interval time.Duration) time.Duration {
 }
 
 func runLab(ctx context.Context, o labOpts, out io.Writer) error {
+	o.ctx = ctx
 	plan, err := planLab(o)
 	if err != nil {
 		return err
@@ -749,7 +751,11 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		if plan.cfg.Production() || o.CXWritesApply || o.CXWrites {
 			fmt.Fprintf(out, "controller-sidecar: LIVE AOS-CX data reported through a virtual UniFi device; changes made in UniFi are written back to the switch inside the allowed scope (see the lines below).\n")
 		} else {
-			fmt.Fprintf(out, "controller-sidecar LAB: LIVE read-only AOS-CX data (only GET plus session login/logout) reported through a SYNTHETIC UniFi device. Mist is not contacted.\n")
+			mistNote := " Mist is not contacted."
+			if plan.ap != nil && plan.ap.client != nil {
+				mistNote = ""
+			}
+			fmt.Fprintf(out, "controller-sidecar LAB: LIVE read-only AOS-CX data (only GET plus session login/logout) reported through a SYNTHETIC UniFi device.%s\n", mistNote)
 		}
 	} else if plan.noSwitch {
 		fmt.Fprintf(out, "controller-sidecar: access point only; no switch is configured, so no switch device is shown and the AP reports no wired uplink.\n")
@@ -1019,7 +1025,15 @@ func autoSwitch(o labOpts, cfg *config.Config) (unifi.Persona, *render.PortMap, 
 				return unifi.Persona{}, nil, nil, nil, fmt.Errorf("reading the switch's ports to choose a persona (gave up after 10 minutes): %w", rerr)
 			}
 			log.Printf("switch not readable yet (%v); trying again in %s", rerr, wait)
-			time.Sleep(wait)
+			stop := context.Background()
+			if o.ctx != nil {
+				stop = o.ctx
+			}
+			select {
+			case <-stop.Done(): // asked to stop while waiting: do not sit out the wait
+				return unifi.Persona{}, nil, nil, nil, fmt.Errorf("stopped while waiting for the switch: %w", rerr)
+			case <-time.After(wait):
+			}
 		}
 		sess = s
 	case o.FixturePath != "":

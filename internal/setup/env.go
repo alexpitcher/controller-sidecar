@@ -298,7 +298,7 @@ func envPin(ctx context.Context, e Env, getenv func(string) string, name, what, 
 	if err != nil {
 		return "", fmt.Errorf("%s is not set and the %s's HTTPS interface at %s cannot be reached to show its certificate: %w", name, what, hostport, err)
 	}
-	return "", fmt.Errorf("%s is not set. The %s at %s presented the certificate %q with SHA-256 fingerprint\n\n    %s\n\nCheck it against the %s itself, then set %s to that value and start again", name, what, hostport, subj, fp, what, name)
+	return "", fmt.Errorf("%s is not set. The %s at %s presented the certificate %s with SHA-256 fingerprint\n\n    %s\n\nCheck it against the %s itself, then set %s to that value and start again", name, what, hostport, subj, fp, what, name)
 }
 
 // envFindAP fills the AP's site, model and address from Mist: in the given

@@ -103,7 +103,7 @@ sudo controller-sidecar cx-write -recover -ack-write-access -config /etc/control
 ## Sending me what happened
 
 ~~~sh
-sudo controller-sidecar bundle -hours 6     # writes hpen-bundle-<time>.txt in the current directory
+sudo controller-sidecar bundle -hours 6     # writes controller-sidecar-bundle-<time>.txt in the current directory
 ~~~
 It holds the version, `doctor` output, the intent/heartbeat/error lines of the service log, the audit log and the journal, with MAC addresses (all but the first byte) and anything that looks like a password or token masked. Read it, then send it.
 
