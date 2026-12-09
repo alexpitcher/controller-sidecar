@@ -154,7 +154,7 @@ func (r *Reader) Identify(ctx context.Context) (connector.Identity, error) {
 	}
 	var idx []int
 	for k, v := range types {
-		if n, ok := v.Number(); ok && n == ifTypeEthernet {
+		if n, ok := v.Number(); ok && isEthernetType(n) {
 			if i, err := strconv.Atoi(k); err == nil {
 				idx = append(idx, i)
 			}

@@ -102,3 +102,10 @@ var (
 
 // ifTypeEthernet is IANAifType ethernetCsmacd(6): a physical Ethernet port.
 const ifTypeEthernet = 6
+
+// isEthernetType reports whether an IANAifType is a physical Ethernet port.
+// IANA says ethernetCsmacd(6) is the one to use for every Ethernet-like
+// interface and calls fastEther(62) and gigabitEthernet(117) obsolete, but the
+// owner of a real 1910-24G reported its ports as type 117 and none as type 6,
+// so all three are accepted. Type 62 has not been seen on any switch.
+func isEthernetType(n int64) bool { return n == ifTypeEthernet || n == 62 || n == 117 }
