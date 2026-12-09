@@ -43,6 +43,23 @@ type Reader struct {
 	product Product
 	partial []string
 	lastKey string
+	// prev is each port's byte counters at the previous poll, for throughput.
+	prev   map[string]counterSample
+	prevAt time.Time
+}
+
+type counterSample struct{ rx, tx model.Optional[int64] }
+
+// rate is bytes per second between two readings of a counter. It is
+// unavailable when either reading is, when no time has passed, or when the
+// counter went backwards (a reset or a wrap): never zero by default.
+func rate(prev, cur model.Optional[int64], seconds float64) model.Optional[float64] {
+	a, ok1 := prev.Get()
+	b, ok2 := cur.Get()
+	if !ok1 || !ok2 || seconds <= 0 || b < a {
+		return model.None[float64]()
+	}
+	return model.Some(float64(b-a) / seconds)
 }
 
 // Options are what New needs.
@@ -357,6 +374,23 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 		p.RxDropped, p.TxDropped = cols["inDisc"].num(i), cols["outDisc"].num(i)
 		snap.Ports = append(snap.Ports, p)
 	}
+	// Throughput: SNMP has no rate object, so it is computed here from the byte
+	// counters of this poll and the previous one. Unavailable on the first poll.
+	r.mu.Lock()
+	prev, prevAt := r.prev, r.prevAt
+	r.mu.Unlock()
+	next := make(map[string]counterSample, len(snap.Ports))
+	dt := snap.ObservedAt.Sub(prevAt).Seconds()
+	for i := range snap.Ports {
+		p := &snap.Ports[i]
+		next[p.NativeID] = counterSample{p.RxBytes, p.TxBytes}
+		if old, ok := prev[p.NativeID]; ok && !prevAt.IsZero() {
+			p.RxBps, p.TxBps = rate(old.rx, p.RxBytes, dt), rate(old.tx, p.TxBytes, dt)
+		}
+	}
+	r.mu.Lock()
+	r.prev, r.prevAt = next, snap.ObservedAt
+	r.mu.Unlock()
 	if product.PoE {
 		if w, err := r.poeBudget(ctx); err != nil {
 			return model.SwitchSnapshot{}, err

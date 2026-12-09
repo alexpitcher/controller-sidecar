@@ -108,7 +108,9 @@ type Port struct {
 	RxErrors, TxErrors   Optional[int64]
 	RxDropped, TxDropped Optional[int64]
 	// Throughput in bytes per second as the switch reports it (AOS-CX
-	// rate_statistics; observed key names 2026-12-06). Unavailable is never zero.
+	// rate_statistics; observed key names 2026-12-06), or, for a source with no
+	// rate of its own (SNMP), as computed from two polls of the byte counters.
+	// Unavailable is never zero.
 	RxBps, TxBps Optional[float64]
 	// Optics identity from the transceiver's own memory (AOS-CX pm_info).
 	SFPVendor, SFPPart, SFPSerial string

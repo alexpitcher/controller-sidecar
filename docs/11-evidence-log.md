@@ -1033,3 +1033,17 @@ The first persona (USWED98) ran 13:56Z to 14:13Z: about 16 minutes connected, 0 
 
 Left running with the USW-Ultra persona, enabled at boot.
 
+### 2026-12-09: 1820-8G as USW-Ultra: what the web UI and the controller's records show, and what the switch can give
+
+After the maintainer looked at the persona in the web UI (no PoE shown; device name, port names, LLDP, client addresses, system stats and history not as wanted), the same tester read the controller's records and the switch, read-only (`1288127` running, client tables still off).
+
+| Question | Observed | Consequence |
+|---|---|---|
+| Device name | The controller's `name` is the model name "USW Ultra"; `hostname` is the switch's sysName. | The title is the controller's own field; a device cannot set it. It needs a rename in the controller. No code change. |
+| Port names | "PoE Out + Data" on ports 1 to 7, "PoE In + Data" on port 8: the controller's defaults for the model. The persona sends "Port 1" to "Port 8", which the controller does not use. The switch has no port labels (ifAlias empty). Indexes are not shifted. | Only a port name set in the controller changes them. |
+| LLDP, client MACs | Empty: client tables were off. On the switch, 2 neighbours on local ports 1 and 8; capability values 2 octets; management addresses IPv4 with a length number in the index. | Turned on by config (`client_tables`). |
+| Keys a real device's `lldp_table` row has (the site's gateway; there is no real UniFi switch there) | `chassis_id`, `chassis_id_subtype` (string), `is_wired`, `local_port_idx`, `local_port_name`, `port_id`. No capability or management-address key. | Capabilities have no known key and are not sent. |
+| CPU, memory | hrProcessorLoad, hrStorageTable and hrSystemUptime: `No Such Object available on this agent at this OID`. The persona's `system-stats` and `sys_stats` are empty objects in the controller. | Not available from this switch by any standard object. Stays empty. |
+| Port rows compared with the gateway's | The persona's rows have bytes, packets, errors and drops; they lacked rates (`rx_rate`, `tx_rate`, `bytes-r`), which the gateway's have. | The reader now computes throughput between polls. |
+| History | **not observed.** The report endpoint the tester has returns no rows for any device, real ones included; the persona was 7 minutes old. | Unknown whether history is empty for lack of age or for lack of a field. |
+

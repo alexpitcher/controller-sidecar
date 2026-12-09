@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/connector/conformance"
@@ -357,5 +358,34 @@ func TestThe1820AsObserved(t *testing.T) {
 	}
 	if f.NonReadPDUs() != 0 {
 		t.Fatal("something other than a read reached the switch")
+	}
+}
+
+// Throughput is computed from two polls of the byte counters, and is
+// unavailable where that cannot be done honestly.
+func TestThroughputIsComputedBetweenPolls(t *testing.T) {
+	f := hp1910test.New1820(t)
+	r := f.Reader(t)
+	now := time.Unix(1_700_000_000, 0)
+	r.Now = func() time.Time { return now }
+	snap, err := r.Fetch(context.Background())
+	if err != nil || snap.Ports[0].RxBps.Known() {
+		t.Fatalf("first poll: %v, rate known %v", err, snap.Ports[0].RxBps.Known())
+	}
+	now = now.Add(30 * time.Second)
+	f.Counter64("1.3.6.1.2.1.31.1.1.1.6.1", 4_000_000_000_001+3000) // port 1: 3000 bytes in 30 s
+	f.Counter64("1.3.6.1.2.1.31.1.1.1.6.2", 5)                      // port 2: the counter went backwards
+	f.DeleteTree("1.3.6.1.2.1.31.1.1.1.6.3")                        // port 3: the counter is gone
+	if snap, err = r.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := snap.Ports[0].RxBps.Get(); !ok || v != 100 {
+		t.Errorf("port 1 rx rate %v %v, want 100 B/s", v, ok)
+	}
+	if v, ok := snap.Ports[0].TxBps.Get(); !ok || v != 0 {
+		t.Errorf("port 1 tx rate %v %v: an unchanged counter is a real zero", v, ok)
+	}
+	if snap.Ports[1].RxBps.Known() || snap.Ports[2].RxBps.Known() {
+		t.Error("a reset or missing counter must give no rate")
 	}
 }
