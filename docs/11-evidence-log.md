@@ -1205,3 +1205,16 @@ Findings, and what the commit that records this changes (none of it run on hardw
 - Built: an opt-in SNMPv2c source for uptime, CPU, memory and PoE budget (objects and sources in docs/29 and docs/SOURCES.md 49, 50); `settings.slots` and line-card part numbers for a modular chassis.
 - Command: `make ci`. Result: pass. Tests use this project's SNMP test agent and a fake chassis built from the fixture.
 - **Not run on hardware:** all of it. Not verified: that a 2530 or a 5400 implements those SNMP objects; anything about a real chassis's `system/status/switch`.
+
+### 2026-12-09: `aos-s` write test, port-name step repeated to read the switch's reason: "Access is unauthorized."
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+2d46349`, lab J9854A, manager test account, port 1, cleared by the lab coordinator for this one step.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| `cx-write -config <file> -type aos-s -ack-write-access -port 1 -set description=sidecar-test` | **PASS** | Dry run, `before=""`. One login, one logout. |
+| The same with `-apply -revert-after 60s` | **FAIL** | `PUT ports/1: HTTP 400`, and the switch's reply is an HTML page: "400 Bad Request ... Access is unauthorized." The guard read the value, found it unchanged and sent no revert. One login, one logout. Nothing applied. |
+
+What the fixes of the previous entry showed on hardware: the reply text is printed; no second write after a rejected one; one login per command.
+
+What the reason means, as far as it can be said: the refusal is about authorization, not about the request body, and it comes as an HTML page from the switch's web server rather than as a REST error. The same account logs in and reads. Two explanations fit and this run cannot tell them apart: the account (or the switch's REST authorization settings) does not permit a `PUT` although it permits manager-level reads; or something in this client's request other than the body (for example its `content-type: application/json` header, which Aruba's sample code and the `curl` examples in HPE's guide do not send) makes the web server treat the write as unauthorized. No code was changed on a guess. The next step is the lab's: the same `PUT` sent with `curl` exactly as HPE's guide shows, with the same account.
