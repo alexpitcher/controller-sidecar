@@ -746,7 +746,8 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	if !plan.noSwitch {
 		tel := &bridge.Switch{
 			Peer: peer, MAC: plan.mac, IP: o.IP,
-			Snapshot: snapshot, Map: plan.pm, MaxAge: swMaxAge,
+			ChassisIface: plan.cfg.Telemetry.UplinkChassisMAC,
+			Snapshot:     snapshot, Map: plan.pm, MaxAge: swMaxAge,
 			OnStale: func(stale bool, age time.Duration) {
 				log.Printf("telemetry stale=%v (snapshot age %s)", stale, age.Round(time.Second))
 			},

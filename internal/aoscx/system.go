@@ -47,6 +47,31 @@ func (s *Session) FetchSystem(ctx context.Context, now time.Time) (SystemInfo, e
 	return si, nil
 }
 
+// FetchSystemMAC reads the switch's base MAC (GET only), which AOS-CX sends as
+// its LLDP chassis id. It is its own request so that a firmware without the
+// attribute cannot take the hostname and uptime down with it.
+//
+// UNVERIFIED against a real switch: `system_mac` is the name of the System
+// column in the AOS-CX database schema; no fixture in testdata/ holds it. A
+// value that is not a MAC is an error, never passed on.
+func (s *Session) FetchSystemMAC(ctx context.Context) (string, error) {
+	b, err := s.Get(ctx, "system?attributes=system_mac")
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		MAC string `json:"system_mac"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return "", err
+	}
+	mac, ok := model.NormalizeMAC(v.MAC)
+	if !ok {
+		return "", errors.New("aoscx: the switch did not report a system MAC")
+	}
+	return mac, nil
+}
+
 // Apply copies the observed identity onto a snapshot.
 func (si SystemInfo) Apply(snap *model.SwitchSnapshot) {
 	if si.Hostname != "" {

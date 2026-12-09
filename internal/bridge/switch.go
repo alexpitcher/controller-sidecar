@@ -44,13 +44,21 @@ type Switch struct {
 	// MAC and IP are the persona's, for the if_table the controller needs before it
 	// resolves the switch's uplink ("Connected To"); empty = not sent.
 	MAC, IP string
+
+	// ChassisIface also lists the real switch's base MAC as a second interface
+	// of the persona. A real UniFi device upstream holds that MAC in its own
+	// LLDP table, and the controller numbers the upstream end of the link only
+	// when that row matches a MAC of the downlink device (issue #1; lab probe
+	// on 11.1.61, docs/11 2026-12-09). The persona's identity stays virtual.
+	ChassisIface bool
 }
 
 // uplinkIfTable is the switch's eth0 row. The controller only resolves a switch's
 // uplink from its LLDP row when the inform carries an if_table entry named like
 // the "uplink" field (default "eth0"); without it "Connected To" stays "-" (the test-bed record,
-// decompile). Reported only when an uplink port is observed up.
-func (s *Switch) uplinkIfTable(rows []map[string]any) []map[string]any {
+// decompile). Reported only when an uplink port is observed up. chassis is the
+// real switch's base MAC ("" = not read), added as eth1 when ChassisIface is set.
+func (s *Switch) uplinkIfTable(rows []map[string]any, chassis string) []map[string]any {
 	if s.MAC == "" {
 		return nil
 	}
@@ -72,7 +80,17 @@ func (s *Switch) uplinkIfTable(rows []map[string]any) []map[string]any {
 				row["speed"], row["max_speed"] = sp, sp
 			}
 		}
-		return []map[string]any{row}
+		out := []map[string]any{row}
+		if s.ChassisIface && chassis != "" && chassis != s.MAC {
+			second := map[string]any{"name": "eth1", "mac": chassis, "up": true, "num_port": 1, "full_duplex": true}
+			for _, k := range []string{"speed", "max_speed"} {
+				if v, ok := row[k]; ok {
+					second[k] = v
+				}
+			}
+			out = append(out, second)
+		}
+		return out
 	}
 	return nil
 }
@@ -114,7 +132,7 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 	if v, ok := snap.PoEBudgetW.Get(); ok {
 		t.TotalMaxPower = &v
 	}
-	if ift := s.uplinkIfTable(res.Rows); ift != nil {
+	if ift := s.uplinkIfTable(res.Rows, snap.ChassisMAC); ift != nil {
 		t.Extra = map[string]any{"if_table": ift}
 	}
 	return t

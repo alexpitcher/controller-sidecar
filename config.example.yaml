@@ -94,6 +94,14 @@ telemetry:
   client_insights: true
   include_real_client_names: true   # hostnames and IP addresses
   redact_sensitive_log_fields: true
+  # EXPERIMENT, off by default (issue #1): also list the real switch's base MAC
+  # as a second interface of the switch persona, so a UniFi gateway upstream is
+  # shown with its port number in the topology instead of "undefined". Worked
+  # with synthetic devices on an isolated controller; NOT tried with a real
+  # gateway, nor on a controller that also sees that MAC as a client. The
+  # controller keeps the MAC on the persona until the persona is forgotten.
+  # AOS-CX only.
+  # uplink_chassis_mac: true
 
 # Lab experiment (no default): what the controller shows per port. Values are not
 # known yet; try them and report what the UI offers.

@@ -240,6 +240,14 @@ type Telemetry struct {
 	// adopted AP plugged into that port instead of an unknown client. DEFAULT ON
 	// when both devices are shown; set false to opt out.
 	JoinAPToSwitch *bool `yaml:"join_ap_to_switch"`
+	// UplinkChassisMAC lists the real switch's base MAC as a second interface of
+	// the switch persona, so a real UniFi device upstream of it (a gateway) is
+	// shown with its port number in the topology instead of "undefined". The
+	// controller keeps that MAC on the persona's record until the persona is
+	// forgotten. DEFAULT OFF: seen to work with synthetic devices on an isolated
+	// controller only (docs/11, 2026-12-09); what a controller does when it also
+	// holds that MAC as a client is not observed.
+	UplinkChassisMAC bool `yaml:"uplink_chassis_mac"`
 }
 
 // JoinAP reports whether the AP is joined to the switch topology (the default).

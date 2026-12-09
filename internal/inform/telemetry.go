@@ -83,7 +83,7 @@ type Telemetry struct {
 	// on the switch that power is nearly out (the test-bed record, 2026-12-07).
 	TotalMaxPower *float64
 
-	// Extra keys merged into an AP's inform as they are (if_table, lldp_table).
+	// Extra keys merged into the inform as they are (if_table, lldp_table).
 	Extra map[string]any
 }
 
@@ -196,10 +196,10 @@ func (s *Session) mergeByKey(m map[string]any, table, key string, stripKeys []st
 // applyAPTelemetry handles the AP-only tables. Called from applyTelemetry.
 func (s *Session) applyAPTelemetry(m map[string]any) {
 	t := s.telemetry
-	if s.desc.Type == "uap" || s.desc.Type == "usw" {
-		for k, v := range t.Extra {
-			m[k] = v
-		}
+	// Any device type: the service attaches Extra only to its AP and switch
+	// personas; cmd/topoprobe also gives a synthetic gateway its tables this way.
+	for k, v := range t.Extra {
+		m[k] = v
 	}
 	s.mergeByKey(m, "radio_table", "name", dynamicRadioKeys, t.Radios)
 	s.mergeByKey(m, "radio_table_stats", "name", dynamicRadioStatKeys, t.RadioStats)

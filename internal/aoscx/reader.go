@@ -36,6 +36,10 @@ type Reader struct {
 	// fail the poll; both are for the caller's log.
 	warnings []string
 	partial  []string
+	// The base MAC does not change: read once. A failed read is logged and not
+	// repeated, so an unsupported attribute is one refused request, not one per poll.
+	chassisTried bool
+	chassisMAC   string
 }
 
 // NewReader wraps an open Session.
@@ -137,6 +141,22 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	} else {
 		si.Apply(&res.Snapshot)
 	}
+	r.mu.Lock()
+	tried := r.chassisTried
+	r.chassisTried = true
+	r.mu.Unlock()
+	if !tried {
+		mac, merr := r.S.FetchSystemMAC(ctx)
+		if merr != nil {
+			log.Printf("aoscx base MAC not read (the topology will not number the upstream port of the uplink; not tried again until restart): %v", merr)
+		}
+		r.mu.Lock()
+		r.chassisMAC = mac
+		r.mu.Unlock()
+	}
+	r.mu.Lock()
+	res.Snapshot.ChassisMAC = r.chassisMAC
+	r.mu.Unlock()
 	if cpu, mem, uerr := r.S.FetchUtilization(ctx); uerr != nil {
 		log.Printf("aoscx CPU/memory not read this poll (left unknown): %v", uerr)
 	} else {

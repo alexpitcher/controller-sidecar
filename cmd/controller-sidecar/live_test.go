@@ -76,7 +76,7 @@ func newLiveSwitch(t *testing.T) *liveSwitch {
 					"status":       map[string]any{"port": map[string]any{"powering_status": "delivering"}},
 				})
 			case r.URL.Path == base+"system":
-				json.NewEncoder(w).Encode(map[string]any{"boot_time": time.Now().Add(-90 * time.Minute).Unix(), "applied_hostname": "real-cx", "software_version": "FL.10.18.1002"})
+				json.NewEncoder(w).Encode(map[string]any{"boot_time": time.Now().Add(-90 * time.Minute).Unix(), "applied_hostname": "real-cx", "software_version": "FL.10.18.1002", "system_mac": "02:AA:00:00:00:FE"})
 			case r.URL.Path == base+"system/vlans":
 				json.NewEncoder(w).Encode(map[string]any{"1": map[string]any{}, "10": map[string]any{}})
 			case r.URL.Path == base+"system/vlans/10/macs":
@@ -226,6 +226,11 @@ func TestLiveLabReportsRealSwitchStateEndToEnd(t *testing.T) {
 	}
 	if l, _ := p["lldp_table"].([]any); len(l) != 1 || l[0].(map[string]any)["chassis_name"] != "ap-live" || l[0].(map[string]any)["local_port_idx"] != float64(1) {
 		t.Errorf("the LLDP neighbour on 1/1/1 must be reported by default: %v", p["lldp_table"])
+	}
+	// the switch's base MAC is read, and by default it is not sent (issue #1:
+	// listing it is an opt-in experiment)
+	if ift, _ := p["if_table"].([]any); len(ift) != 1 || ift[0].(map[string]any)["mac"] != p["mac"] {
+		t.Errorf("if_table must list the persona's MAC only by default: %v", p["if_table"])
 	}
 	if !strings.Contains(out.String(), "client insight ON") {
 		t.Errorf("the banner must say real client data is being reported and how to opt out:\n%s", out.String())
