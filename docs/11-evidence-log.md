@@ -934,3 +934,32 @@ Disposition by the tester: rolled back to the kept `0.2.0-alpha.1` binary; `doct
 Reading (the tester's, not re-checked): the real access point is itself a wired client of that network, with its own MAC and the address Mist reports. A persona with a different, virtual MAC that reports the same address is, to the controller, a second device on that address. The isolated lab controller holds no client record for the real access point, which is why the lab run above saw no reaction. So the lab result does not carry over to a controller that serves the access point's own network, which is every production install.
 
 Consequence: the access point half of issue #2, as merged into `next` at `59b25f8`, must not be released as it is. What to do instead is a decision for the maintainer and is not made here. The `doctor` and `sidecar_persona_address` parts passed and are not affected.
+
+### 2026-12-09: issue #1, which input sets the upstream port number of the switch's uplink (`cmd/topoprobe`, isolated lab controller)
+
+Reported by the lab test session. Isolated UniFi Network 11.1.61; two synthetic devices only (`02:ab:78:*` MACs), no switch, access point or vendor cloud contacted. `go build ./cmd/topoprobe`, run with `-inform-url <isolated controller> -ack-isolated-controller -variant-file <file>`; each variant held for six informs of both devices, then `GET /v2/api/site/default/topology` and `GET /api/s/default/stat/device`. The synthetic gateway's own `lldp_table` names a third MAC (standing for the real switch's chassis), never the persona's, except in the control.
+
+Run 1, `6f22879`, 12:29Z to 12:40Z, gateway UXGPRO: **stopped at baseline**, the probe did not reproduce the defect. No gateway-to-switch edge; the switch's `uplink` was port 1 with `uplink_source: legacy`; the gateway was stored as a child of the switch with empty `port_table` and `ethernet_table`, and `server.log` had `Skip updating capability for device [...] due to empty udapi_version` on every gateway inform. Two faults of the probe were changed for run 2 (every switch port states `is_uplink`; gateway UXGENT, which reports a `udapi_version`). Which of the two made the difference was not separated.
+
+Run 2, `455c215`, 12:48Z to 13:43Z, gateway UXGENT on its port 2, switch persona USWF001 uplink port 25:
+
+| Variant (what the switch persona's inform adds) | Verdict | `uplinkPortNumber` | `uplink_remote_port` | Observed |
+|---|---|---|---|---|
+| `baseline` | **reproduces the defect** | 0 | absent | Edge gateway to switch, `downlinkPortNumber` 25, `uplink_source: lldp_uplink`. |
+| `lldp-port-id`: uplink row `port_id: "Port 2"` | **FAIL** | 0 | absent | Only the stored row changed. Agrees with the home-bed result for `1c3f2f4`. |
+| `lldp-row-keys`: `uplink_remote_port`, `remote_port_idx`, `port_idx` in the row | **FAIL** | 0 | absent | Keys stored, no effect. |
+| `uplink-object`: an `uplink` object with `uplink_mac`, `uplink_remote_port` | **FAIL** | 0 | absent | Nothing changed. |
+| `last-uplink`: the same as `last_uplink` | **FAIL** | 0 | absent | Nothing changed. |
+| `top-level`: `uplink_mac`, `uplink_remote_port` at top level | **FAIL** | 0 | absent | Nothing changed. |
+| `ethernet-real-mac`: the chassis MAC as a second `ethernet_table` row | **FAIL** | 0 | absent | The stored `ethernet_table` kept one row. |
+| `if-table-real-mac`: the chassis MAC as a second `if_table` row (`eth1`) | **PASS** | 2 | 2 | The switch's stored `ethernet_table` gained the row; the controller rewrote the gateway's stored `lldp_table` row `chassis_id` to the persona's MAC; `parent_device.port` 2. |
+| `gw-control` (positive control: the gateway's `lldp_table` names the persona's MAC) | **PASS**, on a fresh adoption | 2 | 2 | Fresh baseline 0 and absent, then 2 and 2. Confirms the cause given in issue #1. |
+
+Also observed:
+
+- The number is sticky. After either passing variant, six informs of baseline did not return it to 0 (still 2 after 10 minutes for `if-table-real-mac`, 4 for the control), and the extra row stayed in the switch's stored `ethernet_table`. Only forgetting and re-adopting showed 0. The six FAILs ran before the first PASS, with the edge at 0 throughout, so they are not affected.
+- The chassis MAC did not appear as a client or vertex (`stat/sta`, `rest/user`, topology) before or during the two variants that send it; no `server.log` line names it.
+- `server.log` lines naming the switch: one, during the control, `WARN devicepower - PoE port validation failed for device <switch>: switch <gateway> port 2 - PORT_NOT_POE_CAPABLE`. The gateway drew adoption-time warnings (`UDAPI feature <x> is defined, but is not supported by firmware`, 148 times; `Could not find port information for NetworkConf interface eth0`, 3 times) and one `ERROR ... device.history ... DevicePropertyUpdateEvent` at the first adoption. No 4xx/5xx after adoption.
+- Clean-up read back: both devices forgotten, no `02:ab:78:*` device, client, vertex or edge left.
+
+**Not observed:** the same with a real UniFi gateway upstream; what the controller does when the chassis MAC is also seen as a client of the gateway (on the home network the real switch's management MAC is one, `R-PVE-1` item 12) or belongs to another adopted device; the topology page in a browser; the controller's bytecode for this match.
