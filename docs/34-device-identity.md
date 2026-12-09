@@ -41,7 +41,7 @@ Last done on 2026-12-09 at `69a224b` plus this change:
 | Existing installs | The controller sees a new device: forget and re-adopt | No re-adoption |
 | Known on isolated 11.1.61 | The gateway's LLDP row naming the persona's MAC gives the upstream port number (positive control, PASS) | Switch: upstream port number set; the controller stores the MAC in the persona's `ethernet_table` and rewrites the gateway's LLDP row. Sticky: only a fresh adoption undoes it |
 | Not known | Everything in the lab plan below | The same, and whether it works for an access point at all |
-| Built | The opt-in below | Switch only, off by default: `telemetry.uplink_chassis_mac` (the base MAC the switch reports). Access point: only as a `topoprobe` variant |
+| Built | The opt-in below | Switch only, off by default: `telemetry.uplink_chassis_mac` (the base MAC the switch reports). Access point: `telemetry.ap_device_mac`, off by default, sent only while the switch persona sees the access point on a port; not observed on any controller |
 
 Neither has been tested with the real MAC also being a client the controller sees, which is the case that matters. The choice between them is the maintainer's, after the lab comparison.
 
@@ -57,7 +57,7 @@ personas:
 ```
 
 - Default `virtual`: nothing changes for an existing install until the operator edits the config.
-- Refused in `mode: production` until the lab result is recorded and the maintainer lifts it.
+- Refused in `mode: production`. The guard stays until the maintainer lifts it. For a test he has approved there is one override, the flag `-ack-device-identity-in-production` on `run` and `lab`: it does nothing else, must be added on purpose, and makes the service log a `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` line at start, per persona, with how to undo it.
 - A `-mac` or `-ap-mac` flag together with `identity: device` is refused: they contradict each other.
 - With the access point persona on the real AP's MAC, `telemetry.join_ap_to_switch` has nothing to rewrite: the switch persona's tables already hold that MAC.
 - Not offered through the container's `SIDECAR_*` variables yet.

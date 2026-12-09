@@ -253,3 +253,21 @@ func TestPlanWithDeviceIdentity(t *testing.T) {
 		t.Fatalf("a virtual MAC flag and identity: device contradict each other: %v", err)
 	}
 }
+
+// The production guard on identity: device stays; one flag, set on purpose, passes it.
+func TestDeviceIdentityNeedsAnAckInProduction(t *testing.T) {
+	const dev = "00:11:22:33:44:55"
+	if _, err := personaMAC("switch", "-mac", "", "", dev, true, true, false); err == nil || !strings.Contains(err.Error(), ackDeviceIdentity) {
+		t.Fatalf("production without the ack must be refused and name the flag: %v", err)
+	}
+	if m, err := personaMAC("switch", "-mac", "", "", dev, true, true, true); err != nil || m != dev {
+		t.Fatalf("with the ack: %q %v", m, err)
+	}
+	if m, err := personaMAC("switch", "-mac", "", "", dev, true, false, false); err != nil || m != dev {
+		t.Fatalf("outside production no ack is needed: %q %v", m, err)
+	}
+	// The ack changes nothing for a virtual identity: a vendor MAC is still refused.
+	if _, err := personaMAC("switch", "-mac", dev, "", "", false, true, true); err == nil || !strings.Contains(err.Error(), "locally administered") {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+}

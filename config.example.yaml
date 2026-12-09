@@ -27,7 +27,7 @@ personas:
     unifi_model: "auto"   # chosen from the AP's reported model (AP47 -> E7)
     real_vendor: "juniper-mist"
     real_model: "AP47"
-# Identity (docs/34, experimental, refused in mode production): by default a persona has a
+# Identity (docs/34, experimental; mode production also needs -ack-device-identity-in-production): by default a persona has a
 # virtual MAC. To present the real device's MAC to the controller instead (inside the inform
 # protocol only; nothing is sent on the network with it), per persona:
 #   personas.switch: identity: device, device_mac: "<the switch's MAC as its upstream device sees it>"
@@ -112,6 +112,11 @@ telemetry:
   # of the switch attribute it reads (system_mac) is an assumption: if the
   # switch does not answer it, one log line says so and nothing is sent.
   # uplink_chassis_mac: true
+  # EXPERIMENT, off by default (issue #3, docs/34): the same for the access
+  # point persona, with the real access point's MAC (sources.mist.ap_mac).
+  # Not observed on any controller. Sent only while the switch persona sees
+  # the access point on a port.
+  # ap_device_mac: true
 
 # Lab experiment (no default): what the controller shows per port. Values are not
 # known yet; try them and report what the UI offers.

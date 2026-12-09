@@ -135,7 +135,8 @@ type SwitchPersona struct {
 	// Identity is "virtual" (default: a derived, locally administered MAC) or
 	// "device": the persona presents the real switch's MAC in the inform
 	// protocol, so the controller holds one record for it (docs/10 D-126).
-	// Changing it makes the controller see a new device (docs/34).
+	// Changing it makes the controller see a new device (docs/34). In mode
+	// production the service also needs -ack-device-identity-in-production.
 	Identity string `yaml:"identity"`
 	// DeviceMAC is the real switch's MAC for identity "device": the one the
 	// upstream device hears as its LLDP chassis id. Defaults to
@@ -285,6 +286,12 @@ type Telemetry struct {
 	// controller only (docs/11, 2026-12-09); what a controller does when it also
 	// holds that MAC as a client is not observed.
 	UplinkChassisMAC bool `yaml:"uplink_chassis_mac"`
+	// APDeviceMAC does the same for the access point persona: the real access
+	// point's MAC (the AP source's) is listed as a second interface, the
+	// persona's identity stays virtual. DEFAULT OFF and not observed on any
+	// controller: whether a controller attaches that MAC to an access point as
+	// it does to a switch is the question (docs/34, way B).
+	APDeviceMAC bool `yaml:"ap_device_mac"`
 }
 
 // JoinAP reports whether the AP is joined to the switch topology (the default).
@@ -604,11 +611,6 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 		default:
 			bad("personas.%s.identity %q must be \"virtual\" or \"device\"", role, mode)
 			return ""
-		}
-		if c.Production() {
-			// Until the lab result is in the evidence log (docs/34, D-126:
-			// "lab-test it first"). Lifting this is the maintainer's decision.
-			bad("personas.%s.identity: device is not yet allowed in mode production: it is being tested on an isolated controller first (docs/34-device-identity.md)", role)
 		}
 		if deviceMAC != "" {
 			if _, ok := model.NormalizeMAC(deviceMAC); !ok {
