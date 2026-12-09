@@ -49,6 +49,17 @@ Research captured **13 November 2026**. Always check version drift and source up
 31. [napalm-automation-community/napalm-arubaos-switch](https://github.com/napalm-automation-community/napalm-arubaos-switch) at `149ade6` (MIT): test data recorded from a 2930M on WC.16.10 through API v6. **Third party, different model**: used for response shapes only; no file copied.
 32. [Aruba 2530 Switch Series data sheet](https://www.arubanetworks.com/assets/ds/DS_2530SwitchSeries.pdf): ports and PoE power per SKU. Read from the Internet Archive copy of 2022-10-25. The QuickSpecs (`hpe.com/psnow/doc/c04111414`) could not be fetched.
 
+## Added 2026-12-09 (Aruba access points on ArubaOS 8)
+
+The HPE documentation site refused automated fetches on that day; where a copy was read elsewhere, that is said. None of these is a project-local test.
+
+33. *Aruba Instant 8.7.0.x REST API Guide* (`https://www.arubanetworks.com/techdocs/Aruba-Instant-8.x-Books/87/Aruba-Instant-8.7.0.0-REST-API-Guide.pdf`, read from the Internet Archive's copy): REST API from Instant 8.5.0.0, off until `allow-rest-api`; port 4343, conductor AP only in a cluster; `/rest/login`, `/rest/logout`, 15 minute inactivity timeout; the monitoring API `/rest/show-cmd`, its reply envelope, status codes and the list of supported show commands.
+34. *Aruba Instant 8.x CLI Reference Guide* (Aruba Networks, PDF dated 2023-11-10, shipped with Instant 8.10; HPE's copy is `https://arubanetworking.hpe.com/techdocs/Aruba-Instant-8.x-Books/Aruba-Instant-8.x-CLI-Guide.pdf`, read from a mirror of the same file): the printed output of `show aps`, `show clients`, `show clients debug`, `show network`, `show stats ap`, `show stats client` and `show version`.
+35. [AOS 8 API: getting started](https://developer.arubanetworks.com/aos8/docs/getting-started-aos8-restapi), [authentication](https://developer.arubanetworks.com/aos8/docs/login), [showcommand](https://developer.arubanetworks.com/aos8/docs/showcommand-api): port 4343, `/v1/api/login` and the `UIDARUBA` token, `/v1/api/logout`, 900 second default timeout, 64 session limit, `/v1/configuration/showcommand` and its JSON reply.
+36. ArubaOS 8 CLI reference, [show ap active](https://www.arubanetworks.com/techdocs/CLI-Bank/Content/aos8/sh-ap-active.htm) and [show ap bss-table](https://www.arubanetworks.com/techdocs/CLI-Bank/Content/aos8/sh-ap-bss-table.htm) (Internet Archive copies): columns, the channel suffix legend (`+`/`-` 40 MHz, `E` 80 MHz, `S` 160 MHz), and the band column added in ArubaOS 8.9.
+37. ArubaOS 8 CLI reference, [show ap association](https://www.arubanetworks.com/techdocs/CLI-Bank/Content/aos8/sh-ap-assoc.htm) (Internet Archive copy): columns, the `A` (associated) flag and the PHY legend (HT, VHT, HE).
+38. *Aruba 310 Series Wireless Access Points Data Sheet* (HPE document a00059873enw, DS_AP310Series_SK_060120) and *Aruba 300 Series Access Points Data Sheet* (DS_AP300Series_092716), both read from reseller copies of the manufacturer's PDF: AP-315 is 802.11ac Wave 2, 2.4 GHz 2x2 and 5 GHz 4x4; AP-305 is 2.4 GHz 2x2 and 5 GHz 3x3; each has one 10/100/1000 Ethernet port and takes 802.3af/at power; part numbers.
+
 ## What the evidence supports
 
 **Manufacturer docs:** physical port and radio layouts; existence of vendor GET APIs and minimum controller requirements where specified.  

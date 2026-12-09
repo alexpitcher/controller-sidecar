@@ -49,6 +49,8 @@ From the maintainer's AP table. "Adopted" means the project adopted that exact p
 | Juniper | AP66-US | UAPA698 | UAPA698 | no | Meets compared capacity floors | None established on rated dimensions; see comparison note | Catalog candidate only; no verified exact-model runtime selection or adoption |
 | Juniper | AP66D-US | UAPA698 | UAPA698 | no | Meets compared capacity floors | None established on rated dimensions; see comparison note | Catalog candidate only; no verified exact-model runtime selection or adoption |
 | Juniper | AP66E-US | UAPA698 | UAPA698 | no | Meets compared capacity floors | None established on rated dimensions; see comparison note | Catalog candidate only; no verified exact-model runtime selection or adoption |
+| HPE Aruba Networking | AP-315 | UniFi AP-nanoHD | U7NHD | no | Meets compared capacity floors | None established on rated dimensions; see comparison note | Catalog candidate only; the Aruba connectors are built from manufacturer documentation and tested against fixtures made from it; no real AP-315 has been read and nothing has been adopted |
+| HPE Aruba Networking | AP-305 | UniFi AP-nanoHD | U7NHD | no | Meets compared capacity floors | None established on rated dimensions; see comparison note | Catalog candidate only; the Aruba connectors are built from manufacturer documentation and tested against fixtures made from it; no real AP-315 has been read and nothing has been adopted |
 
 ## Switches
 

@@ -23,6 +23,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 | | `internal/aoscx` | HPE Aruba CX switches over AOS-CX REST. |
 | | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; read only, not yet run on hardware (docs/29). |
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
+| | `internal/aruba` | HPE Aruba access points on ArubaOS 8: Instant mode (the AP's REST API) and controller-managed (the mobility controller's API). Read-only; built from documentation, not yet run on hardware (`docs/30`). |
 | Neutral model | `internal/model` | Vendor-independent snapshots (`SwitchSnapshot`, `APSnapshot`, `Optional[T]`). Everything downstream consumes only these. |
 | | `internal/poller` | Runs a fetch on an interval and caches the last good result. |
 | | `internal/clients` | Joins every source of client information about the real network. |
@@ -74,7 +75,7 @@ go run ./cmd/controller-sidecar inbox    # open notes; read them at the start of
 
 A source is a connector: one Go package that reads one kind of device and returns `internal/model` types. The core never imports a vendor. Full detail is in [docs/25-adding-a-connector.md](docs/25-adding-a-connector.md); this is the short path.
 
-The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). A third reader, ArubaOS-Switch (`internal/aoss`), is built from documentation and has not run on a real switch. Treat anything beyond the first two as unproven and say so in what you write.
+The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). Two more are built from documentation and have not run on real hardware: the ArubaOS-Switch reader (`internal/aoss`) and the Aruba access point readers (`internal/aruba`). Treat anything beyond the first two as unproven and say so in what you write.
 
 ### A new model from a supported vendor (data only, no Go)
 

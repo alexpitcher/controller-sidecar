@@ -1,6 +1,6 @@
 package main
 
-// probe-shape: READ-ONLY schema discovery on the real CX and Mist. It GETs a
+// probe-shape: READ-ONLY schema discovery on the real CX, Mist and Aruba access point sources. It GETs a
 // few allowlisted resources and prints their KEY PATHS and VALUE TYPES only,
 // never a value, so the output carries no MAC, name, address or serial and is
 // safe to paste. This is how the real key names behind the parsers (ports,
@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alexpitcher/controller-sidecar/internal/aruba"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 )
 
@@ -117,14 +118,15 @@ func probeShapeMain(args []string, out io.Writer) error {
 	ack := fs.Bool(ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	cx := fs.String("cx", "", "comma list of CX paths, e.g. system,system/interfaces/1%2F1%2F1,system/interfaces/lag2,system/subsystems?depth=2")
 	mist := fs.String("mist", "", "comma list of Mist site paths, e.g. /stats/devices/<id>,/wired_clients/search?limit=5")
+	arubaCmds := fs.String("aruba", "", "comma list of show commands for the configured Aruba access point source (aruba-instant or aruba-aos8), e.g. \"show aps,show running-config\"")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if err := needAck(*ack); err != nil {
 		return err
 	}
-	if *cfgPath == "" || (*cx == "" && *mist == "") {
-		return fmt.Errorf("-config and at least one of -cx / -mist are required")
+	if *cfgPath == "" || (*cx == "" && *mist == "" && *arubaCmds == "") {
+		return fmt.Errorf("-config and at least one of -cx / -mist / -aruba are required")
 	}
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
@@ -177,7 +179,88 @@ func probeShapeMain(args []string, out io.Writer) error {
 			printShape(out, "Mist "+p, b)
 		}
 	}
+	if *arubaCmds != "" {
+		if err := probeArubaShape(ctx, cfg, strings.Split(*arubaCmds, ","), out); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintln(out, "(key paths and value types only; no values were printed)")
+	return nil
+}
+
+// probeArubaShape runs allowlisted show commands against the configured Aruba
+// access point source and prints what the reply is made of, never a value: for
+// Instant the tables (title, column names, row count), the keys of key:value
+// lines and the keywords of other lines; for a controller the JSON key paths.
+func probeArubaShape(ctx context.Context, cfg *config.Config, cmds []string, out io.Writer) error {
+	typ := ""
+	for _, d := range cfg.Sources.Other {
+		if d.Enabled && (d.Type == "aruba-instant" || d.Type == "aruba-aos8") {
+			typ = d.Type
+		}
+	}
+	if typ == "" {
+		return fmt.Errorf("-aruba needs an enabled sources.devices entry of type aruba-instant or aruba-aos8")
+	}
+	settings, err := registeredAPSettings(cfg, typ)
+	if err != nil {
+		return err
+	}
+	o, err := arubaOptions(settings)
+	if err != nil {
+		return err
+	}
+	closeCtx := func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.Background(), 5*time.Second)
+	}
+	if typ == "aruba-aos8" {
+		c, err := aruba.NewAOS8Client(o)
+		if err != nil {
+			return err
+		}
+		defer func() { cc, cancel := closeCtx(); defer cancel(); c.Close(cc) }()
+		for _, cmd := range cmds {
+			cmd = strings.TrimSpace(cmd)
+			if !aruba.ProbeAllowed(typ, cmd) {
+				fmt.Fprintf(out, "== Aruba %s: REFUSED (not an allowlisted show command)\n", cmd)
+				continue
+			}
+			b, err := c.ShowRaw(ctx, cmd)
+			if err != nil {
+				fmt.Fprintf(out, "== Aruba %s: %v\n", cmd, err)
+				continue
+			}
+			// a row's column names are keys; an AP name or address never is
+			printShape(out, "Aruba "+strings.SplitN(cmd, " ap-name ", 2)[0], b)
+		}
+		return nil
+	}
+	c, err := aruba.NewInstantClient(o)
+	if err != nil {
+		return err
+	}
+	defer func() { cc, cancel := closeCtx(); defer cancel(); c.Close(cc) }()
+	apIP := strings.TrimSpace(settings["ap_ip"])
+	for _, cmd := range cmds {
+		cmd = strings.TrimSpace(cmd)
+		if !aruba.ProbeAllowed(typ, cmd) {
+			fmt.Fprintf(out, "== Aruba %s: REFUSED (not an allowlisted show command)\n", cmd)
+			continue
+		}
+		send := cmd
+		if cmd == "show stats ap" {
+			send = cmd + " " + apIP // the AP's own address, from the config
+		}
+		text, err := c.Show(ctx, apIP, send)
+		if err != nil {
+			fmt.Fprintf(out, "== Aruba %s: %v\n", cmd, err)
+			continue
+		}
+		fmt.Fprintf(out, "== Aruba %s\n", cmd)
+		for _, l := range aruba.TextShape(text, cmd == "show running-config") {
+			fmt.Fprintf(out, "  %s\n", l)
+		}
+	}
 	return nil
 }
 

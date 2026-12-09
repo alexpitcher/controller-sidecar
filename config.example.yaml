@@ -49,7 +49,9 @@ sources:
     credential_ref: "file:/run/secrets/mist-token"
     allow_http_mutations: false
   # Equivalent list form (use it INSTEAD of the two slots above, never both). One entry per real device;
-  # types: aoscx, mist-ap, mist-switch. This release serves one switch and one AP.
+  # types: aoscx, mist-ap, mist-switch, and the registered connectors aruba-instant and aruba-aos8
+  # (an Aruba AP on ArubaOS 8; unverified on hardware, see docs/30-aruba-access-points.md for their entries).
+  # This release serves one switch and one AP.
   # devices:
   #   - type: aoscx
   #     enabled: true

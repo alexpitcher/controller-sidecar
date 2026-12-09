@@ -1,0 +1,7 @@
+{
+ "Status": "Success",
+ "Status-code": 0,
+ "CLI Command executed": "show version\n",
+ "IAP IP address": "192.0.2.10",
+ "Command output": "cli output: \n\nCOMMAND=show version\n\r\nAruba Operating System Software.\nArubaOS (MODEL: 315), Version 8.10.0.6\nWebsite: http://www.arubanetworks.com\nFIPS Mode :disabled\nAP uptime is 2 days 3 hours 44 minutes 55 seconds\nReboot Time and Cause: unknown\n"
+}
