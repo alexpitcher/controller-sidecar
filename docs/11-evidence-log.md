@@ -1087,3 +1087,35 @@ Also read from real UniFi devices' rows there: `mgmt_ips` is a list of address s
 - Changed: `candidate_controller_code` on those 50 rows. New test `TestPairingNamesAgreeWithTheControllerDatabase`; it found no other mismatch (one spelling alias, USW-EnterpriseXG-24; nine codes the database gives no name for are listed in the test).
 - Command: `make ci`. Result: pass.
 - **Not observed:** adoption of any device as `US24PRO` or `US48PRO`, and what a controller does with a device adopted as `USLP24P` that then informs as `US24PRO`.
+
+### 2026-12-09: issues #1 and #3, one record per device with synthetic devices (`ddbcd44`): both ways give one record; the alarm was **not reproduced**
+
+Reported by the lab tester, 14:47Z to 15:32Z, after its 2530 run. `cmd/topoprobe` built from `origin/next` at `ddbcd44`, isolated UniFi Network 11.1.61, request `agent-inbox/open/2026-12-09-one-record-probe.md`. Synthetic devices only: gateway `UXGENT`, switches `USWF001`, access point `UAPA697`, all MACs `02:ab:78:*`. `:99` stands for the real switch's MAC and `:98` for the real access point's; `:02` and `:04` are the personas' virtual MACs, `:01` the gateway, `:03` the third switch of the fallback. Each run a fresh adoption. Every device state 1 in every 15 s sample; no burst of 4xx/5xx (one 404 per device before adoption).
+
+| Run | Client rows for `:99` / `:98` (`stat/sta`) | `CLIENT_IP_CONFLICT` | Personas' stored `ethernet_table` | Gateway-to-switch edge, upstream port | Verdict against the request |
+|---|---|---|---|---|---|
+| 0, control, `-client-record gateway`, read at +2 min only | None, and no `rest/user` row | None | One row each (`:02`, `:04`) | 0 | Read 1 **FAIL** (the gateway's `mac_table` creates no client); reads 3, 4 PASS; read 2 not observed |
+| 0, control, fallback `-client-record edge`, +2, +5, +10 min identical | Both present, wired, on `:03` port 2; **no `ip` field**; `last_ip` is the matching persona's address; hostnames as sent | None | As above | 0 | Read 1 partial; read 2 **FAIL** (no alarm in the control); 3, 4 PASS |
+| A, `-identity real`, edge | **None**, no `rest/user` row, although `:03` still reported both MACs in its `mac_table` | None | One row each (`:99`, `:98`) | **2** | Reads 1, 3, 4 **PASS**; read 2 passes only trivially |
+| B, `if-table-real-mac`, edge | **None**, no `rest/user` row | None | Switch gains `eth1` with `:99`; access point gains `eth1` with `:98` | **2** | Reads 1, 3, 4 **PASS**; read 2 passes only trivially |
+
+Also read: switch-to-access-point edge 1 / 1 in every run. Switch `uplink.uplink_remote_port` null in run 0, 2 in A and B. In run 0 (edge) the two real MACs were client vertices under `:03`; in A and B there were no client vertices. After stopping the probe (+2 min): run 0 rows still present; A and B none. After forgetting: run 0 rows gone from `stat/sta` but still in `rest/user` until forgotten too; A and B nothing. No state carried between runs once devices and clients were forgotten. UI not observed.
+
+What this shows, for synthetic devices on 11.1.61:
+- **Both ways leave the controller with one record.** With the real MAC as the persona's identity (A), or declared as a second `if_table` interface (B), the controller holds no client record for that MAC even while another switch reports it on a port. B works for the access point as it does for the switch.
+- **Both ways give the upstream port number** (issue #1) on a fresh adoption.
+- **The alarm question is not answered.** The control raised no `CLIENT_IP_CONFLICT` in 10 minutes, so its absence in A and B proves nothing.
+
+Why the control may not have raised it (the tester's observations, not checked further):
+- No input gave a client row an `ip`: a gateway `mac_table` row creates no client at all, and a switch `mac_table` row gives `last_ip` only. The `ip` key in those rows was a guess (docs/34).
+- The controller already held two `CLIENT_IP_CONFLICT` entries from about 10:00Z, not from this test: each lists two **devices** of the same model and no client. So on 11.1.61 the alarm may compare devices with devices. The home-bed report (above, issue #2) describes the alarm as naming the persona and the real access point's client record; the two descriptions have not been reconciled.
+
+Other things seen:
+- One `DEVICE_UNREACHABLE_WITH_DOWNLINKS_V2` alarm naming `:01`, `:02`, `:03` about a minute after the fallback run was adopted, while every sample showed state 1. The tester's guess: a late effect of forgetting the previous run four minutes earlier. Not confirmed.
+- `server.log`, WARN only, no ERROR. Per run: 74 `UDAPI feature <name> is defined, but is not supported by firmware` for the gateway; one `Could not find port information for NetworkConf interface eth0`; `PoE port validation failed` (`PORT_NOT_POE_CAPABLE` for the device on a gateway port, `UPLINK_NOT_SUPPLYING_POWER` for the access point on the switch) in every run including the control. At the forget in run 0: `Wired Client ... disconnected, but no switch ... found`. At each forget: `Removing Device[...] in 'UNKNOWN' state. It will require factory reset to be adopted.`
+- The gateway's `ethernet_table` is stored empty although the probe sends one.
+
+Not observed: any of this with a vendor MAC, with a real device, with a real UniFi gateway upstream, or with a client record that has a live address (a DHCP lease on the controller's own gateway). Returning from A or B to the two-record state without forgetting the persona was not tried.
+
+Clean-up, read back by the tester: probe stopped, no device, client, vertex or edge matching `02:ab:78:*`, binary removed. Left in the controller's system log: the unreachable entry and the adopt, discover and remove entries of the test devices.
+
