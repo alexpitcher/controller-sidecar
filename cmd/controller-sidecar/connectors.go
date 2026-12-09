@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/alexpitcher/controller-sidecar/internal/secret"
+	"net"
 	"strings"
 	"time"
 
@@ -22,6 +24,7 @@ func init() {
 	connector.RegisterSwitch("mist-switch", newMistSwitchReader)
 	connector.RegisterSwitch(aoss.VendorName, newAOSSReader)
 	connector.RegisterSwitch("hp1910", newHP1910Reader)
+	connector.RegisterSwitchWriters("hp1910", newHP1910Writers)
 	connector.RegisterAP("mist-ap", newMistAPReader)
 	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
 	connector.RegisterAP("aruba-instant", newArubaInstantReader)
@@ -138,6 +141,77 @@ func newHP1910Reader(_ context.Context, s connector.Settings) (connector.SwitchR
 		return nil, errors.New("missing the SNMP read community: set credential_ref to a file holding it")
 	}
 	return hp1910.New(hp1910.Options{Address: s["address"], Community: strings.TrimSpace(s["secret"]), Model: s["model"], Clients: s["client_tables"] == "true"})
+}
+
+// newHP1910Writers: the reader's settings plus the command line the writes go
+// through (docs/31): cli_username, cli_host_key_sha256 ("SHA256:..."), three
+// file references (cli_password_ref, cli_unlock_command_ref,
+// cli_unlock_password_ref), write_ports (comma list of the only ports that may
+// be written) and optionally cli_address (the reader's host, port 22, when
+// omitted). Only port name, admin state and PoE can be written; the uplink
+// ports never, whatever write_ports says.
+func newHP1910Writers(ctx context.Context, s connector.Settings) (connector.SwitchWriters, error) {
+	none := connector.SwitchWriters{}
+	if err := need(s, "address", "cli_username", "cli_host_key_sha256", "cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref", "write_ports"); err != nil {
+		return none, err
+	}
+	secrets := map[string]string{}
+	for _, k := range []string{"cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref"} {
+		if !strings.HasPrefix(s[k], "file:") {
+			return none, errors.New("settings." + k + " must be a file: reference")
+		}
+		v, err := secret.Read(s[k])
+		if err != nil {
+			return none, err
+		}
+		secrets[k] = v
+	}
+	cliAddr := s["cli_address"]
+	if cliAddr == "" {
+		cliAddr = s["address"]
+		if h, _, err := net.SplitHostPort(cliAddr); err == nil {
+			cliAddr = h
+		}
+	}
+	cli, err := hp1910.NewCLI(hp1910.CLIOptions{Address: cliAddr, Username: s["cli_username"], Password: secrets["cli_password_ref"],
+		HostKeySHA256: s["cli_host_key_sha256"], UnlockCommand: secrets["cli_unlock_command_ref"], UnlockPassword: secrets["cli_unlock_password_ref"]})
+	if err != nil {
+		return none, err
+	}
+	r, err := newHP1910Reader(ctx, s)
+	if err != nil {
+		return none, err
+	}
+	id, err := r.Identify(ctx)
+	if err != nil {
+		r.Close(ctx)
+		return none, err
+	}
+	access := map[string]bool{}
+	for _, p := range id.Layout {
+		access[p.NativeID] = p.Kind == model.KindAccess
+	}
+	writable := map[string]bool{}
+	for _, p := range strings.Split(s["write_ports"], ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !access[p] {
+			r.Close(ctx)
+			return none, errors.New("settings.write_ports: " + p + " is not an access port of this switch (the uplink ports are never written)")
+		}
+		writable[p] = true
+	}
+	return connector.SwitchWriters{
+		Port: &hp1910.PortWriter{R: r.(*hp1910.Reader), CLI: cli},
+		Scope: connector.Scope{
+			VLANMin: 3900, VLANMax: 3999,
+			Writable: func(p string) bool { return writable[p] },
+			Denied:   func(p string) bool { return !access[p] },
+		},
+		Close: func(c context.Context) { r.Close(c) },
+	}, nil
 }
 
 func mistClient(s connector.Settings) (*mist.Client, error) {

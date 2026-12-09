@@ -21,6 +21,8 @@ type Fake struct {
 	// ifIndex of port i (0-based) is base+i, so nothing can pass by treating a
 	// position as an interface number.
 	base int
+	// ifxByName is the ifIndex of each front-panel port by its interface name.
+	ifxByName map[string]int
 }
 
 // Community is the read community the fake accepts.
@@ -39,7 +41,7 @@ func New(t testing.TB, number string) *Fake {
 	if !ok {
 		t.Fatalf("no product %s", number)
 	}
-	f := &Fake{Agent: snmptest.New(t, Community), product: p, base: 11}
+	f := &Fake{Agent: snmptest.New(t, Community), product: p, base: 11, ifxByName: map[string]int{}}
 	a := f.Agent
 	a.Str("1.3.6.1.2.1.1.1.0", "fake Comware switch")
 	a.Ticks("1.3.6.1.2.1.1.3.0", 123456)
@@ -56,6 +58,7 @@ func New(t testing.TB, number string) *Fake {
 		if speed == 1000 {
 			name = fmt.Sprintf("GigabitEthernet1/0/%d", i+1)
 		}
+		f.ifxByName[name] = x
 		admin, oper := int64(1), int64(1)
 		switch {
 		case i == 1:

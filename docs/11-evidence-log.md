@@ -845,4 +845,7 @@ No hardware run exists for this connector. The lab session and the home session 
 | Any read of a real HP 1910 | **not observed** | No unit available. |
 | Offline: `go test -race ./internal/snmpv2c/... ./internal/hp1910/...` and `go test -run HP1910 ./cmd/controller-sidecar` | **PASS** (not hardware) | Conformance suite for JE006A, JE007A, JE008A, JG538A and JG539A against a fake SNMP agent built from the RFCs; the persona is chosen from the pairing table; the fake received no PDU other than Get, GetNext and GetBulk. |
 
+| Offline, write path: `go test -race ./internal/hp1910/...` and `go test -run HP1910 ./cmd/controller-sidecar` | **PASS** (not hardware) | `conformance.RunPortWriter` against a fake SNMP agent and a fake SSH command line; only allowlisted lines sent; wrong host key, failed unlock and wrong view send no change; no `save`. The fake command line was written from documents, not from a switch. |
+| Any write to a real HP 1910 | **not observed** | No unit available (V23 in docs/19). |
+
 What this does not show: that a real 1910 answers these objects, reports its product number over SNMP, numbers its interfaces in front-panel order, or adopts under the paired personas. See docs/31 "Hardware checklist" and V22 in docs/19.

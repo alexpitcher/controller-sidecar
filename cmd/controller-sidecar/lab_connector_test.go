@@ -282,3 +282,120 @@ func TestHP1910IsSelectedFromConfigAndPairedByProductNumber(t *testing.T) {
 		t.Fatalf("a missing community must be named: %v", err)
 	}
 }
+
+// The HP 1910 writers come from the registry with their secrets read from
+// files, and the guard drives them: dry run first, then a verified write with
+// an audit line, inside the ports the operator named and never an uplink.
+func TestHP1910WritersAreDrivenByTheGuardInTheirScope(t *testing.T) {
+	ctx := context.Background()
+	f := hp1910test.New(t, "JG539A")
+	f.AddPoE(true)
+	c := f.StartCLI(t)
+	dir := t.TempDir()
+	ref := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return "file:" + p
+	}
+	set := connector.Settings{"address": f.Addr(), "secret": hp1910test.Community, "cli_address": c.Addr(), "cli_username": hp1910test.CLIUser,
+		"cli_host_key_sha256": c.HostKey(), "cli_password_ref": ref("login", hp1910test.CLIPassword),
+		"cli_unlock_command_ref": ref("unlock-command", hp1910test.UnlockCommand), "cli_unlock_password_ref": ref("unlock-password", hp1910test.UnlockPassword),
+		"write_ports": "Ethernet1/0/5, Ethernet1/0/6"}
+	sw, err := connector.NewSwitchWriters(ctx, "hp1910", set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sw.Close(ctx)
+	if sw.Link != nil || sw.VLAN != nil {
+		t.Fatal("link and VLAN writes are not built for the 1910 and must be absent")
+	}
+	audit := filepath.Join(dir, "audit.jsonl")
+	w := &writeguard.Writer{V: sw.Port, LV: sw.Link, VV: sw.VLAN, Policy: writeguard.LabPolicy(sw.Scope), Audit: audit}
+	if r := w.Do(ctx, writeguard.Op{Port: "Ethernet1/0/5", Kind: writeguard.KindAdmin, Value: "down"}, true); r.Err != nil || c.Connections() != 0 {
+		t.Fatalf("a dry run must not contact the command line: %+v, %d connections", r, c.Connections())
+	}
+	for _, op := range []writeguard.Op{
+		{Port: "Ethernet1/0/5", Kind: writeguard.KindAdmin, Value: "down"},
+		{Port: "Ethernet1/0/5", Kind: writeguard.KindDescription, Value: "test port"},
+		{Port: "Ethernet1/0/6", Kind: writeguard.KindPoE, Value: "off"},
+	} {
+		if r := w.Do(ctx, op, false); r.Err != nil || !r.Verified {
+			t.Fatalf("%+v: %+v", op, r)
+		}
+	}
+	before := len(c.Lines())
+	for _, port := range []string{"Ethernet1/0/7", "GigabitEthernet1/0/25", "GigabitEthernet1/0/26"} {
+		if r := w.Do(ctx, writeguard.Op{Port: port, Kind: writeguard.KindAdmin, Value: "down"}, false); !errors.Is(r.Err, writeguard.ErrDenied) {
+			t.Fatalf("%s is not a named port (or is an uplink) and must be refused: %+v", port, r)
+		}
+	}
+	if len(c.Lines()) != before {
+		t.Fatal("a refused port still reached the command line")
+	}
+	for _, l := range c.Lines() {
+		if l == "save" || strings.HasPrefix(l, "save ") {
+			t.Fatal("the configuration was saved")
+		}
+	}
+	b, err := os.ReadFile(audit)
+	if err != nil || len(b) == 0 {
+		t.Fatalf("no audit line: %v", err)
+	}
+	for _, secret := range []string{hp1910test.CLIPassword, hp1910test.UnlockCommand, hp1910test.UnlockPassword, hp1910test.Community} {
+		if strings.Contains(string(b), secret) {
+			t.Fatal("the audit log contains a secret")
+		}
+	}
+	if f.NonReadPDUs() != 0 {
+		t.Fatal("an SNMP write reached the switch")
+	}
+
+	// refusals at start: a secret given inline, an uplink named as writable, a missing pin
+	for name, edit := range map[string]func(connector.Settings){
+		"inline password": func(s connector.Settings) { s["cli_password_ref"] = hp1910test.CLIPassword },
+		"uplink named":    func(s connector.Settings) { s["write_ports"] = "GigabitEthernet1/0/25" },
+		"no host key":     func(s connector.Settings) { delete(s, "cli_host_key_sha256") },
+		"no write ports":  func(s connector.Settings) { delete(s, "write_ports") },
+	} {
+		bad := connector.Settings{}
+		for k, v := range set {
+			bad[k] = v
+		}
+		edit(bad)
+		if _, err := connector.NewSwitchWriters(ctx, "hp1910", bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// probe-switch is the first step of the 1910 hardware checklist: one read, no
+// controller, and no client identifier in what it prints.
+func TestProbeSwitchReadsAnHP1910(t *testing.T) {
+	f := hp1910test.New(t, "JE006A")
+	f.AddClients()
+	r, err := connector.NewSwitch(t.Context(), "hp1910", connector.Settings{"address": f.Addr(), "secret": hp1910test.Community, "client_tables": "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close(t.Context())
+	var out strings.Builder
+	if err := probeSwitch(t.Context(), r, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{"hp1910: part number JE006A, 24 access + 4 cage ports, PoE no", "persona: USW-Pro-HD-24 (USWED73)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	for _, leak := range []string{"02:00:00", "192.0.2.", "a test device", "eth0"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("identifier %q in the probe output:\n%s", leak, got)
+		}
+	}
+	if f.NonReadPDUs() != 0 {
+		t.Fatal("something other than a read reached the switch")
+	}
+}
