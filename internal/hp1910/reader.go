@@ -30,6 +30,9 @@ type Reader struct {
 	// Clients adds the MAC table and LLDP neighbours to each snapshot. They
 	// are real client identifiers, so this is off unless the operator asks.
 	Clients bool
+	// CLI, when set, fills in what SNMP does not carry: CPU, memory and per-port
+	// PoE power, with display commands only. A failure leaves them unavailable.
+	CLI *CLI
 	// Source labels snapshots ("hp1910-live" when empty).
 	Source string
 	// Now is the clock (time.Now when nil); tests set it.
@@ -361,6 +364,11 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 			snap.PoEBudgetW = model.Some(w)
 		}
 	}
+	if r.CLI != nil {
+		if note := r.fetchHealth(ctx, product, &snap); note != "" {
+			partial = append(partial, note)
+		}
+	}
 	if r.Clients {
 		// a client table that cannot be read is reported as unknown, never as empty
 		if notes, err := r.fetchClients(ctx, ports, bridge, &snap); err != nil {
@@ -389,6 +397,46 @@ func (r *Reader) Product() Product {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.product
+}
+
+// fetchHealth adds what the command line reports. On any failure nothing is
+// set: a half-read result is not used.
+func (r *Reader) fetchHealth(ctx context.Context, product Product, snap *model.SwitchSnapshot) string {
+	var poePorts []string
+	if product.PoE {
+		for _, p := range snap.Ports {
+			if p.Kind == model.KindAccess {
+				poePorts = append(poePorts, p.NativeID)
+			}
+		}
+	}
+	h, err := r.CLI.Health(ctx, poePorts)
+	if err != nil {
+		return "CPU, memory and PoE power were not read from the command line this poll: " + err.Error()
+	}
+	snap.CPUPct, snap.MemPct = model.Some(h.CPUPct), model.Some(h.MemPct)
+	for i := range snap.Ports {
+		rd, ok := h.PoE[snap.Ports[i].NativeID]
+		if !ok {
+			continue
+		}
+		poe := snap.Ports[i].PoE
+		if poe == nil {
+			poe = &model.PoE{}
+			// the status in the model's vocabulary; a state it has no word for is kept as displayed
+			st := model.PoEStatus(rd.Detection)
+			switch {
+			case !rd.Enabled:
+				st = "disabled"
+			case rd.Detection == "delivering-power":
+				st = "delivering"
+			}
+			poe.Status = model.Some(st)
+			snap.Ports[i].PoE = poe
+		}
+		poe.DrawnWatts, poe.Volts, poe.Amps = model.Some(rd.Watts), model.Some(rd.Volts), model.Some(rd.Amps)
+	}
+	return ""
 }
 
 // Partial lists what the last Fetch could not report, for the caller's log.

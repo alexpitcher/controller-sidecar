@@ -140,7 +140,48 @@ func newHP1910Reader(_ context.Context, s connector.Settings) (connector.SwitchR
 	if strings.TrimSpace(s["secret"]) == "" {
 		return nil, errors.New("missing the SNMP read community: set credential_ref to a file holding it")
 	}
-	return hp1910.New(hp1910.Options{Address: s["address"], Community: strings.TrimSpace(s["secret"]), Model: s["model"], Clients: s["client_tables"] == "true"})
+	r, err := hp1910.New(hp1910.Options{Address: s["address"], Community: strings.TrimSpace(s["secret"]), Model: s["model"], Clients: s["client_tables"] == "true"})
+	if err != nil {
+		return nil, err
+	}
+	// optional: fill what SNMP lacks (CPU, memory, PoE power) with display commands
+	if s["cli_reads"] == "true" {
+		if r.CLI, err = hp1910CLI(s); err != nil {
+			r.Close(context.Background())
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// hp1910CLI builds the command-line transport from settings: cli_username,
+// cli_host_key_sha256 ("SHA256:..."), three file references (cli_password_ref,
+// cli_unlock_command_ref, cli_unlock_password_ref) and optionally cli_address
+// (the reader's host, port 22, when omitted).
+func hp1910CLI(s connector.Settings) (*hp1910.CLI, error) {
+	if err := need(s, "address", "cli_username", "cli_host_key_sha256", "cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref"); err != nil {
+		return nil, err
+	}
+	secrets := map[string]string{}
+	for _, k := range []string{"cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref"} {
+		if !strings.HasPrefix(s[k], "file:") {
+			return nil, errors.New("settings." + k + " must be a file: reference")
+		}
+		v, err := secret.Read(s[k])
+		if err != nil {
+			return nil, err
+		}
+		secrets[k] = v
+	}
+	cliAddr := s["cli_address"]
+	if cliAddr == "" {
+		cliAddr = s["address"]
+		if h, _, err := net.SplitHostPort(cliAddr); err == nil {
+			cliAddr = h
+		}
+	}
+	return hp1910.NewCLI(hp1910.CLIOptions{Address: cliAddr, Username: s["cli_username"], Password: secrets["cli_password_ref"],
+		HostKeySHA256: s["cli_host_key_sha256"], UnlockCommand: secrets["cli_unlock_command_ref"], UnlockPassword: secrets["cli_unlock_password_ref"]})
 }
 
 // newHP1910Writers: the reader's settings plus the command line the writes go
@@ -152,29 +193,10 @@ func newHP1910Reader(_ context.Context, s connector.Settings) (connector.SwitchR
 // ports never, whatever write_ports says.
 func newHP1910Writers(ctx context.Context, s connector.Settings) (connector.SwitchWriters, error) {
 	none := connector.SwitchWriters{}
-	if err := need(s, "address", "cli_username", "cli_host_key_sha256", "cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref", "write_ports"); err != nil {
+	if err := need(s, "write_ports"); err != nil {
 		return none, err
 	}
-	secrets := map[string]string{}
-	for _, k := range []string{"cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref"} {
-		if !strings.HasPrefix(s[k], "file:") {
-			return none, errors.New("settings." + k + " must be a file: reference")
-		}
-		v, err := secret.Read(s[k])
-		if err != nil {
-			return none, err
-		}
-		secrets[k] = v
-	}
-	cliAddr := s["cli_address"]
-	if cliAddr == "" {
-		cliAddr = s["address"]
-		if h, _, err := net.SplitHostPort(cliAddr); err == nil {
-			cliAddr = h
-		}
-	}
-	cli, err := hp1910.NewCLI(hp1910.CLIOptions{Address: cliAddr, Username: s["cli_username"], Password: secrets["cli_password_ref"],
-		HostKeySHA256: s["cli_host_key_sha256"], UnlockCommand: secrets["cli_unlock_command_ref"], UnlockPassword: secrets["cli_unlock_password_ref"]})
+	cli, err := hp1910CLI(s)
 	if err != nil {
 		return none, err
 	}
@@ -209,8 +231,10 @@ func newHP1910Writers(ctx context.Context, s connector.Settings) (connector.Swit
 	}
 	return connector.SwitchWriters{
 		Port: &hp1910.PortWriter{R: r.(*hp1910.Reader), CLI: cli},
+		Link: &hp1910.LinkWriter{R: r.(*hp1910.Reader), CLI: cli},
+		VLAN: &hp1910.VLANWriter{R: r.(*hp1910.Reader), CLI: cli},
 		Scope: connector.Scope{
-			VLANMin: 3900, VLANMax: 3999,
+			VLANMin: 3900, VLANMax: 3999, Reserved: map[int]bool{1: true},
 			Writable: func(p string) bool { return writable[p] },
 			Denied:   func(p string) bool { return !access[p] },
 		},

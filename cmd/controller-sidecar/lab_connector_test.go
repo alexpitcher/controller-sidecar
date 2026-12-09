@@ -308,8 +308,8 @@ func TestHP1910WritersAreDrivenByTheGuardInTheirScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sw.Close(ctx)
-	if sw.Link != nil || sw.VLAN != nil {
-		t.Fatal("link and VLAN writes are not built for the 1910 and must be absent")
+	if sw.Link == nil || sw.VLAN == nil {
+		t.Fatal("link and VLAN writers missing")
 	}
 	audit := filepath.Join(dir, "audit.jsonl")
 	w := &writeguard.Writer{V: sw.Port, LV: sw.Link, VV: sw.VLAN, Policy: writeguard.LabPolicy(sw.Scope), Audit: audit}
@@ -323,6 +323,36 @@ func TestHP1910WritersAreDrivenByTheGuardInTheirScope(t *testing.T) {
 	} {
 		if r := w.Do(ctx, op, false); r.Err != nil || !r.Verified {
 			t.Fatalf("%+v: %+v", op, r)
+		}
+	}
+	// VLAN and link writes go the same way: created, put on a port, read back
+	// from the port's stored configuration, and removed again
+	if r := w.DoVLAN(ctx, writeguard.VLANOp{Action: "create", ID: 3900, Name: "hpen-test"}, false); r.Err != nil || !r.Verified {
+		t.Fatalf("create VLAN: %+v", r)
+	}
+	for _, op := range []writeguard.PortVLANOp{
+		{Port: "Ethernet1/0/5", Mode: "trunk-add", VLAN: 3900},
+		{Port: "Ethernet1/0/5", Mode: "trunk-remove", VLAN: 3900},
+		{Port: "Ethernet1/0/6", Mode: "access", VLAN: 3900},
+	} {
+		if r := w.DoPortVLAN(ctx, op, false); r.Err != nil || !r.Verified {
+			t.Fatalf("%+v: %+v", op, r)
+		}
+	}
+	if r := w.DoVLAN(ctx, writeguard.VLANOp{Action: "delete", ID: 3900}, false); r.Err == nil {
+		t.Fatal("a VLAN still used by a port was deleted")
+	}
+	if r := w.DoLink(ctx, writeguard.LinkOp{Port: "Ethernet1/0/5", Speed: "100", Duplex: "full"}, false); r.Err != nil || !r.Verified {
+		t.Fatalf("link: %+v", r)
+	}
+	for _, r := range []error{
+		w.DoPortVLAN(ctx, writeguard.PortVLANOp{Port: "Ethernet1/0/5", Mode: "access", VLAN: 20}, false).Err,
+		w.DoPortVLAN(ctx, writeguard.PortVLANOp{Port: "GigabitEthernet1/0/25", Mode: "access", VLAN: 3900}, false).Err,
+		w.DoVLAN(ctx, writeguard.VLANOp{Action: "create", ID: 20, Name: "hpen-x"}, false).Err,
+		w.DoLink(ctx, writeguard.LinkOp{Port: "GigabitEthernet1/0/25", Speed: "100", Duplex: "full"}, false).Err,
+	} {
+		if !errors.Is(r, writeguard.ErrDenied) {
+			t.Fatalf("outside the scope and not denied: %v", r)
 		}
 	}
 	before := len(c.Lines())

@@ -1,0 +1,13 @@
+ Port Power Enabled               : enabled
+ Port Power Priority              : critical
+ Port Operating Status            : on
+ Port IEEE Class                   : 1
+ Port Detection Status            : delivering-power
+ Port Power Mode                   : signal
+ Port Current Power               : 11592    mW
+ Port Average Power               : 11610    mW
+ Port Peak Power                   : 11684    mW
+ Port Max Power                    : 30000    mW
+ Port Current                      : 244      mA
+ Port Voltage                      : 51.7     V
+ Port PD Description              : IP Phone For Room 101

@@ -1,0 +1,8 @@
+Slot 1 CPU usage:
+       6% in last 5 seconds
+      10% in last 1 minute
+       5% in last 5 minutes
+Slot 2 CPU usage:
+       5% in last 5 seconds
+       8% in last 1 minute
+       5% in last 5 minutes

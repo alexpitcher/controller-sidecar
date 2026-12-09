@@ -1,0 +1,3 @@
+System Total Memory(bytes): 68565040
+Total Used Memory(bytes): 35495496
+Used Rate: 48%
