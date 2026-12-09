@@ -67,7 +67,7 @@ func TestRunDerivesTheHarnessFromTheConfig(t *testing.T) {
 func TestRunRefusesWithoutALiveSourceOrAddresses(t *testing.T) {
 	cfg, p := runCfg(t, func(s string) string { return s })
 	rf := runFlags{Config: p, StateDir: t.TempDir(), MappingDir: "../../mapping", DeviceIP: "192.0.2.11"}
-	if _, err := runOptsFromConfig(cfg, rf); err == nil || !strings.Contains(err.Error(), "live switch source") {
+	if _, err := runOptsFromConfig(cfg, rf); err == nil || !strings.Contains(err.Error(), "run needs a live source") {
 		t.Fatalf("a config with no live source is for `lab`: %v", err)
 	}
 	cfg2, p2 := runCfg(t, func(s string) string {

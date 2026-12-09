@@ -560,6 +560,7 @@ personas:
     real_model: "{{if .APModel}}{{.APModel}}{{else}}auto-detected{{end}}"
 sources:
   aoscx:
+{{- if .CXHost}}
     enabled: true
     base_url: "{{.CXBase}}"
     api_version: "{{.CXVersion}}"
@@ -567,6 +568,9 @@ sources:
     credential_ref: "file:{{.CXSecretPath}}"
     pinned_cert_sha256: "{{.CXPin}}"
     session_login: true
+{{- else}}
+    enabled: false
+{{- end}}
     allow_http_mutations: false
   mist:
     enabled: {{if .APMAC}}true{{else}}false{{end}}
@@ -590,7 +594,9 @@ lab_owned:
   ap_mac: "{{.APMAC}}"
 {{- end}}
 service:
+{{- if .CXHost}}
   device_ip: "{{.DeviceIP}}"
+{{- end}}
 {{- if .APMAC}}
   ap_ip: "{{.APIP}}"
 {{- end}}
@@ -630,8 +636,10 @@ func Write(r *Result, dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(r.CXSecretPath, []byte(r.CXPass+"\n"), 0o600); err != nil {
-		return err
+	if r.CXHost != "" {
+		if err := os.WriteFile(r.CXSecretPath, []byte(r.CXPass+"\n"), 0o600); err != nil {
+			return err
+		}
 	}
 	if r.MistToken != "" {
 		if err := os.WriteFile(r.MistSecretPath, []byte(r.MistToken+"\n"), 0o600); err != nil {

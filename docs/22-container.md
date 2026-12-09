@@ -31,14 +31,14 @@ The service reads these at every start, discovers the rest (the switch's REST ve
 | `SIDECAR_CONTROLLER` | yes | Address of the UniFi controller. Setting it is what selects environment configuration. |
 | `SIDECAR_CONTROLLER_KIND` | yes | `production`: the controller that runs your real network, which is what most homes have (the production write scope applies; nothing is written in `read-only`). `isolated`: a separate test controller. There is no default; the service never guesses. |
 | `SIDECAR_PRODUCTION_CONTROLLERS` | no | With `isolated`: address(es) of your real controller, comma separated, which the service then refuses to ever inform. |
-| `SIDECAR_SWITCH_HOST` | yes | Address of the Aruba CX switch. |
+| `SIDECAR_SWITCH_HOST` | for a switch | Address of the Aruba CX switch. Leave every `SIDECAR_SWITCH_*` variable out to show only an access point: no switch device appears in UniFi and the AP reports no wired uplink. At least one of a switch and an access point is needed. |
 | `SIDECAR_SWITCH_USER` | no | Default `monitor`. A write mode needs a user that may write. |
-| `SIDECAR_SWITCH_PASSWORD` or `SIDECAR_SWITCH_PASSWORD_FILE` | yes | The password, or a file whose first line is the password. |
-| `SIDECAR_SWITCH_CERT_SHA256` | yes, after the first start | SHA-256 fingerprint of the switch's certificate. Empty: the service fetches the certificate, prints its subject and fingerprint, and stops. Certificate checking is never switched off. |
+| `SIDECAR_SWITCH_PASSWORD` or `SIDECAR_SWITCH_PASSWORD_FILE` | with a switch | The password, or a file whose first line is the password. |
+| `SIDECAR_SWITCH_CERT_SHA256` | with a switch, after the first start | SHA-256 fingerprint of the switch's certificate. Empty: the service fetches the certificate, prints its subject and fingerprint, and stops. Certificate checking is never switched off. |
 | `SIDECAR_SWITCH_IP` | only if the host is a name | IP address the switch shows in UniFi. |
 | `SIDECAR_SWITCH_API_VERSION` | no | REST version, for example `v10.13`. Default: asked from the switch. |
 | `SIDECAR_UPLINK_PORTS` | no | Real ports facing the gateway, for example `1/1/25,1/1/26`: reported as uplinks and never written. Needed for writes when the host is not on a network the switch carries. |
-| `SIDECAR_WRITE_MODE` | no | `read-only` (default), `dry-run` (logs what it would write) or `live` (writes to the real devices). |
+| `SIDECAR_WRITE_MODE` | no | `read-only` (default), `dry-run` (logs what it would write) or `live` (writes to the real devices). Without a switch a write mode needs `SIDECAR_MANAGE_AP=true`. |
 | `SIDECAR_MANAGE_AP` | no | `true`: UniFi may also change the access point (needs `dry-run` or `live`). |
 | `SIDECAR_MANAGEMENT_VLANS` | no | Production only: VLAN ids the service never creates, deletes or puts a port on, for example `10,20`. |
 | `SIDECAR_MIST_TOKEN` or `SIDECAR_MIST_TOKEN_FILE` | for an AP | Mist API token. Without it no access point is shown. |
@@ -68,7 +68,7 @@ docker compose -f deploy/container/compose.yaml up -d
 ~~~
 
 ### A config file instead of the environment
-The interactive `setup` still exists and is what the systemd install uses. In a container: leave `SIDECAR_CONTROLLER` unset, mount a directory owned by uid 65532 at `/etc/controller-sidecar`, and run `docker compose run --rm -it controller-sidecar setup` once with that mount writable. `run` uses `/etc/controller-sidecar/config.yaml` when no `SIDECAR_CONTROLLER` is set; an explicit `-config` wins over both.
+The interactive `setup` still exists and is what the systemd install uses (it always asks for a switch; an access point on its own is set up through the environment, or by editing the config it writes). In a container: leave `SIDECAR_CONTROLLER` unset, mount a directory owned by uid 65532 at `/etc/controller-sidecar`, and run `docker compose run --rm -it controller-sidecar setup` once with that mount writable. `run` uses `/etc/controller-sidecar/config.yaml` when no `SIDECAR_CONTROLLER` is set; an explicit `-config` wins over both.
 
 ## Everyday
 ~~~sh
@@ -91,5 +91,5 @@ Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-ro
 ## Verified so far, and what is still owed
 Verified with a config file written by `setup`, before environment configuration existed (lab tester, 2026-12-08): on a real Docker Engine 29.1.3 with Compose 2.40.3 (rootful) the whole path above, including setup past the switch login on a switch serving REST v10.17, a graceful restart, identity unchanged across restart, stop and up and a host reboot, and automatic restart after the reboot; on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1: config, build, `up -d`, state volume, read-only root, no capabilities, host-networking port learning (only visible in managed mode with `uplink_ports` empty), state-directory tightening and the hidden password prompt in a TTY (not with piped input, which is read silently from the pipe). Compose may warn that it is `configured to build using Bake, but buildx isn't installed`; the build still works.
 Published image (2026-12-08): `ghcr.io/alexpitcher/controller-sidecar:0.1.0`, built from the v0.1.0 tag, was pulled without credentials, `version` printed 0.1.0 on amd64 and arm64, and `docker manifest inspect` listed both. Everything in the paragraph above was run with a locally built image, not the published one.
-Environment configuration (0.2.0-rc.1): covered by offline tests (`internal/setup/env_test.go`, `cmd/controller-sidecar/env_config_test.go`); in the image, a start with no settings, with incomplete settings and the certificate-fingerprint step against a local TLS listener were run (2026-12-09). Not run: login, REST version discovery and the Mist lookup against a real switch and Mist, adoption from an environment-configured container, and `doctor` and `bundle` inside one.
+Environment configuration (0.2.0-rc.1): covered by offline tests (`internal/setup/env_test.go`, `cmd/controller-sidecar/env_config_test.go`); in the image, a start with no settings, with incomplete settings and the certificate-fingerprint step against a local TLS listener were run (2026-12-09). An access point without a switch: the AP persona adopts and reports against the test suite's controller with replayed Mist data (`cmd/controller-sidecar/ap_only_test.go`); not run against real Mist or a real UniFi controller. Not run: login, REST version discovery and the Mist lookup against a real switch and Mist, adoption from an environment-configured container, and `doctor` and `bundle` inside one.
 Still owed: those, the published image through adoption, and `healthy` (needs the devices adopted in UniFi).

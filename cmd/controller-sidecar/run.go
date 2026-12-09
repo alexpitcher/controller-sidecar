@@ -147,7 +147,13 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 			}
 		}
 		if o.LiveSwitch == "" {
-			return o, errors.New("run needs a live switch source: enable sources.aoscx, or sources.mist with switch_mac, or a sources.devices entry of a registered switch connector (use `lab` for fixture replay)")
+			if !s.Mist.Enabled || s.Mist.APMAC == "" {
+				return o, errors.New("run needs a live source: a switch (sources.aoscx, sources.mist with switch_mac, or a sources.devices entry of a registered switch connector) or a Mist access point (sources.mist with ap_mac), or both (use `lab` for fixture replay)")
+			}
+			o.NoSwitch = true // an access point on its own
+			if rf.CXManaged {
+				return o, errors.New("managed_cx is set but no switch is configured")
+			}
 		}
 	}
 	if s.Mist.Enabled && s.Mist.APMAC != "" {
@@ -157,11 +163,11 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 		}
 		o.APIP = rf.APIP
 	}
-	if rf.DeviceIP == "" {
+	if rf.DeviceIP == "" && !o.NoSwitch {
 		return o, errors.New("-device-ip is required")
 	}
 	o.IP = rf.DeviceIP
-	if !config.IsAuto(cfg.Personas.Switch.UnifiModel) {
+	if !config.IsAuto(cfg.Personas.Switch.UnifiModel) && !o.NoSwitch {
 		file, ok := mapFileForPersona[cfg.Personas.Switch.UnifiModel]
 		if !ok {
 			return o, fmt.Errorf("no port manifest for persona %q", cfg.Personas.Switch.UnifiModel)

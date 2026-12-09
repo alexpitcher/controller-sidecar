@@ -14,7 +14,11 @@ import (
 // heartbeat logs one status line every five minutes: the switch persona's state, what
 // the controller has sent, and the running write counters per area. It is the line to
 // grep when asking "is it doing anything, and did anything fail".
-func heartbeat(ctx context.Context, e *emu.Emu, swMAC string, iw *intentWorker, aw *apWorker) {
+func heartbeat(ctx context.Context, e *emu.Emu, swMAC string, apOnly bool, iw *intentWorker, aw *apWorker) {
+	label := "switch="
+	if apOnly {
+		label = "ap="
+	}
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
 	for {
@@ -25,7 +29,7 @@ func heartbeat(ctx context.Context, e *emu.Emu, swMAC string, iw *intentWorker, 
 		}
 		var parts []string
 		if st, ok := e.State(swMAC); ok {
-			parts = append(parts, "switch="+fmt.Sprint(st))
+			parts = append(parts, label+fmt.Sprint(st))
 		}
 		if c, ok := e.CommandCounts(swMAC); ok && len(c) > 0 {
 			parts = append(parts, "controller="+fmtCounts(c))

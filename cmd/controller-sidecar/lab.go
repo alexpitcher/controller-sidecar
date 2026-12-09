@@ -62,6 +62,7 @@ type labOpts struct {
 
 	// AP half (optional): one synthetic E7 reporting a Mist AP.
 	WithAP, LiveMist, NoVAP     bool
+	NoSwitch                    bool // access point only: no switch persona is shown (set by `run` when no switch source is configured)
 	APIP, APMAC, MistFixtureDir string
 	StateDir                    string
 	CaptureDir, ReportPath      string
@@ -138,6 +139,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 // labPlan is everything validated before anything touches the network.
 type labPlan struct {
 	cfg      *config.Config
+	noSwitch bool // access point only: the switch fields below are unset
 	persona  unifi.Persona
 	modelID  string
 	mac      string
@@ -163,7 +165,11 @@ func planLab(o labOpts) (*labPlan, error) {
 			sources++
 		}
 	}
-	if o.ConfigPath == "" || o.IP == "" || sources == 0 {
+	if o.NoSwitch {
+		if sources > 0 || o.CXWrites || !o.WithAP || o.ConfigPath == "" {
+			bad("an access point on its own needs -config and the AP, and no switch source or switch writes")
+		}
+	} else if o.ConfigPath == "" || o.IP == "" || sources == 0 {
 		bad("-config, -map, -device-ip and one switch source (-fixture, -live-aoscx, -live-mist-switch or -live-switch) are required")
 	}
 	if sources > 1 {
@@ -228,6 +234,9 @@ func planLab(o labOpts) (*labPlan, error) {
 		return nil, fmt.Errorf("config mode is %q: runs require mode: lab or production", cfg.Mode)
 	}
 	sessionLedgerDir = o.StateDir
+	if o.NoSwitch {
+		return (&labPlan{cfg: cfg, noSwitch: true}).withAP(o, cfg, "")
+	}
 	var (
 		autoPM      *render.PortMap
 		autoPersona unifi.Persona
@@ -358,7 +367,7 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 		if plan.ap, err = planAP(o, cfg, nm, plan.mist); err != nil {
 			return nil, err
 		}
-		if real, ok := model.NormalizeMAC(cfg.Sources.Mist.APMAC); ok && cfg.Telemetry.JoinAP() {
+		if real, ok := model.NormalizeMAC(cfg.Sources.Mist.APMAC); ok && cfg.Telemetry.JoinAP() && plan.pm != nil {
 			if virt, ok := model.NormalizeMAC(plan.ap.mac); ok {
 				plan.pm.MACAlias = map[string]string{real: virt}
 			}
@@ -376,7 +385,7 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 		}
 		return plan, nil
 	}
-	if plan.mistSwitch || plan.reader != nil {
+	if plan.mistSwitch || plan.reader != nil || plan.noSwitch {
 		return plan, nil
 	}
 	b, err := os.ReadFile(o.FixturePath)
@@ -622,22 +631,26 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		opts = append(opts, emu.WithRecorder(capRec))
 	}
 	e := emu.New(informURL, opts...)
-	swSpec := emu.DeviceSpec{MAC: plan.mac, Model: plan.modelID, IP: o.IP, Name: "hpen-lab", ResyncOnStart: plan.cfg.LabOwned.CXSerial != "" || plan.cfg.Production()}
-	if o.ExpSwitchFeatureCaps != 0 {
-		v := o.ExpSwitchFeatureCaps
-		swSpec.SwitchFeatureCaps = &v
-		fmt.Fprintf(out, "  EXPERIMENT: reporting switch_caps.feature_caps=%d for the switch persona (not verified against a real EAV)\n", v)
-	}
-	if o.ExpUDAPIVersion != "" {
-		v := o.ExpUDAPIVersion
-		swSpec.UDAPIVersion = &v
-		fmt.Fprintf(out, "  EXPERIMENT: reporting udapi_version=%q for the switch persona (not verified against a real EAV)\n", v)
-	}
-	if err := e.Add(swSpec); err != nil {
-		return err
+	if !plan.noSwitch {
+		swSpec := emu.DeviceSpec{MAC: plan.mac, Model: plan.modelID, IP: o.IP, Name: "hpen-lab", ResyncOnStart: plan.cfg.LabOwned.CXSerial != "" || plan.cfg.Production()}
+		if o.ExpSwitchFeatureCaps != 0 {
+			v := o.ExpSwitchFeatureCaps
+			swSpec.SwitchFeatureCaps = &v
+			fmt.Fprintf(out, "  EXPERIMENT: reporting switch_caps.feature_caps=%d for the switch persona (not verified against a real EAV)\n", v)
+		}
+		if o.ExpUDAPIVersion != "" {
+			v := o.ExpUDAPIVersion
+			swSpec.UDAPIVersion = &v
+			fmt.Fprintf(out, "  EXPERIMENT: reporting udapi_version=%q for the switch persona (not verified against a real EAV)\n", v)
+		}
+		if err := e.Add(swSpec); err != nil {
+			return err
+		}
 	}
 	reg := &obs.Registry{}
-	registerDevice(reg, "switch", e, plan.mac)
+	if !plan.noSwitch {
+		registerDevice(reg, "switch", e, plan.mac)
+	}
 	if iw != nil {
 		registerIntent(reg, iw)
 		if iw.vlan != nil {
@@ -713,21 +726,23 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		defer stopPoll()
 	}
 	var peer *bridge.Peer
-	if plan.ap != nil {
+	if plan.ap != nil && !plan.noSwitch {
 		sm, _ := model.NormalizeMAC(plan.mac)
 		am, _ := model.NormalizeMAC(plan.ap.mac)
 		peer = &bridge.Peer{SwitchMAC: sm, APMAC: am}
 		plan.ap.peer = peer
 	}
-	tel := &bridge.Switch{
-		Peer: peer, MAC: plan.mac, IP: o.IP,
-		Snapshot: snapshot, Map: plan.pm, MaxAge: swMaxAge,
-		OnStale: func(stale bool, age time.Duration) {
-			log.Printf("telemetry stale=%v (snapshot age %s)", stale, age.Round(time.Second))
-		},
-	}
-	if err := e.SetTelemetry(plan.mac, tel); err != nil {
-		return err
+	if !plan.noSwitch {
+		tel := &bridge.Switch{
+			Peer: peer, MAC: plan.mac, IP: o.IP,
+			Snapshot: snapshot, Map: plan.pm, MaxAge: swMaxAge,
+			OnStale: func(stale bool, age time.Duration) {
+				log.Printf("telemetry stale=%v (snapshot age %s)", stale, age.Round(time.Second))
+			},
+		}
+		if err := e.SetTelemetry(plan.mac, tel); err != nil {
+			return err
+		}
 	}
 
 	if plan.session != nil {
@@ -736,6 +751,8 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		} else {
 			fmt.Fprintf(out, "controller-sidecar LAB: LIVE read-only AOS-CX data (only GET plus session login/logout) reported through a SYNTHETIC UniFi device. Mist is not contacted.\n")
 		}
+	} else if plan.noSwitch {
+		fmt.Fprintf(out, "controller-sidecar: access point only; no switch is configured, so no switch device is shown and the AP reports no wired uplink.\n")
 	} else if plan.reader != nil {
 		fmt.Fprintf(out, "controller-sidecar LAB: LIVE read-only %s data reported through a SYNTHETIC UniFi device. Nothing is written to the switch.\n", plan.reader.Vendor())
 	} else {
@@ -763,7 +780,9 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		}
 		fmt.Fprintf(out, "  AP persona %s -> inform model %s (status %s), source: %s\n", plan.ap.persona.Name, plan.ap.modelID, plan.ap.persona.CodeStatus, src)
 	}
-	fmt.Fprintf(out, "  persona %s -> inform model %s (status %s)\n", plan.persona.Name, plan.modelID, plan.persona.CodeStatus)
+	if !plan.noSwitch {
+		fmt.Fprintf(out, "  persona %s -> inform model %s (status %s)\n", plan.persona.Name, plan.modelID, plan.persona.CodeStatus)
+	}
 	fmt.Fprintf(out, "  informing ONLY %s ; set-adopt redirects to other hosts are refused\n", informURL)
 	if o.StateDir != "" {
 		fmt.Fprintf(out, "  adoption state persisted in %s (holds the adoption key; keep it private)\n", o.StateDir)
@@ -822,8 +841,14 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	}
 
 	rep := newRunReport(time.Now())
-	rep.add("switch", plan.modelID)
-	macOf := map[string]string{"switch": plan.mac}
+	macOf := map[string]string{}
+	main := plan.mac // the device the periodic state line reports
+	if !plan.noSwitch {
+		rep.add("switch", plan.modelID)
+		macOf["switch"] = plan.mac
+	} else if plan.ap != nil {
+		main = plan.ap.mac
+	}
 	if plan.ap != nil {
 		rep.add("ap", plan.ap.modelID)
 		macOf["ap"] = plan.ap.mac
@@ -838,7 +863,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	}
 	sampleAll()
 
-	go heartbeat(ctx, e, plan.mac, iw, aw)
+	go heartbeat(ctx, e, main, plan.noSwitch, iw, aw)
 	tick := time.NewTicker(10 * time.Second)
 	defer tick.Stop()
 	sample := time.NewTicker(time.Second)
@@ -846,8 +871,8 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	for {
 		select {
 		case <-ctx.Done():
-			st, _ := e.State(plan.mac)
-			counts, _ := e.CommandCounts(plan.mac)
+			st, _ := e.State(main)
+			counts, _ := e.CommandCounts(main)
 			fmt.Fprintf(out, "stopping: state=%s controller replies=%v\n", st, counts)
 			sampleAll()
 			end := time.Now()
@@ -884,8 +909,8 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		case <-sample.C:
 			sampleAll()
 		case <-tick.C:
-			st, _ := e.State(plan.mac)
-			counts, _ := e.CommandCounts(plan.mac)
+			st, _ := e.State(main)
+			counts, _ := e.CommandCounts(main)
 			log.Printf("state=%s controller replies=%v", st, counts)
 		}
 	}

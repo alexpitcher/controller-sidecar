@@ -23,3 +23,4 @@ Build from the branch (`docker compose -f deploy/container/compose.yaml build`) 
 8. Remove `SIDECAR_MIST_TOKEN`, `up -d`: `env-config/mist-token` in the state volume is gone.
 9. A wrong `SIDECAR_SWITCH_PASSWORD`: the error names the login, not the password.
 10. CX sessions: no session left open after a refused start (`show https-server session` or equivalent).
+11. Access point only: remove every `SIDECAR_SWITCH_*` variable, keep the Mist ones, fresh state volume. The AP persona appears and adopts; no switch device appears; `healthy` after adoption; the log line says `access point only`.

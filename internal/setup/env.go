@@ -147,32 +147,45 @@ func FromEnv(ctx context.Context, e Env, getenv func(string) string) (*Result, e
 		bad("%s must be \"isolated\" (a test controller) or \"production\" (the controller that runs your real network)", EnvControllerKind)
 	}
 
-	// switch
-	r.CXHost = hostOnly(get(EnvSwitchHost))
-	if err := validHost(get(EnvSwitchHost)); err != nil || r.CXHost == "" {
-		bad("%s must be the switch's address", EnvSwitchHost)
-	}
-	if r.CXUser = get(EnvSwitchUser); r.CXUser == "" {
-		r.CXUser = "monitor"
+	// switch (optional: an access point can be shown on its own)
+	hasSwitch := get(EnvSwitchHost) != ""
+	if !hasSwitch {
+		for _, k := range []string{EnvSwitchUser, EnvSwitchPin, EnvSwitchVersion, EnvSwitchIP, EnvUplinkPorts} {
+			if get(k) != "" {
+				bad("%s is set but %s is not", k, EnvSwitchHost)
+			}
+		}
+		if p, _ := envSecret(getenv, EnvSwitchPassword); p != "" {
+			bad("%s is set but %s is not", EnvSwitchPassword, EnvSwitchHost)
+		}
 	}
 	var err error
-	if r.CXPass, err = envSecret(getenv, EnvSwitchPassword); err != nil {
-		bad("%v", err)
-	} else if r.CXPass == "" {
-		bad("%s (or %s_FILE) must hold the switch user's password", EnvSwitchPassword, EnvSwitchPassword)
-	}
-	r.CXBase = "https://" + r.CXHost
-	r.DeviceIP = r.CXHost
-	if ip := get(EnvSwitchIP); ip != "" {
-		r.DeviceIP = ip
-	}
-	if r.CXHost != "" && net.ParseIP(r.DeviceIP) == nil {
-		bad("%s must be the IP address the switch shows in UniFi (%s is a name)", EnvSwitchIP, EnvSwitchHost)
-	}
-	r.UplinkPorts = splitList(get(EnvUplinkPorts))
-	for _, p := range r.UplinkPorts {
-		if !envPort.MatchString(p) {
-			bad("%s entry %q must look like 1/1/25", EnvUplinkPorts, p)
+	if hasSwitch {
+		r.CXHost = hostOnly(get(EnvSwitchHost))
+		if verr := validHost(get(EnvSwitchHost)); verr != nil || r.CXHost == "" {
+			bad("%s must be the switch's address", EnvSwitchHost)
+		}
+		if r.CXUser = get(EnvSwitchUser); r.CXUser == "" {
+			r.CXUser = "monitor"
+		}
+		if r.CXPass, err = envSecret(getenv, EnvSwitchPassword); err != nil {
+			bad("%v", err)
+		} else if r.CXPass == "" {
+			bad("%s (or %s_FILE) must hold the switch user's password", EnvSwitchPassword, EnvSwitchPassword)
+		}
+		r.CXBase = "https://" + r.CXHost
+		r.DeviceIP = r.CXHost
+		if ip := get(EnvSwitchIP); ip != "" {
+			r.DeviceIP = ip
+		}
+		if r.CXHost != "" && net.ParseIP(r.DeviceIP) == nil {
+			bad("%s must be the IP address the switch shows in UniFi (%s is a name)", EnvSwitchIP, EnvSwitchHost)
+		}
+		r.UplinkPorts = splitList(get(EnvUplinkPorts))
+		for _, p := range r.UplinkPorts {
+			if !envPort.MatchString(p) {
+				bad("%s entry %q must look like 1/1/25", EnvUplinkPorts, p)
+			}
 		}
 	}
 	r.SwitchRealModel = "auto-detected"
@@ -182,9 +195,9 @@ func FromEnv(ctx context.Context, e Env, getenv func(string) string) (*Result, e
 	case "", "read-only":
 		r.ReadOnlyOnly = true
 	case "dry-run":
-		r.ManagedCX = true
+		r.ManagedCX = hasSwitch
 	case "live":
-		r.ManagedCX, r.ManagedApply = true, true
+		r.ManagedCX, r.ManagedApply = hasSwitch, true
 	default:
 		bad("%s must be read-only, dry-run or live", EnvWriteMode)
 	}
@@ -223,6 +236,12 @@ func FromEnv(ctx context.Context, e Env, getenv func(string) string) (*Result, e
 	if r.MistToken == "" && (apMAC != "" || manageAP) {
 		bad("%s (or %s_FILE) is needed to show the access point", EnvMistToken, EnvMistToken)
 	}
+	if !hasSwitch && r.MistToken == "" && apMAC == "" {
+		bad("nothing to show: set %s for a switch, %s and %s for an access point, or both", EnvSwitchHost, EnvMistToken, EnvMistAPMAC)
+	}
+	if !hasSwitch && !r.ReadOnlyOnly && !manageAP {
+		bad("%s is %s but there is no switch and %s is not true: nothing could be written", EnvWriteMode, get(EnvWriteMode), EnvManageAP)
+	}
 	if manageAP && r.ReadOnlyOnly {
 		bad("%s=true needs %s=dry-run or live", EnvManageAP, EnvWriteMode)
 	}
@@ -240,15 +259,17 @@ func FromEnv(ctx context.Context, e Env, getenv func(string) string) (*Result, e
 	}
 
 	// From here on the network is used: certificates, REST version, the AP.
-	if r.CXPin, err = envPin(ctx, e, getenv, EnvSwitchPin, "switch", net.JoinHostPort(r.CXHost, "443")); err != nil {
-		return nil, err
+	if hasSwitch {
+		if r.CXPin, err = envPin(ctx, e, getenv, EnvSwitchPin, "switch", net.JoinHostPort(r.CXHost, "443")); err != nil {
+			return nil, err
+		}
 	}
 	if r.APIKey != "" {
 		if r.APIPin, err = envPin(ctx, e, getenv, EnvControllerAPIPin, "controller", net.JoinHostPort(r.InformHost, "443")); err != nil {
 			return nil, err
 		}
 	}
-	if r.CXVersion = get(EnvSwitchVersion); r.CXVersion == "" {
+	if r.CXVersion = get(EnvSwitchVersion); hasSwitch && r.CXVersion == "" {
 		vctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		r.CXVersion, err = e.CXVersion(vctx, r.CXBase, r.CXPin)
 		cancel()

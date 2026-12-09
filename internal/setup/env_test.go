@@ -118,3 +118,34 @@ func TestFromEnvRejectsAnAPMistDoesNotHaveOrCannotMatch(t *testing.T) {
 		t.Fatalf("unsupported model: %v", err)
 	}
 }
+
+// No switch at all: a Mist access point on its own is a complete configuration.
+func TestFromEnvAccessPointOnly(t *testing.T) {
+	e, _ := env(t, "")
+	r, err := FromEnv(context.Background(), e, envMap(map[string]string{EnvSwitchHost: "", EnvSwitchPassword: "", EnvSwitchPin: ""}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(r, e.ConfigDir); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(filepath.Join(e.ConfigDir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Sources.AOSCX.Enabled || !cfg.Sources.Mist.Enabled || cfg.Service.DeviceIP != "" || cfg.Service.APIP != "192.0.2.12" || cfg.Service.ManagedCX {
+		t.Fatalf("%+v %+v", cfg.Sources, cfg.Service)
+	}
+	if _, err := os.Stat(filepath.Join(e.ConfigDir, "aoscx-password")); err == nil {
+		t.Fatal("a switch password file was written without a switch")
+	}
+	for name, over := range map[string]map[string]string{
+		"nothing to show":              {EnvSwitchHost: "", EnvSwitchPassword: "", EnvSwitchPin: "", EnvMistToken: "", EnvMistAPMAC: ""},
+		"switch setting, no switch":    {EnvSwitchHost: "", EnvSwitchPin: ""},
+		"write mode, nothing to write": {EnvSwitchHost: "", EnvSwitchPassword: "", EnvSwitchPin: "", EnvWriteMode: "live"},
+	} {
+		if _, err := FromEnv(context.Background(), e, envMap(over)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
