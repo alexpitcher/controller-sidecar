@@ -187,6 +187,10 @@ func newHP1910Writers(ctx context.Context, s connector.Settings) (connector.Swit
 		r.Close(ctx)
 		return none, err
 	}
+	if hr := r.(*hp1910.Reader); hr.Product().NoCLI {
+		r.Close(ctx)
+		return none, errors.New(hr.Product().Name + " has no command line: it can only be read")
+	}
 	access := map[string]bool{}
 	for _, p := range id.Layout {
 		access[p.NativeID] = p.Kind == model.KindAccess

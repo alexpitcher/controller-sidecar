@@ -26,6 +26,8 @@ type Product struct {
 	UplinkSpeeds []int64
 	// PoE says whether the model powers devices.
 	PoE bool
+	// NoCLI marks a model with no command line at all: it can only be read.
+	NoCLI bool
 }
 
 var products = map[string]Product{
@@ -33,6 +35,11 @@ var products = map[string]Product{
 	"JG539A": {Number: "JG539A", Name: "HP 1910-24-PoE+ Switch", Access: 24, AccessSpeeds: []int64{10, 100}, Uplinks: 2, UplinkSpeeds: []int64{10, 100, 1000}, PoE: true},
 	"JE006A": {Number: "JE006A", Name: "HP 1910-24G Switch", Access: 24, AccessSpeeds: []int64{10, 100, 1000}, Uplinks: 4, UplinkSpeeds: []int64{1000}},
 	"JE007A": {Number: "JE007A", Name: "HP 1910-24G-PoE (365W) Switch", Access: 24, AccessSpeeds: []int64{10, 100, 1000}, Uplinks: 4, UplinkSpeeds: []int64{1000}, PoE: true},
+	// Not a 1910: the HPE OfficeConnect 1820-8G, a web-managed switch whose
+	// QuickSpecs list SNMP v1/v2c and no command line. It is here because the
+	// maintainer has one, so the SNMP reader can be run against real hardware.
+	// The QuickSpecs list no MIBs: what its agent answers is not documented.
+	"J9979A": {Number: "J9979A", Name: "HPE OfficeConnect 1820 8G Switch", Access: 8, AccessSpeeds: []int64{10, 100, 1000}, NoCLI: true},
 	"JE008A": {Number: "JE008A", Name: "HP 1910-24G-PoE (170W) Switch", Access: 24, AccessSpeeds: []int64{10, 100, 1000}, Uplinks: 4, UplinkSpeeds: []int64{1000}, PoE: true},
 }
 
@@ -52,7 +59,7 @@ func LookupProduct(number string) (Product, bool) {
 	return p, ok
 }
 
-var productNumberRE = regexp.MustCompile(`\bJ[A-Z][0-9]{3}[A-Z]\b`)
+var productNumberRE = regexp.MustCompile(`\bJ(?:[A-Z][0-9]{3}|[0-9]{4})[A-Z]\b`)
 
 // productNumbersIn returns every HPE-style product number in a string the
 // device reported, in order.

@@ -399,3 +399,37 @@ func TestProbeSwitchReadsAnHP1910(t *testing.T) {
 		t.Fatal("something other than a read reached the switch")
 	}
 }
+
+// The 1820-8G is not a 1910: it is read through the same SNMP reader, paired
+// from the table, and can never be written (it has no command line).
+func TestThe1820IsReadOnly(t *testing.T) {
+	f := hp1910test.New(t, "J9979A")
+	set := connector.Settings{"address": f.Addr(), "secret": hp1910test.Community}
+	r, err := connector.NewSwitch(t.Context(), "hp1910", set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close(t.Context())
+	var out strings.Builder
+	if err := probeSwitch(t.Context(), r, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"hp1910: part number J9979A, 8 access + 0 cage ports, PoE no", "(USL8LP)", "from the pairing table"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out.String())
+		}
+	}
+	ref := filepath.Join(t.TempDir(), "value")
+	if err := os.WriteFile(ref, []byte("made-up\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"cli_username": "u", "cli_host_key_sha256": "SHA256:x", "cli_password_ref": "file:" + ref, "cli_unlock_command_ref": "file:" + ref, "cli_unlock_password_ref": "file:" + ref, "write_ports": "GigabitEthernet1/0/1"} {
+		set[k] = v
+	}
+	if _, err := connector.NewSwitchWriters(t.Context(), "hp1910", set); err == nil || !strings.Contains(err.Error(), "no command line") {
+		t.Fatalf("writers for a switch with no command line: %v", err)
+	}
+	if f.NonReadPDUs() != 0 {
+		t.Fatal("something other than a read reached the switch")
+	}
+}

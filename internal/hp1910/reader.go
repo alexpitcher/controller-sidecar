@@ -362,6 +362,13 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	return snap, nil
 }
 
+// Product is the model found by Identify (the zero value before it).
+func (r *Reader) Product() Product {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.product
+}
+
 // Partial lists what the last Fetch could not report, for the caller's log.
 func (r *Reader) Partial() []string {
 	r.mu.Lock()

@@ -24,7 +24,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 | | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; read only, not yet run on hardware (docs/29). |
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
 | | `internal/aruba` | HPE Aruba access points on ArubaOS 8: Instant mode (the AP's REST API) and controller-managed (the mobility controller's API). Read-only; built from documentation, not yet run on hardware (`docs/30`). |
-| | `internal/hp1910` | HP 1910-24 switches: reads over SNMPv2c; writes of port name, admin state and PoE over the command line (SSH) (`docs/31-hp1910.md`). Not yet run on hardware. |
+| | `internal/hp1910` | HP 1910-24 switches (and, read-only, the HPE 1820-8G): reads over SNMPv2c; writes of port name, admin state and PoE over the command line (SSH) (`docs/31-hp1910.md`). Not yet run on hardware. |
 | | `internal/snmpv2c` | A read-only SNMPv2c client (Get, GetNext, GetBulk; it has no Set) and a fake agent for tests. |
 | Neutral model | `internal/model` | Vendor-independent snapshots (`SwitchSnapshot`, `APSnapshot`, `Optional[T]`). Everything downstream consumes only these. |
 | | `internal/poller` | Runs a fetch on an interval and caches the last good result. |

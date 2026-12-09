@@ -34,6 +34,7 @@ func TestIdentifyReportsTheDocumentedLayout(t *testing.T) {
 		"JE006A": {24, 4, 1000, false},
 		"JE007A": {24, 4, 1000, true},
 		"JE008A": {24, 4, 1000, true},
+		"J9979A": {8, 0, 1000, false},
 	} {
 		f := hp1910test.New(t, number)
 		id, err := f.Reader(t).Identify(context.Background())
@@ -48,7 +49,7 @@ func TestIdentifyReportsTheDocumentedLayout(t *testing.T) {
 				access++
 			}
 		}
-		if access != want.access || uplinks != want.uplinks || id.Layout[0].CapableMbps != want.accessMbps || id.Layout[len(id.Layout)-1].CapableMbps != 1000 {
+		if access != want.access || uplinks != want.uplinks || id.Layout[0].CapableMbps != want.accessMbps || (uplinks > 0 && id.Layout[len(id.Layout)-1].CapableMbps != 1000) {
 			t.Errorf("%s: %d access + %d uplinks, first %+v", number, access, uplinks, id.Layout[0])
 		}
 		if id.SKU != number || id.PoE == nil || *id.PoE != want.poe {
