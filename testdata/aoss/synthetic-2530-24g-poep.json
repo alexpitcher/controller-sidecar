@@ -8,7 +8,11 @@
   "hardware_revision": "J9773A",
   "product_model": "Synthetic 2530-24G-PoEP Switch(J9773A)",
   "total_memory_in_bytes": 0,
-  "total_poe_consumption": 6
+  "total_poe_consumption": 6,
+  "base_ethernet_address": {
+   "version": "MAV_EUI_48",
+   "octets": "02005e-0000aa"
+  }
  },
  "system/status/switch": {
   "uri": "/system/status/switch",
@@ -1240,5 +1244,217 @@
     "system_name": "synthetic-core-2"
    }
   ]
+ },
+ "vlans-ports": {
+  "collection_result": {
+   "total_elements_count": 30,
+   "filtered_elements_count": 30
+  },
+  "vlan_port_element": [
+   {
+    "uri": "/vlans-ports/1-1",
+    "vlan_id": 1,
+    "port_id": "1",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-3",
+    "vlan_id": 1,
+    "port_id": "3",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-4",
+    "vlan_id": 1,
+    "port_id": "4",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-5",
+    "vlan_id": 1,
+    "port_id": "5",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-6",
+    "vlan_id": 1,
+    "port_id": "6",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-7",
+    "vlan_id": 1,
+    "port_id": "7",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-8",
+    "vlan_id": 1,
+    "port_id": "8",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-9",
+    "vlan_id": 1,
+    "port_id": "9",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-10",
+    "vlan_id": 1,
+    "port_id": "10",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-11",
+    "vlan_id": 1,
+    "port_id": "11",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-12",
+    "vlan_id": 1,
+    "port_id": "12",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-13",
+    "vlan_id": 1,
+    "port_id": "13",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-14",
+    "vlan_id": 1,
+    "port_id": "14",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-15",
+    "vlan_id": 1,
+    "port_id": "15",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-16",
+    "vlan_id": 1,
+    "port_id": "16",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-17",
+    "vlan_id": 1,
+    "port_id": "17",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-18",
+    "vlan_id": 1,
+    "port_id": "18",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-19",
+    "vlan_id": 1,
+    "port_id": "19",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-20",
+    "vlan_id": 1,
+    "port_id": "20",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-21",
+    "vlan_id": 1,
+    "port_id": "21",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-22",
+    "vlan_id": 1,
+    "port_id": "22",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-23",
+    "vlan_id": 1,
+    "port_id": "23",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-24",
+    "vlan_id": 1,
+    "port_id": "24",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-25",
+    "vlan_id": 1,
+    "port_id": "25",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-27",
+    "vlan_id": 1,
+    "port_id": "27",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "uri": "/vlans-ports/1-28",
+    "vlan_id": 1,
+    "port_id": "28",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "vlan_id": 20,
+    "port_id": "2",
+    "port_mode": "POM_UNTAGGED"
+   },
+   {
+    "vlan_id": 10,
+    "port_id": "25",
+    "port_mode": "POM_TAGGED_STATIC"
+   },
+   {
+    "vlan_id": 20,
+    "port_id": "25",
+    "port_mode": "POM_TAGGED_STATIC"
+   },
+   {
+    "vlan_id": 1,
+    "port_id": "Trk1",
+    "port_mode": "POM_UNTAGGED"
+   }
+  ]
+ },
+ "transceivers": {
+  "collection_result": {
+   "total_elements_count": 1,
+   "filtered_elements_count": 1
+  },
+  "transceiver_element": [
+   {
+    "uri": "/transceivers/SYNTHSFP01",
+    "serial_number": "SYNTHSFP01"
+   }
+  ]
+ },
+ "transceivers/SYNTHSFP01": {
+  "uri": "/transceivers/SYNTHSFP01",
+  "port_id": "25",
+  "type": "1000SX",
+  "serial_number": "SYNTHSFP01"
+ },
+ "transceivers/SYNTHSFP01/diagnostics": {
+  "diagnoistic_support_type": "TDS_DOM",
+  "dom_diagnostics": {
+   "temperature_in_degree_celsius": 41.5,
+   "voltage_in_volts": 3.3,
+   "tx_bias_in_milliampere": 6.1,
+   "tx_power_in_dbm": -4.2,
+   "rx_power_in_dbm": -6.8
+  }
  }
 }

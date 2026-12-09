@@ -21,6 +21,29 @@ type systemStatus struct {
 	Name            string `json:"name"`
 	FirmwareVersion string `json:"firmware_version"`
 	ProductModel    string `json:"product_model"`
+	// BaseMAC is the chassis address, written as two groups of six hex digits (R).
+	BaseMAC struct {
+		Octets string `json:"octets"`
+	} `json:"base_ethernet_address"`
+}
+
+// transceiver is GET transceivers/<serial> (A: port_id, type, serial_number).
+type transceiver struct {
+	PortID string `json:"port_id"`
+	Type   string `json:"type"`
+}
+
+// transceiverDiag is GET transceivers/<serial>/diagnostics (A; the key
+// "diagnoistic_support_type" is spelled as Aruba's sample reads it).
+type transceiverDiag struct {
+	Support string `json:"diagnoistic_support_type"`
+	DOM     *struct {
+		TempC  *float64 `json:"temperature_in_degree_celsius"`
+		Volts  *float64 `json:"voltage_in_volts"`
+		BiasMA *float64 `json:"tx_bias_in_milliampere"`
+		TxDBm  *float64 `json:"tx_power_in_dbm"`
+		RxDBm  *float64 `json:"rx_power_in_dbm"`
+	} `json:"dom_diagnostics"`
 }
 
 // switchStatus is GET system/status/switch (R).
@@ -57,6 +80,7 @@ type portElement struct {
 	Up         *bool  `json:"is_port_up"`
 	ConfigMode string `json:"config_mode"`
 	TrunkGroup string `json:"trunk_group"`
+	LACPStatus string `json:"lacp_status"`
 }
 
 // statsReply is GET port-statistics (A: the element name, id, bytes_*,

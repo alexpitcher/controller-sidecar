@@ -49,6 +49,40 @@ type Reader struct {
 	mu      sync.Mutex
 	layout  []model.PortSpec
 	lastLog string
+	// refused are optional resources this account may not read (401 or 403
+	// after a new login): they are not asked for again in this run, so a
+	// refusal costs one extra login, not one per poll.
+	refused map[string]bool
+	// sfp caches the identity of each transceiver by serial number.
+	sfp map[string]transceiver
+}
+
+// errSkipped: an optional resource that was refused earlier in this run.
+var errSkipped = errors.New("aoss: not asked again (refused earlier in this run)")
+
+// optional reads a resource whose absence does not fail the poll. class names
+// the kind of resource for the refusal memory ("" = the path itself).
+func (r *Reader) optional(ctx context.Context, class, path string, v any) error {
+	if class == "" {
+		class = path
+	}
+	r.mu.Lock()
+	skip := r.refused[class]
+	r.mu.Unlock()
+	if skip {
+		return errSkipped
+	}
+	err := r.S.getJSON(ctx, path, v)
+	var ae *AccessError
+	if errors.As(err, &ae) {
+		r.mu.Lock()
+		if r.refused == nil {
+			r.refused = map[string]bool{}
+		}
+		r.refused[class] = true
+		r.mu.Unlock()
+	}
+	return err
 }
 
 // NewReader wraps a Session.
@@ -190,6 +224,10 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 		}
 		port.Description = pe.Name
 		port.LAG = pe.TrunkGroup
+		// LAS_DISABLED is the only value seen in a source; others pass through
+		if l := strings.ToLower(strings.TrimPrefix(pe.LACPStatus, "LAS_")); l != "disabled" {
+			port.LACP = l
+		}
 		if pe.Enabled != nil {
 			port.AdminUp = model.Some(*pe.Enabled)
 		}
@@ -231,11 +269,13 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 			// power is read only where the port may be delivering it
 			if status != "searching" && status != "disabled" {
 				var ps poeStats
-				if err := r.S.getJSON(ctx, "ports/"+url.PathEscape(spec.NativeID)+"/poe/stats", &ps); err != nil {
+				if err := r.optional(ctx, "ports/*/poe/stats", "ports/"+url.PathEscape(spec.NativeID)+"/poe/stats", &ps); err != nil {
 					if ctx.Err() != nil {
 						return model.SwitchSnapshot{}, ctx.Err()
 					}
-					notes = append(notes, fmt.Sprintf("port %s PoE power not read: %v", spec.NativeID, err))
+					if !errors.Is(err, errSkipped) {
+						notes = append(notes, fmt.Sprintf("port %s PoE power not read: %v", spec.NativeID, err))
+					}
 				} else {
 					poe.DrawnWatts, poe.Volts = optF(ps.ActualWatts), optF(ps.Volts)
 				}
@@ -259,13 +299,23 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	}
 
 	var sys systemStatus
-	if err := r.S.getJSON(ctx, "system/status", &sys); err != nil {
+	if err := r.optional(ctx, "", "system/status", &sys); err != nil {
 		if ctx.Err() != nil {
 			return model.SwitchSnapshot{}, ctx.Err()
 		}
-		notes = append(notes, fmt.Sprintf("host name not read: %v", err))
+		if !errors.Is(err, errSkipped) {
+			notes = append(notes, fmt.Sprintf("host name and chassis address not read: %v", err))
+		}
 	} else {
 		snap.Hostname = sys.Name
+		if mac, ok := model.NormalizeMAC(strings.NewReplacer("-", "", " ", "", ":", "").Replace(sys.BaseMAC.Octets)); ok {
+			snap.ChassisMAC = mac
+		}
+	}
+	notes = append(notes, r.vlans(ctx, &snap)...)
+	notes = append(notes, r.transceivers(ctx, &snap)...)
+	if ctx.Err() != nil {
+		return model.SwitchSnapshot{}, ctx.Err()
 	}
 	if r.Clients {
 		notes = append(notes, r.clients(ctx, layout, &snap)...)
@@ -296,8 +346,10 @@ func (r *Reader) clients(ctx context.Context, layout []model.PortSpec, snap *mod
 	}
 	var notes []string
 	var mt macTableReply
-	if err := r.S.getJSON(ctx, "mac-table", &mt); err != nil {
-		notes = append(notes, fmt.Sprintf("MAC table not read (reported as unknown, not empty): %v", err))
+	if err := r.optional(ctx, "", "mac-table", &mt); err != nil {
+		if !errors.Is(err, errSkipped) {
+			notes = append(notes, fmt.Sprintf("MAC table not read (reported as unknown, not empty): %v", err))
+		}
 	} else {
 		other, bad := 0, 0
 		for i, e := range mt.Entries {
@@ -322,8 +374,11 @@ func (r *Reader) clients(ctx context.Context, layout []model.PortSpec, snap *mod
 		}
 	}
 	var lr lldpReply
-	if err := r.S.getJSON(ctx, "lldp/remote-device", &lr); err != nil {
+	if err := r.optional(ctx, "", "lldp/remote-device", &lr); err != nil {
 		var se *StatusError
+		if errors.Is(err, errSkipped) {
+			return notes
+		}
 		if errors.As(err, &se) && se.Status == http.StatusNotFound {
 			notes = append(notes, "LLDP neighbours not read: the switch has no lldp/remote-device resource")
 		} else {
@@ -368,6 +423,101 @@ func lldpCaps(m map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+// vlans fills each port's VLAN membership from vlans-ports. HPE's guide says
+// that resource needs a manager login (from 16.08); for any other account it
+// is refused once and the membership stays unknown.
+func (r *Reader) vlans(ctx context.Context, snap *model.SwitchSnapshot) []string {
+	var vr struct {
+		Rows []membership `json:"vlan_port_element"`
+	}
+	if err := r.optional(ctx, "", "vlans-ports", &vr); err != nil {
+		if errors.Is(err, errSkipped) {
+			return nil
+		}
+		return []string{fmt.Sprintf("port VLAN membership not read (left unknown): %v", err)}
+	}
+	by := map[string][]membership{}
+	for _, m := range vr.Rows {
+		by[m.Port] = append(by[m.Port], m)
+	}
+	for i := range snap.Ports {
+		p := &snap.Ports[i]
+		st := stateOf(by[p.NativeID])
+		if st.Native == 0 && len(st.Tagged) == 0 {
+			continue
+		}
+		p.NativeVLAN, p.TrunkVLANs = st.Native, st.Tagged
+		// the words the AOS-CX reader uses for the same arrangements
+		switch {
+		case len(st.Tagged) == 0:
+			p.VLANMode = "access"
+		case st.Native != 0:
+			p.VLANMode = "native-untagged"
+		}
+	}
+	return nil
+}
+
+// transceivers fills the optics identity and DOM of ports that hold one. The
+// list gives serial numbers; each one's detail (port, type) is read once and
+// its diagnostics on every poll. The switch's "type" is reported as the part,
+// since the documented fields carry no vendor or part number.
+func (r *Reader) transceivers(ctx context.Context, snap *model.SwitchSnapshot) []string {
+	var list struct {
+		Items []struct {
+			Serial string `json:"serial_number"`
+		} `json:"transceiver_element"`
+	}
+	if err := r.optional(ctx, "", "transceivers", &list); err != nil {
+		var se *StatusError
+		if errors.Is(err, errSkipped) || errors.As(err, &se) && se.Status == http.StatusNotFound {
+			return nil
+		}
+		return []string{fmt.Sprintf("transceivers not read: %v", err)}
+	}
+	var notes []string
+	for _, it := range list.Items {
+		if it.Serial == "" {
+			continue
+		}
+		r.mu.Lock()
+		t, known := r.sfp[it.Serial]
+		r.mu.Unlock()
+		path := "transceivers/" + url.PathEscape(it.Serial)
+		if !known {
+			if err := r.optional(ctx, "transceivers/*", path, &t); err != nil {
+				if !errors.Is(err, errSkipped) {
+					notes = append(notes, fmt.Sprintf("a transceiver's detail was not read: %v", err))
+				}
+				continue
+			}
+			r.mu.Lock()
+			if r.sfp == nil {
+				r.sfp = map[string]transceiver{}
+			}
+			r.sfp[it.Serial] = t
+			r.mu.Unlock()
+		}
+		for i := range snap.Ports {
+			p := &snap.Ports[i]
+			if p.NativeID != t.PortID {
+				continue
+			}
+			p.SFPPart, p.SFPSerial = t.Type, it.Serial
+			var d transceiverDiag
+			if err := r.optional(ctx, "transceivers/*/diagnostics", path+"/diagnostics", &d); err != nil {
+				if !errors.Is(err, errSkipped) {
+					notes = append(notes, fmt.Sprintf("port %s transceiver diagnostics not read: %v", p.NativeID, err))
+				}
+			} else if d.Support == "TDS_DOM" && d.DOM != nil {
+				p.SFPTempC, p.SFPVolt, p.SFPCurrentMA = optF(d.DOM.TempC), optF(d.DOM.Volts), optF(d.DOM.BiasMA)
+				p.SFPTxDBm, p.SFPRxDBm = optF(d.DOM.TxDBm), optF(d.DOM.RxDBm)
+			}
+		}
+	}
+	return notes
 }
 
 // text reads a value that is a string in one source and a list of strings in

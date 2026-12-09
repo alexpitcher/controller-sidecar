@@ -278,6 +278,29 @@ func TestFetchMapsWhatTheSwitchReportsAndNothingElse(t *testing.T) {
 		t.Error("port 26 is in Trk1")
 	}
 
+	if snap.ChassisMAC != "02:00:5e:00:00:aa" {
+		t.Errorf("chassis MAC %q", snap.ChassisMAC)
+	}
+	if p1.VLANMode != "access" || p1.NativeVLAN != 1 || p1.TrunkVLANs != nil || p("2").NativeVLAN != 20 {
+		t.Errorf("access VLANs: %+v / %d", p1, p("2").NativeVLAN)
+	}
+	if p25 := p("25"); p25.VLANMode != "native-untagged" || p25.NativeVLAN != 1 || len(p25.TrunkVLANs) != 2 || p25.TrunkVLANs[1] != 20 {
+		t.Errorf("port 25 VLANs: %q %d %v", p25.VLANMode, p25.NativeVLAN, p25.TrunkVLANs)
+	}
+	if p26 := p("26"); p26.VLANMode != "" || p26.NativeVLAN != 0 {
+		t.Errorf("a trunk member has no membership of its own: %+v", p26)
+	}
+	if p1.LACP != "" {
+		t.Errorf("LACP disabled must be empty, got %q", p1.LACP)
+	}
+	if p25 := p("25"); p25.SFPPart != "1000SX" || p25.SFPSerial != "SYNTHSFP01" || p25.SFPVendor != "" {
+		t.Errorf("port 25 optics: %q %q %q", p25.SFPVendor, p25.SFPPart, p25.SFPSerial)
+	} else if v, _ := p25.SFPRxDBm.Get(); v != -6.8 {
+		t.Errorf("port 25 rx power %v", v)
+	}
+	if p("27").SFPSerial != "" || p("27").SFPTempC.Known() {
+		t.Error("an empty cage has no optics data")
+	}
 	if !snap.MACsKnown || len(snap.MACs) != 3 {
 		t.Fatalf("MAC table: known=%v %+v", snap.MACsKnown, snap.MACs)
 	}
@@ -528,6 +551,12 @@ func TestARefusedResourceIsNamedAndLeaksNoSession(t *testing.T) {
 		if snap.MACsKnown || !snap.NeighborsKnown {
 			t.Fatalf("the refused table must be unknown and the other read: %v %v", snap.MACsKnown, snap.NeighborsKnown)
 		}
+	}
+	f.mu.Lock()
+	logins := f.methods[http.MethodPost]
+	f.mu.Unlock()
+	if logins != 2 {
+		t.Fatalf("%d logins for four polls: a refused optional resource must cost one extra login, not one per poll", logins)
 	}
 	f.mu.Lock()
 	open := len(f.sessions)

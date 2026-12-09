@@ -1171,3 +1171,10 @@ Second sign-in, 16:23Z: the lab coordinator, on the owner's word, named exactly 
 
 So neither documented factory default signs in to this unit: it holds a password nobody in the test knows. That rules out nothing about the build, and is consistent with an incomplete reset or with credentials inherited after the reset (not checked). The lab has been told that a look at the console or a clean reset on the test VLAN is needed; the test restarts from step 1 when the lab supplies the password in force.
 
+
+### 2026-12-09: `aos-s` parity with the AOS-CX path, offline only
+
+- Compared field by field what the AOS-CX reader fills with what `aos-s` fills; table in docs/29. Built what a documented REST resource offers: chassis MAC, port VLAN membership, LACP mode, transceiver serial, type and DOM; an optional resource refused for the account is asked for once per run.
+- Command: `make ci`. Result: pass (fake switch and synthetic fixture only).
+- **Not run on hardware:** all of the above. These reads add requests the lab coordinator has not seen: `GET vlans-ports`, `GET transceivers`, `GET transceivers/<serial>` and `.../diagnostics`.
+- Not available from any documented REST resource and left unknown: uptime, CPU, memory, PoE budget, PoE current and allocated power, received drops.

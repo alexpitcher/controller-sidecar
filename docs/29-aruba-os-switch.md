@@ -32,11 +32,48 @@ SNMP and the CLI over SSH were not chosen: the REST API is documented for this s
 | Duplex | `system/status/switch` `oper_mode` | Only a `_FDX` or `_HDX` suffix is read. |
 | PoE status per port | `system/status/switch` `poe_status` | `POES_X` becomes `x`. |
 | PoE power and voltage | `ports/<id>/poe/stats` | Read only for ports that are not searching or disabled. |
+| Chassis MAC | `system/status` | |
+| VLAN membership | `vlans-ports` | Manager login only; refused once for other accounts and then not asked again. |
+| Transceiver serial, type, DOM | `transceivers`, `transceivers/<serial>`, `.../diagnostics` | Not run: no source shows the list on a switch without transceivers. |
 | Host name | `system/status` | |
 | MAC table | `mac-table` | Rows learned on a trunk group are left out. |
 | LLDP neighbours | `lldp/remote-device` | |
 
-Not available from these resources, so reported as unknown: uptime, CPU, memory use, PoE budget, receive drops, allocated PoE power, SFP identity and DOM.
+Not available from these resources, so reported as unknown: uptime, CPU, memory use, PoE budget, receive drops, allocated PoE power and current, SFP vendor.
+
+## Parity with the AOS-CX path
+
+Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX switch should work for a 2530. "Lab" means seen on the loaned J9854A (docs/11). "Source" numbers are in [SOURCES](SOURCES.md).
+
+| Data (model field, inform keys) | AOS-CX | `aos-s` | Verified on the lab J9854A |
+|---|---|---|---|
+| Port layout, kind, capable speeds | yes | yes (`system/status/switch`); cage speeds not reported | layout yes |
+| Admin, link, speed, duplex | yes | yes | yes; half duplex not observed |
+| Autonegotiation | yes | only `PCM_AUTO` is read as "on"; other modes unknown | not compared |
+| Description (port name) | yes | yes | empty names only |
+| Byte, packet, error counters | yes | yes | bytes and errors yes |
+| Dropped packets | rx and tx | tx only: `port-statistics` has no rx drop field (29, 31) | not compared |
+| Throughput (`rx_bytes-r`, `tx_bytes-r`) | yes | yes, from the switch's own `throughput_*_bps` | not compared |
+| PoE status | yes | yes | searching yes; delivering **needs a powered device** |
+| PoE drawn power, voltage | yes | yes, for ports that are not searching or disabled (one request per such port) | **needs a powered device** |
+| PoE current, allocated power | yes | no: `poe/stats` as documented has neither (29); `allocated_power_in_watts` of `ports/<id>/poe` is a configured limit, not a measurement | n/a |
+| PoE budget | yes | no documented REST field; the CLI shows it (195 W on the lab unit). Candidate to look at on hardware: `system/status/power/supply` (30) | n/a |
+| MAC table, client attribution | yes | yes; no static flag in the API | table read; attribution **needs a client on an access port** |
+| LLDP neighbours, `mgmt_ips`, `chassis_id_subtype`, capabilities | yes | yes (new: subtypes, capabilities) | neighbour count yes; the new fields not run |
+| VLAN mode, native and tagged VLANs | yes | new: from `vlans-ports`; needs a manager login (28), otherwise unknown. Not sent to the controller on either path | not run |
+| LAG membership | yes | yes (`trunk_group`); LACP mode from `lacp_status` | **needs a trunk** |
+| SFP identity and DOM | vendor, part, serial, DOM | new: serial, DOM, and the switch's `type` as the part; no vendor field is documented (29) | **needs a transceiver** |
+| Host name | yes | yes | yes |
+| Chassis MAC (uplink `if_table`) | yes | new: `system/status` `base_ethernet_address` | not run |
+| Uptime | yes | no documented REST field for a standalone switch (29 shows one for stacks only) | n/a |
+| CPU, memory | yes | no documented REST field; `total_memory_in_bytes` is a total, not usage | n/a |
+| Temperature, fans | not in the model for either path | `sys_temp`, `sys_fan_status` exist (31) but have nowhere to go | n/a |
+| Serial, firmware | not sent for either path | read but unused | n/a |
+| Uplink port | detected or configured | configured (`uplink_ports`); the controller also derived it from LLDP | yes |
+| `telemetry.uplink_chassis_mac` | config | same config | not run |
+| Topology edge | yes | same render | **needs a UniFi neighbour** |
+
+Rows marked "no" stay unknown in the persona; nothing is invented. Uptime, CPU and memory exist on the switch (CLI, SNMP) but not in the REST resources any source documents; reading them would need SNMP enabled on the switch and is not built.
 
 ## Configuration
 
