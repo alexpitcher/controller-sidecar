@@ -1014,3 +1014,22 @@ Deviations from the step list (the tester started before it arrived): built from
 
 The service was left running, enabled at boot, read-only.
 
+### 2026-12-09: 1820-8G (J9979A) re-adopted as USW-Ultra (USM8P) with PoE not advertised (`1288127`)
+
+Same tester, site, host and controller (UniFi Network 11.1.61, production) as the USWED98 adoption above, on the maintainer's direction. Build `0.3.0-alpha.1+1288127`. Read-only, placeholder address, client tables off. **The 1820-8G, not an HP 1910.** The controller was looked at through its API only.
+
+The first persona (USWED98) ran 13:56Z to 14:13Z: about 16 minutes connected, 0 failures, commands `noop` and `setparam` only; the firmware-upgrade command was never seen on it.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Forgetting the old persona | **PASS, with a finding** | Forgotten after the service was stopped, the controller held it in DELETING: the forget is delivered as a command on the next inform. Starting the old build briefly delivered `setdefault` (`back to PENDING`) and the device left the controller's list, but that brief return left a stale entry in the pending list. One medium "removed entity" event. Order to use: forget while the service is running, then stop. |
+| `probe-switch` and the start-up line | **PASS** | `persona: USW-Ultra (USM8P): from the pairing table`; `the switch has no PoE: the USW-Ultra persona's ports are reported without PoE capability (poe_caps 0)`. |
+| Listed and adopted | **PASS** | Named "USW Ultra", supported, firmware shown as 2.1.8. Three informs answered 404, then 200; CONNECTED 15 s after the adopt call; ONLINE. |
+| A USW-Ultra that advertises no PoE is accepted | **PASS** | Adopted, connected, no alarm. Through the API: `poe_caps` 0 on all eight ports, no per-port PoE fields, no power budget fields. |
+| Ports | **PASS** | Exactly 8. Link and speed match the real switch (three at 1000, one at 100, four down); uplink flagged; counters populated. |
+| Alarms and events | **PASS** | Ready for adoption and adopted (low). No address conflict. The site's real devices unchanged. |
+| Firmware upgrade offered | no | `upgradable` false, so the 03:00 automatic upgrade will probably send nothing to this persona. |
+| What the web UI draws (PoE markings, budget, per-port controls, the Ultra's PoE-input port); a soak (about two minutes at the report); an upgrade command | **not observed** | |
+
+Left running with the USW-Ultra persona, enabled at boot.
+

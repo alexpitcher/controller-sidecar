@@ -86,7 +86,7 @@ Any `FAILED` or a surprise in the UniFi UI: stop (below) and send me the journal
 sudo systemctl stop controller-sidecar                       # nothing more is written
 sudo controller-sidecar cx-write -recover -ack-write-access -config /etc/controller-sidecar/config.yaml -audit-log /var/lib/controller-sidecar/cx-write-audit.jsonl   # restores any port change still pending
 ~~~
-- Devices in UniFi: **Devices > the persona > Forget**. They are only virtual; forgetting them changes nothing on the real hardware.
+- Devices in UniFi: **Devices > the persona > Forget**. They are only virtual; forgetting them changes nothing on the real hardware. Forget while the service is still running, then stop it: the controller delivers the forget as a command on the persona's next inform, and a persona forgotten after its service has stopped stays in "deleting" until it informs again (seen 2026-12-09, docs/11).
 - AP: the full pre-write backup is in `ap-write-backup/`; the tool restores what it changed on its own when you delete the settings in UniFi. If a WLAN `hpen-test-*` is left in Mist, delete it in the Mist UI.
 - Switch: any VLAN named `hpen-*` and any port you changed can be reset in the switch CLI; nothing outside VLANs 3900-3999 and ports 2-24 was written. The safe way back is the tool's own: stop the service and run the `cx-write -recover` command above, which restores each port from the audit log. Check the result with the switch's own `show running-config interface 1/1/N`; do not type CLI commands from memory.
 - If the service was killed without a clean stop and the next start says `HTTP 401`, the switch's REST session limit is full: run `https-server session close all` on the switch.
