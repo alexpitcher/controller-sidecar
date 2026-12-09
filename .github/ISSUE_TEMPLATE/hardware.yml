@@ -6,6 +6,34 @@ body:
     attributes:
       value: |
         Reports like this are how a pairing moves from "spec sheet only" to "seen working" in the support matrix (`docs/24-support-matrix.md`). This repository is public: **no real MAC addresses, serials, IP addresses, SSIDs or secrets**.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences. What is wrong or missing, and where you see it (UniFi screen, log, command).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How you set it up, as numbered steps someone with the same hardware can follow (install method, write mode, what you adopted).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected to see in UniFi.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What you saw. Say what is right and what is wrong or missing (ports, PoE, radios, clients), and add the relevant log lines with identifiers removed.
+    validations:
+      required: true
   - type: input
     id: device
     attributes:
@@ -44,13 +72,6 @@ body:
         - Appears as pending but does not adopt
         - Does not appear
         - Refused at start-up
-    validations:
-      required: true
-  - type: textarea
-    id: detail
-    attributes:
-      label: What you saw
-      description: What is right, what is wrong or missing (ports, PoE, radios, clients), and the relevant log lines with identifiers removed.
     validations:
       required: true
   - type: checkboxes

@@ -1,0 +1,47 @@
+name: issue-format
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+# Issue forms cannot bind an issue created through the API or by an agent, so the
+# format is checked here: an issue without the four required sections is labelled
+# needs-format and told what is missing; the label is removed once it is fixed.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issue-format-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the issue body
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.issue.body }}
+          FLAGGED: ${{ contains(github.event.issue.labels.*.name, 'needs-format') }}
+        run: |
+          if missing="$(printf '%s' "$BODY" | scripts/issue-format.sh)"; then
+            if [ "$FLAGGED" = "true" ]; then
+              gh issue edit "$NUMBER" --remove-label needs-format
+            fi
+            exit 0
+          fi
+          list="$(printf '%s' "$missing" | sed 's/^/- /')"
+          if [ "$FLAGGED" != "true" ]; then
+            gh issue edit "$NUMBER" --add-label needs-format
+            gh issue comment "$NUMBER" --body "This issue does not follow the repository's issue format. Missing sections:
+
+          $list
+
+          Every issue needs \`### Summary\`, \`### Steps to reproduce\`, \`### Expected\` and \`### Actual\`, written so that someone else can reproduce it on their own setup. Edit the issue to add them (the forms under \"New issue\" have them); the \`needs-format\` label is removed automatically."
+          fi

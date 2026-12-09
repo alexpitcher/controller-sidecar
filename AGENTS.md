@@ -47,7 +47,7 @@ The maintainer (2026-11-14) wants this finished, not hedged. Overcaution is a de
 3. **Move quickly.** Do not stop for approvals the maintainer has already given (below). Do not add ceremony: no extra soaks, pins, tokens or comparisons beyond what the checklist in docs/13 asks. Credentials the maintainer supplied are to be used as supplied.
 4. **Stop only for real hazards:** the controller target is not the isolated one; an unexpected 4xx/5xx burst; secrets or identifiers about to be written to Git or logs; an operation outside the write allowlist below.
 5. **Hardware work belongs to the test agent, not the maintainer.** Anything that needs the real CX, Mist, a controller or the lab guest is written as a request for the agent that works with the hardware (a note in `agent-inbox/` or the maintainer's tracker) with exact commands, expected results and the stop conditions. The maintainer is asked only for a DECISION (scope, an acceptance of a trade-off), in one sentence, never to run a step. The development agent builds and tests offline, posts the queue, and processes what the agent reports.
-6. **No residue.** `make ci` (includes the identifier scan) before every commit; `capture-check` before sharing a capture; CX logout after every session.
+6. **No residue.** `make ci` (includes the identifier scan) before every commit that touches code, workflows or config; a documentation-only commit needs no `make ci` (maintainer, 2026-12-09), only `make scan`, which takes seconds and is what keeps identifiers out of the docs; `capture-check` before sharing a capture; CX logout after every session.
 7. **A missing tool is not a blocker.** `make ci` needs Go 1.24 or newer. If `go` is not found, look in `/opt/homebrew/bin` and `/usr/local/go/bin` and put it on `PATH`; if it is not installed, install it (`brew install go` on macOS, the distribution's package or go.dev/dl on Linux) and carry on. Never commit without `make ci` and never report "cannot commit, no Go toolchain": install it, or say exactly which install command failed and with what output.
 
 ## Write access
@@ -57,6 +57,10 @@ Writes to a real switch or AP exist only through the allowlisted write path in `
 - **Never, whoever asks:** the uplink and the management path, LAG ports, firmware upgrade, reboot, factory reset, routing/VRF/STP, user and REST-access settings, editing an organisation-template WLAN.
 - Writes originate only from an explicit operator command or from a controller command that has been observed and recorded; commands not yet observed are acknowledged without effect.
 - Drift between the controller and a device is logged, not overwritten.
+
+## Issues
+
+Every GitHub issue, whoever or whatever files it, uses the format of the forms in `.github/ISSUE_TEMPLATE/`: pick the matching form (bug, hardware or controller report, feature request) and write each of its fields as a `### <label>` heading with its answer, in the form's order. Four sections are mandatory in all of them: `### Summary`, `### Steps to reproduce`, `### Expected`, `### Actual`. Steps must work on anyone's setup, not only the lab's; lab specifics go in the environment fields. No real identifiers. Check a body before filing with `scripts/issue-format.sh < body.md`; the `issue-format` workflow labels an issue that fails it `needs-format`.
 
 ## Agent inbox
 

@@ -2,21 +2,61 @@ name: Feature request
 description: Something the project should do and does not.
 labels: [enhancement]
 body:
-  - type: textarea
-    id: problem
+  - type: markdown
     attributes:
-      label: The problem
-      description: What you are trying to do and what stops you today.
+      value: |
+        Every issue here uses the same four sections, so that anyone can see the gap on their own setup. This repository is public: **no real MAC addresses, serials, IP addresses, SSIDs or secrets**.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences. What is wrong or missing, and where you see it (UniFi screen, log, command).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps that show the gap today on any setup, starting from a running service. Say what must be true of the setup.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you want to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happens today.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: controller-sidecar version
+      placeholder: 0.2.0
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: What you would like
-    validations:
-      required: true
+      label: Proposal
+      description: Optional. How you would build it, and anything that needs testing first.
   - type: textarea
     id: safety
     attributes:
       label: Does it write to a real device or controller?
       description: If so, say what it would change. Writes stay inside the scope described in the README ("How it stays safe"); a request outside it needs a reason.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scrubbed
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed real identifiers and secrets from everything above.
+          required: true
