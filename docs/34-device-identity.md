@@ -114,46 +114,31 @@ Report each numbered read per run as PASS, FAIL or not observed, with the values
 
 Only after the synthetic comparison, and only on the isolated controller: the service itself with `identity: device` against the lab's own switch and access point. It answers what synthetic MACs cannot: whether the controller treats a vendor MAC differently from a locally administered one, and client attribution with real tables.
 
-## Home-network test plan (draft: not sent to the home session; needs the coordinator's review)
+## Home-network test plan
 
-The maintainer approved using his home network for this issue (relayed by the coordinating session, 2026-12-09; the home session may confirm with him). It is a production controller that raised a high-severity alarm earlier the same day, so each step changes one thing and has its own rollback.
+The request as sent is `agent-inbox/open/2026-12-09-one-record-home-test.md`; this is the reasoning behind it. The maintainer approved using his home network for this issue (relayed by the coordinating session, 2026-12-09; the home session may confirm with him). It is a production controller that raised a high-severity alarm earlier the same day, so each step changes one thing, and any new alarm ends the test.
 
 **What the home network can answer and the lab could not:** whether, with the real MAC attached to the persona, a persona reporting the device's real address still raises `CLIENT_IP_CONFLICT`; and what a controller does with a client record it already holds, with a live address, for a vendor MAC.
 
-**One problem to settle before step 1.** Every build from `next` makes the access point persona report the address Mist has (issue #2), which is exactly what raised the alarm, and there is no setting to turn that off. So a step that is meant to change only the switch would raise the access point's alarm again within minutes. Two ways round it; the plan below assumes the first:
-- add a setting that keeps the access point persona on its configured address (a small change, to be built and merged before the test), or
-- do the access point step first, accepting that it starts with the alarm's cause already active and relies on way B hiding the client record in time (the alarm came 154 s after start; how fast the controller attaches a declared MAC is not measured).
+**Only way B is in the request.** Way A needs a persona forgotten and re-adopted on the production controller; if B fails, A goes to the maintainer as its own decision.
 
-Known about the home install (docs/11, the issue #2 home run): a systemd unit running `lab` with a config file; the unit's command line gives documentation placeholder addresses for both personas; the kept binary is `0.2.0-alpha.1`; an Aruba CX 6300M and a Mist AP47 behind a UniFi gateway that is also the DHCP server.
-
-Build for every step: `origin/next` at the commit named in the request, as `0.3.0-alpha.1+<short sha>`; the checksum recorded. Before step 0: copy the binary in use, the config file, the unit file and the whole state directory aside. These copies are the rollback.
-
-Reads, the same at every step, at +2, +5 and +10 minutes after the service starts:
-1. The controller's client list: is there a record for the real switch's MAC and for the real access point's MAC? With which address?
-2. Alarms and the system log since the step began.
-3. Each persona: `state`, `adopted`, `ip`, `ethernet_table`.
-4. The gateway-to-switch edge's `uplinkPortNumber`, and the switch-to-access-point edge.
-5. The service log and `/healthz`.
+**The access point's address is held by default.** Following Mist's address is what raised the alarm, so it is now off unless `telemetry.ap_address_from_source: true` is set. Steps 1 to 3 therefore leave the access point on its configured address, and step 4 turns the setting on.
 
 | Step | Change (one thing) | Expected | If not |
 |---|---|---|---|
-| 0 | None. Read 1 to 4 on the running service | Two client records (the real switch and the real access point), each with its address; `uplinkPortNumber` 0; note whether the earlier alarm is still listed | If there is no client record for a device, that device cannot show the alarm: say so and skip its address step |
-| 1. B, switch | New build; `telemetry.uplink_chassis_mac: true`; access point held on its configured address; the switch's placeholder address unchanged | Service log has no line saying the base MAC could not be read; the switch persona's `ethernet_table` gains `eth1`; the real switch's client record goes; `uplinkPortNumber` becomes the gateway's port; no alarm | No `eth1`: the switch did not answer the assumed attribute; B cannot be tested for the switch, go to step 3. Client record stays: do **not** do step 2 for the switch |
-| 2. B, switch, real address | The unit's `-device-ip` becomes the switch's real address | No alarm in 10 minutes. This is the answer for the switch | `CLIENT_IP_CONFLICT`: record it, restore the placeholder, continue with step 3 |
-| 3. B, access point | `telemetry.ap_device_mac: true`; still the configured address | The access point persona's `ethernet_table` gains `eth1`; the real access point's client record goes; no alarm | Client record stays: do **not** do step 4 |
-| 4. B, access point, real address | Remove the hold, so the persona reports Mist's address | No alarm in 10 minutes. This is the answer for the case that failed today | `CLIENT_IP_CONFLICT`: record it, put the hold back, stop B |
-| 5. A, one persona | Only if B failed for that persona, and for one persona at a time. Turn that persona's B setting off; `personas.<role>.identity: device` (switch: `device_mac`, the MAC from step 0's client record); add `-ack-device-identity-in-production` if the config is `mode: production`; restart; adopt the new device in the controller. Do not forget the old record | A new device with the real MAC, adopted; its client record gone; then, with the real address, no alarm | Cannot be adopted, or an alarm: roll this step back |
+| 0 | None: read the running service's state | Client records for the real switch and the real access point, each with its address; `uplinkPortNumber` 0 | No client record for either device: stop, the test cannot show anything |
+| Check | None: compare the chassis MAC the gateway hears on the switch's uplink with the MAC of the client record that holds the switch's management address | The same MAC | Different: skip steps 1 and 2 |
+| 1. Switch | New build; `telemetry.uplink_chassis_mac: true` | The switch persona's `ethernet_table` gains `eth1`; the real switch's client record goes; `uplinkPortNumber` becomes the gateway's port; no alarm | No `eth1`: the switch did not answer the assumed attribute, go to step 3. Client record stays: skip step 2 |
+| 2. Switch, real address | The unit's `-device-ip` becomes the switch's real address | No alarm in 10 minutes | Alarm: roll back, stop |
+| 3. Access point | `telemetry.ap_device_mac: true` | The access point persona's `ethernet_table` gains `eth1`; the real access point's client record goes; no alarm | Client record stays: do not do step 4 |
+| 4. Access point, real address | `telemetry.ap_address_from_source: true` | No alarm in 10 minutes: the case that failed on 2026-12-09 | Alarm: roll back, stop |
 
-Rollback:
-- Steps 1 to 4: stop the service, restore the previous config and unit, start. To leave the test entirely: restore the kept binary too.
-- Step 5: stop the service, restore config and unit, start: the untouched state file reconnects the persona to its old record under its virtual MAC. Then forget the real-MAC device in the controller. If the old record was lost, restore the copy of the state directory.
+Rollback: stop the service, restore the previous config and unit, start; to leave the test entirely, restore the kept binary too.
 
 What rollback does not undo:
-- **B is sticky.** With synthetic devices the controller kept a declared MAC on the persona, and the port number, after the setting was removed; only forgetting the persona and adopting it again cleared it. So after steps 1 to 4 the real MACs stay attached to the personas until each is forgotten and re-adopted, which loses that persona's settings in the controller. Whether the real device's client record comes back by itself after a rollback is not known.
-- After step 5, whether the client record for the real MAC returns once the real-MAC device is forgotten is not known.
+- **B is sticky.** With synthetic devices the controller kept a declared MAC on the persona, and the port number, after the setting was removed; only forgetting the persona and adopting it again cleared it. So after steps 1 and 3 the real MACs stay declared on the personas until each is forgotten and re-adopted, which loses that persona's settings in the controller. Whether the real device's client record comes back by itself after a rollback is not known.
 - Alarm and system-log entries stay in the controller.
 
-Stop conditions, for the whole test: any alarm other than `CLIENT_IP_CONFLICT`; a persona leaving the connected state; a burst of 4xx/5xx; any write in the audit logs; any change to a device other than the two personas (the gateway and every other adopted device are read before and after). On `CLIENT_IP_CONFLICT`: record it, roll that step back, and go on only with the next variant as the table says.
+Stop conditions: `CLIENT_IP_CONFLICT` or any other new alarm (roll the step back at once and stop; no further step); a persona leaving the connected state; a burst of 4xx/5xx; any write in the audit logs; any change to a device other than the two personas.
 
-Not part of this test: any write to the switch, the access point or Mist; any change to the controller other than adopting or forgetting the two personas.
-
+Not part of this test: way A; any write to the switch, the access point or Mist; any change to the controller's configuration.

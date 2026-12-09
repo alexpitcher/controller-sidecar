@@ -117,6 +117,12 @@ telemetry:
   # Not observed on any controller. Sent only while the switch persona sees
   # the access point on a port.
   # ap_device_mac: true
+  # Off by default since issue #3: report the address Mist has for the access
+  # point, and follow it, instead of service.ap_ip. On a controller that also
+  # sees the real access point as a client this raised a high-severity
+  # "Device IP Address Conflict" alarm (docs/11, 2026-12-09). Isolated
+  # controllers do not show it.
+  # ap_address_from_source: true
 
 # Lab experiment (no default): what the controller shows per port. Values are not
 # known yet; try them and report what the UI offers.

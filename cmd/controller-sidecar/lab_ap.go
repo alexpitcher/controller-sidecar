@@ -417,6 +417,9 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		h.stop = func() { cancel(); <-done }
 		h.status, h.latest = poll.Status, poll.Latest
 	}
+	if !cfg.Telemetry.APAddressFromSource {
+		log.Printf("ap address: UniFi is told the configured address (service.ap_ip / -ap-ip); the address the source reports is not used unless telemetry.ap_address_from_source is set (issue #3)")
+	}
 	deviceIface := ""
 	if cfg.Telemetry.APDeviceMAC {
 		deviceIface, _ = model.NormalizeMAC(p.apMAC)
@@ -424,7 +427,7 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 	tel := &bridge.AP{
 		Snapshot: snapshot, Layout: emu.APLayout(p.persona), MaxAge: h.maxAge, Peer: p.peer, IP: p.ip,
 		Options: render.APOptions{VAPs: !o.NoVAP}, WLANIDs: startWLANIDs(ctx, cfg),
-		AssocStatePath: assocStatePath(o.StateDir, p.mac), DeviceMAC: deviceIface,
+		AssocStatePath: assocStatePath(o.StateDir, p.mac), DeviceMAC: deviceIface, FollowAddress: cfg.Telemetry.APAddressFromSource,
 		OnStale: func(stale bool, age time.Duration) {
 			log.Printf("ap telemetry stale=%v (snapshot age %s)", stale, age.Round(time.Second))
 		},

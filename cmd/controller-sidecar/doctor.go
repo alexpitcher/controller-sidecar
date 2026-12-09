@@ -225,7 +225,12 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 		report(personaAddress("switch", cfg.Service.DeviceIP, "", false, fromEnv, running["switch"], answered, metrics))
 	}
 	if _, ok := running["ap"]; ok || hasAP {
-		report(personaAddress("access point", cfg.Service.APIP, mistIP, hasAP, fromEnv, running["ap"], answered, metrics))
+		// the source's address counts only when the service is told to report it
+		follow := cfg.Telemetry.APAddressFromSource
+		if !follow {
+			mistIP = ""
+		}
+		report(personaAddress("access point", cfg.Service.APIP, mistIP, hasAP && follow, fromEnv, running["ap"], answered, metrics))
 	}
 
 	// the running service: the health port is the truth; systemd is only asked when it does not answer
