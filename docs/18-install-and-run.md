@@ -62,6 +62,13 @@ curl -s localhost:9109/healthz           # ok only while devices are CONNECTED a
 - You adopt the two pending devices once in the controller's UI. It then reports the switch's real ports, PoE, MAC table, LLDP neighbours, uptime and the AP's radios and clients (client insight is on; opt out with `telemetry.client_insights: false`).
 - A controller outage shows as UNREACHABLE and recovers on its own; a source outage shows as unknown, never as zero.
 
+## The address each device shows in UniFi
+
+- The access point shows the address Mist reports for it and follows it when it changes. `service.ap_ip` / `-ap-ip` is a fallback, shown only while Mist reports none.
+- Known behaviour: for about 10 seconds after every start the access point shows the fallback address, because the first inform is sent before Mist's first answer. Seen on UniFi Network 11.1.61 (docs/11, 2026-12-09): the controller took the change without an event or re-adoption.
+- The switch shows `service.device_ip` / `-device-ip`; it is not read from the switch.
+- `doctor` prints the address each one reports. It asks the running service where the address comes from and whether it is a documentation address (`sidecar_persona_address` on its `/metrics` page, which carries no address), so an address given on the service's command line is judged too, though doctor cannot print its value; when the service does not answer it judges the config and says so, and when neither holds the address it says it could not be checked.
+
 ## What it does not do
 No firmware, reboot or reset on anything. Writes to the CX and Mist exist only as the explicit, allowlisted tools (`cx-write`, `ap-write`, and `lab -cx-writes`); the service never writes.
 

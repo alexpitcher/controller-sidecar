@@ -880,3 +880,5 @@ Findings, not fixed here:
 1. `doctor` reads only the config file, so it cannot see `-ap-ip` / `-device-ip` given on the service's command line; for such an install it prints a note saying so and judges nothing. Items 5 and 6 used a config copy with a `service:` section.
 2. The controller shows the configured address for about 10 s after every start: the first inform goes out before Mist's first answer. No controller reaction was seen.
 3. The order of doctor's two secret-file OK lines differs between runs (present before this change).
+
+Follow-up (same day): the branch was rebased onto `next` (the 0.3.0-alpha line) after this run, so the commit tested here, `fe99301`, is not in the history that lands; its rebased form is `cf7c54e`. Finding 1 was then fixed: the service publishes where each persona's address comes from and whether it is a documentation address (`sidecar_persona_address` on `/metrics`, no address in it) and `doctor` judges that, saying so when it cannot. The rebased code and that fix have **not** been run in the lab; offline `make ci` only. Finding 2 is recorded as a known behaviour in docs/18. Finding 3 is left.

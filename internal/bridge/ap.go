@@ -44,6 +44,7 @@ type AP struct {
 	// first is true for the first one seen, differs when it is not the configured IP.
 	OnAddress func(first, differs bool)
 
+	addrMu sync.Mutex
 	liveIP string // the last address the source reported while fresh
 
 	lastWarn  string
@@ -117,9 +118,11 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 	if !res.Stale && res.VAPs != nil {
 		a.vaps.apply(res.VAPs)
 	}
-	if !res.Stale && snap.IP != "" && snap.IP != a.liveIP {
+	if prev, _ := a.Address(); !res.Stale && snap.IP != "" && (snap.IP != prev || a.liveIP == "") {
 		first := a.liveIP == ""
+		a.addrMu.Lock()
 		a.liveIP = snap.IP
+		a.addrMu.Unlock()
 		if a.OnAddress != nil {
 			a.OnAddress(first, snap.IP != a.IP)
 		}
@@ -181,10 +184,19 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 // the configured one until it has reported any. A stale source keeps the last
 // reported address: going back to the configured one would show an older value.
 func (a *AP) address() string {
+	ip, _ := a.Address()
+	return ip
+}
+
+// Address is what the AP reports as its own now, and whether the source reported
+// it (false: the configured one). Safe to call from another goroutine.
+func (a *AP) Address() (ip string, fromSource bool) {
+	a.addrMu.Lock()
+	defer a.addrMu.Unlock()
 	if a.liveIP != "" {
-		return a.liveIP
+		return a.liveIP, true
 	}
-	return a.IP
+	return a.IP, false
 }
 
 // uplinkTables builds the AP's if_table (its eth0, measured by Mist) and lldp_table

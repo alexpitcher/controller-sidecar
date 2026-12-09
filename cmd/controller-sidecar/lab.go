@@ -660,6 +660,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	reg := &obs.Registry{}
 	if !plan.noSwitch {
 		registerDevice(reg, "switch", e, plan.mac)
+		registerAddress(reg, "switch", func() (string, bool) { return o.IP, false })
 	}
 	if iw != nil {
 		registerIntent(reg, iw)
@@ -781,6 +782,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		defer ah.stop()
 		apLatest = ah.latest
 		registerDevice(reg, "ap", e, plan.ap.mac)
+		registerAddress(reg, "ap", ah.address)
 		registerAPView(reg, ah.latest, ah.client)
 		if ah.status != nil {
 			srcName := "mist"

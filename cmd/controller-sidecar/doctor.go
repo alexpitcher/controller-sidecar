@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -148,6 +150,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 		}
 	}
 
+	mistIP := "" // the access point's address as Mist reports it now
 	// switch
 	if cfg.Sources.AOSCX.Enabled {
 		s, err := newAOSCXSession(cfg)
@@ -171,7 +174,6 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 				}
 			}
 		}
-		report(personaAddress("switch", cfg.Service.DeviceIP, "", false, fromEnv))
 		if err != nil {
 			bad("cannot read the switch: "+humanize(err), "check the address and password, that the REST API is enabled on the right VRF, and that the certificate pin still matches (a replaced certificate needs a new pin: "+redo+")"+"")
 		}
@@ -201,7 +203,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 							ok("Mist token works; the access point (%s) is found and supported", mdl)
 							mistWriteRoleNote(ctx, cfg, note)
 						}
-						report(personaAddress("access point", cfg.Service.APIP, st.IP, true, fromEnv))
+						mistIP = st.IP
 					}
 				}
 				if !found {
@@ -212,6 +214,18 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 		if err != nil {
 			bad("cannot read Mist: "+humanize(err), "check the API token (it may have expired or lack access to the site) and that the cloud region is the one you log in to")
 		}
+	}
+
+	// the address each persona reports: what the running service says it sends when it
+	// answers, what the config would make it send otherwise
+	running, answered := serviceAddresses("http://" + metrics + "/metrics")
+	hasAP := cfg.Sources.Mist.Enabled && cfg.Sources.Mist.APMAC != ""
+	hasSwitch := cfg.Sources.AOSCX.Enabled || (cfg.Sources.Mist.Enabled && cfg.Sources.Mist.SwitchMAC != "")
+	if _, ok := running["switch"]; ok || hasSwitch {
+		report(personaAddress("switch", cfg.Service.DeviceIP, "", false, fromEnv, running["switch"], answered, metrics))
+	}
+	if _, ok := running["ap"]; ok || hasAP {
+		report(personaAddress("access point", cfg.Service.APIP, mistIP, hasAP, fromEnv, running["ap"], answered, metrics))
 	}
 
 	// the running service: the health port is the truth; systemd is only asked when it does not answer
@@ -254,34 +268,127 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 // an OK line or a warning with its fix, and optionally a note.
 type addressReport struct{ OK, Warn, Fix, Note string }
 
-// personaAddress works out which address a persona reports (the one the source
-// reports now when it has one, the configured one otherwise) and whether it can be
-// right. hasLive says the persona's source can report an address at all: the access
-// point's can, the switch's is not read. fromEnv picks the wording of the fix.
-func personaAddress(persona, configured, live string, hasLive, fromEnv bool) addressReport {
-	key, env := "service.device_ip", setup.EnvSwitchIP
-	if hasLive {
-		key, env = "service.ap_ip", setup.EnvMistAPIP
+// serviceAddress is what the running service says about the address one persona
+// reports: where it comes from and whether it is in a documentation range. The
+// service does not publish the address itself (no identifiers in metrics).
+type serviceAddress struct {
+	FromSource    bool
+	Documentation bool
+}
+
+var addressLine = regexp.MustCompile(`^` + addressMetric + `\{(.*)\} 1$`)
+var labelPair = regexp.MustCompile(`(\w+)="([^"]*)"`)
+
+// serviceAddresses reads that from the running service's metrics page, keyed
+// "switch" / "ap". answered is false when the page did not answer.
+func serviceAddresses(url string) (out map[string]*serviceAddress, answered bool) {
+	out = map[string]*serviceAddress{}
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Get(url)
+	if err != nil {
+		return out, false
 	}
-	fix := "set " + key + " in the config to the " + persona + "'s real address and restart the service"
-	if fromEnv {
-		fix = "set " + env + " to the " + persona + "'s real address and start the container again (`docker compose up -d`)"
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return out, false
+	}
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	for sc.Scan() {
+		m := addressLine.FindStringSubmatch(sc.Text())
+		if m == nil {
+			continue
+		}
+		l := map[string]string{}
+		for _, p := range labelPair.FindAllStringSubmatch(m[1], -1) {
+			l[p[1]] = p[2]
+		}
+		if l["device"] != "" {
+			out[l["device"]] = &serviceAddress{FromSource: l["origin"] == "source", Documentation: l["documentation"] == "true"}
+		}
+	}
+	return out, true
+}
+
+// personaAddress works out which address a persona reports and whether it can be
+// right. When the running service answered (running != nil) its own statement is
+// judged: that covers an address given on the service's command line, which the
+// config does not hold. Otherwise the config is judged: the address the source
+// reports now when it has one (hasLive: Mist's access point), the configured one if
+// not. When neither is known that is said, not passed over. fromEnv picks the
+// wording of the fix; answered and metrics describe the service's health port.
+func personaAddress(persona, configured, live string, hasLive, fromEnv bool, running *serviceAddress, answered bool, metrics string) addressReport {
+	key, env, flag := "service.device_ip", setup.EnvSwitchIP, "-device-ip"
+	if persona != "switch" {
+		key, env, flag = "service.ap_ip", setup.EnvMistAPIP, "-ap-ip"
+	}
+	configured = strings.TrimSpace(configured)
+	liveIP := ""
+	if ip := net.ParseIP(strings.TrimSpace(live)).To4(); ip != nil && !ip.IsUnspecified() {
+		liveIP = ip.String()
 	}
 	var r addressReport
-	reported, where := strings.TrimSpace(configured), "the configured "+key
-	if ip := net.ParseIP(strings.TrimSpace(live)).To4(); ip != nil && !ip.IsUnspecified() {
-		reported, where = ip.String(), "read from Mist now; "+key+" is used only when Mist reports none"
-		if config.IsDocumentationIP(configured) {
-			r.Note = key + " is " + strings.TrimSpace(configured) + ", an address reserved for documentation; it is not used while Mist reports the " + persona + "'s address"
+	// what is reported (an address, or words for one doctor cannot see), where it
+	// comes from, and whether it is a documentation address
+	var reported, where string
+	var doc, fromCommandLine, usesFallback bool
+	switch {
+	case running != nil && running.FromSource:
+		reported, doc = liveIP, running.Documentation
+		if reported == "" {
+			reported = "the address its source reports"
 		}
-	} else if hasLive {
-		where += "; Mist reports no address for it"
+		where = "the running service says so: read from the access point's source; " + key + " is a fallback, used only when the source reports none"
+	case running != nil:
+		usesFallback = true
+		reported, doc = configured, running.Documentation
+		where = "the running service says so: the configured " + key
+		// the service's address is not this config's when the config has none, or when
+		// the two disagree on being a documentation address: it was given as a flag
+		if configured == "" || config.IsDocumentationIP(configured) != doc {
+			fromCommandLine = true
+			reported = "an address that is not reserved for documentation"
+			if doc {
+				reported = "an address reserved for documentation"
+			}
+			where = "the running service says so: given to it as " + flag + " on its command line, not " + key + " from this config; doctor cannot see the value"
+		}
+		if hasLive {
+			where += "; the source has reported no address for it yet"
+		}
+	default:
+		usesFallback = liveIP == ""
+		reported, where = configured, "the configured "+key
+		if liveIP != "" {
+			reported, where = liveIP, "read from Mist now; "+key+" is a fallback, used only when Mist reports none"
+		} else if hasLive {
+			where += "; Mist reports no address for it"
+		}
+		doc = config.IsDocumentationIP(reported)
+		if reported != "" && answered {
+			where += "; the running service does not say what it sends (an older version), so this is what the config makes it send"
+		} else if reported != "" {
+			where += "; the running service did not answer on " + metrics + ", so this is what the config makes it send"
+		}
+	}
+	fix := "set " + key + " in the config to the " + persona + "'s real address and restart the service"
+	switch {
+	case fromCommandLine:
+		fix = "change " + flag + " on the service's command line (the systemd unit's ExecStart) to the " + persona + "'s real address, or remove it and set " + key + " in the config, then restart the service"
+	case fromEnv:
+		fix = "set " + env + " to the " + persona + "'s real address and start the container again (`docker compose up -d`)"
+	}
+	if !usesFallback && config.IsDocumentationIP(configured) {
+		r.Note = key + " is " + configured + ", an address reserved for documentation; it is not used while the source reports the " + persona + "'s address"
 	}
 	switch {
 	case reported == "":
-		r.Note = "the " + persona + " persona's address is not in this config (" + key + "), so it comes from the command line of the service"
-	case config.IsDocumentationIP(reported):
-		r.Warn = "the " + persona + " persona reports " + reported + " to UniFi (" + where + "): an address reserved for documentation, so UniFi shows an address the device does not have"
+		r.Warn = "the " + persona + " persona's address could NOT be checked: it is not in this config (" + key + "), so it is given as " + flag + " on the service's command line, and the running service did not answer on " + metrics + " to say what it sends"
+		if answered {
+			r.Warn = "the " + persona + " persona's address could NOT be checked: it is not in this config (" + key + ") and the running service does not say what it sends (an older version)"
+		}
+		r.Fix = "run doctor on the machine where the service runs, with -metrics-addr set to the service's -metrics-addr; or look at " + flag + " in the service's command line"
+	case doc:
+		r.Warn = "the " + persona + " persona reports " + reported + " to UniFi (" + where + "): UniFi shows an address in a range reserved for documentation, which the device does not have"
 		r.Fix = fix
 	default:
 		r.OK = "the " + persona + " persona reports " + reported + " to UniFi (" + where + ")"

@@ -339,6 +339,8 @@ type apHandles struct {
 	latest func() (model.APSnapshot, bool) // newest observation
 	client *mist.Client                    // nil when replaying
 	maxAge time.Duration                   // effective freshness limit (>= 3 poll intervals when polling)
+	// address is what the AP persona reports as its own now, and whether its source reported it
+	address func() (string, bool)
 }
 
 // attach adds the E7 to e and wires its telemetry.
@@ -437,11 +439,11 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		OnAddress: func(first, differs bool) {
 			switch {
 			case !first:
-				log.Printf("ap address: Mist reports a new address for the access point; UniFi is told the new one")
+				log.Printf("ap address: the source reports a new address for the access point; UniFi is told the new one")
 			case differs:
-				log.Printf("ap address: UniFi is told the address Mist reports, which is not the configured one (service.ap_ip / -ap-ip is used only when Mist reports none)")
+				log.Printf("ap address: UniFi is told the address the source reports, which is not the configured one (service.ap_ip / -ap-ip is a fallback, used only when the source reports none)")
 			default:
-				log.Printf("ap address: UniFi is told the address Mist reports (same as the configured one)")
+				log.Printf("ap address: UniFi is told the address the source reports (same as the configured one)")
 			}
 		},
 		OnWarnings: func(ws []string) {
@@ -450,6 +452,7 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 			}
 		},
 	}
+	h.address = tel.Address
 	if err := e.SetTelemetry(p.mac, tel); err != nil {
 		h.stop()
 		return nil, err
