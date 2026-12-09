@@ -846,3 +846,9 @@ No hardware run exists for this connector. The lab session and the home session 
 | Offline: `go test -race ./internal/snmpv2c/... ./internal/hp1910/...` and `go test -run HP1910 ./cmd/controller-sidecar` | **PASS** (not hardware) | Conformance suite for JE006A, JE007A, JE008A, JG538A and JG539A against a fake SNMP agent built from the RFCs; the persona is chosen from the pairing table; the fake received no PDU other than Get, GetNext and GetBulk. |
 
 What this does not show: that a real 1910 answers these objects, reports its product number over SNMP, numbers its interfaces in front-panel order, or adopts under the paired personas. See docs/31 "Hardware checklist" and V22 in docs/19.
+
+### 2026-12-09: issue #2, the access point persona reports the address Mist has for it (`fe99301`), offline only
+
+- Command: `make ci` on the session branch at `fe99301` (macOS, no controller, switch or Mist contacted).
+- Result: **PASS**. New tests: Mist's `ip` is carried into the snapshot and anything that is not an IPv4 address is unavailable (`internal/mist`); an observed address replaces the descriptor's `ip` in the inform payload (`internal/inform`); the bridge reports the configured address until the source reports one, then the source's, and keeps the last reported one when the source is stale (`internal/bridge`); `doctor`'s address line and documentation-range warning (`cmd/controller-sidecar`).
+- What this does **not** prove: anything about a controller. Whether UniFi Network accepts a changed `ip` on an already-adopted device without re-adoption or an event is **not observed**; a request with exact steps was sent to the lab test session (isolated 11.1.61 controller) and its result is recorded below when it arrives. Not run on the home bed.
