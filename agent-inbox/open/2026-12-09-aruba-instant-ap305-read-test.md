@@ -59,7 +59,7 @@ sources:
         ap_ip: "<AP address, exactly as show aps prints it, without any trailing *>"
 ```
 
-The password file holds the admin password on its first line. On a factory-default AP the manufacturer's guide gives that as the AP's serial number (Instant 8.5 and later): it is an identifier, so it lives only in that file and is never pasted. Certificate trust: the connector never disables checking; `pinned_cert_sha256` makes it accept exactly that one certificate, and the password is sent only after that check.
+The password file holds the admin password on its first line. **First run, 2026-12-09: the serial number and the lab's generated password were both refused over SSH (docs/11); use the password the lab coordinator confirms is in force, and make no further guesses.** On a factory-default AP the manufacturer's guide gives that as the AP's serial number (Instant 8.5 and later): it is an identifier, so it lives only in that file and is never pasted. Certificate trust: the connector never disables checking; `pinned_cert_sha256` makes it accept exactly that one certificate, and the password is sent only after that check.
 
 ## Steps
 

@@ -1148,3 +1148,24 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+f97268
 | Port panel | **PASS** | 26 ports: 1 to 24 copper with PoE capability, 25 and 26 SFP+ without link; 1 to 23 down; only port 24 flagged as uplink. |
 | Log and errors | **PASS** | No `aos-s:` line other than one login at start and one logout at stop; no 4xx/5xx from the switch; one inform 404 before adoption. Replies: `setparam` 2, `noop` 70. |
 | Clean-up | done | Persona forgotten on the controller. |
+
+### 2026-12-09: lab AP-305 (Instant mode), `aruba-instant` read test, build `0.3.0-alpha.1+f972688`: stopped at sign-in, connector not exercised
+
+Reported by the lab test session, following `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md`. The lab owner confirmed the test in that session; the AP had been factory-reset by him earlier the same day. Nothing was changed on the AP (none of C1 to C4), nothing was adopted, and the sidecar sent the AP nothing.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| 1. Sign in over SSH, `show version` | **FAIL** (stop condition: login refused) | Two sign-ins as `admin`, one with the serial number read off the label, one with the lab's generated password: both `Permission denied (password)`. The only prompt was SSH's password prompt: no forced password change, no country-code prompt, no command prompt. `show version` was not run, so the software build is **not observed**. No further attempts. |
+| 2. Certificate fingerprint on 4343 | **PASS** | A fingerprint was returned, the same twice. TLS 1.3, `TLS_AES_256_GCM_SHA384`, ECDH P-256; an RSA 2048 certificate from an Aruba Instant issuer. |
+| 3 to 8 | **not observed** | |
+
+Also observed: TCP 22, 80, 443 and 4343 answer; SSH needs no legacy options (ED25519 host key, password method only).
+
+What this does and does not show:
+
+- The manufacturer's statement that a factory-default Instant AP signs in as `admin` with its serial number (Instant 8.5 and later) **did not hold on this unit as it stood.** Why is not known: a build before 8.5 (documented default password `admin`), an incomplete reset, or configuration received since the reset (Activate, Central, or an Instant cluster on the same VLAN) are all possible and none was checked.
+- Port 4343 answering TLS says an HTTPS service is there; it does not say the REST API is enabled.
+- Nothing about the connector, the parsers or the persona was tested. docs/19 V19 to V21 are unchanged: NOT RUN.
+
+The lab session has asked its coordinator for the password in force and restarts from step 1 when it has one.
+

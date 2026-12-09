@@ -128,7 +128,7 @@ Everything. In particular:
 
 ## Hardware checklist
 
-The request for the lab's AP-305 in Instant mode, with the changes the AP needs first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md`. A factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off (HPE's Instant user guide and REST API guide; not observed).
+The request for the lab's AP-305 in Instant mode, with the changes the AP needs first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md`. A factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off (HPE's Instant user guide and REST API guide). On the lab's AP-305 the serial number was refused as the password on 2026-12-09, for a reason not yet known (docs/11); the rest is not observed.
 
 Read-only. Stop conditions: the UniFi controller is not the isolated one; any write-shaped request in the device's own log; a burst of 4xx or 5xx; an identifier about to reach Git.
 
