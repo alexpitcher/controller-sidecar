@@ -38,6 +38,7 @@ Start with the [project README](../README.md). The numbers are historical filing
 |---|---|
 | [23-connector-architecture](23-connector-architecture.md) | The contract between a vendor and the core |
 | [25-adding-a-connector](25-adding-a-connector.md) | Adding a switch or access point vendor |
+| [28-nokia-beacon-exploration](28-nokia-beacon-exploration.md) | Paper study: could the Nokia Beacon 2 and Beacon 3 be supported (nothing tested) |
 | [06-connectors](06-connectors.md) | The original read-only connector contracts |
 
 ## Project record
