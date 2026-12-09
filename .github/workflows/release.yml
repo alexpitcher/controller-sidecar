@@ -20,9 +20,16 @@ jobs:
           go-version-file: go.mod
       - run: make ci
       - name: Build
-        run: make dist VERSION=${{ github.ref_name }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: make dist VERSION="${TAG#v}"   # the binary reports 0.2.0, like the image, not v0.2.0
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/* --title "${{ github.ref_name }}" --generate-notes
+          # A tag with a pre-release part (v0.2.0-alpha.1) is published as a pre-release,
+          # so it never becomes the repository's "Latest" release.
+          pre=""
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" dist/* --title "controller-sidecar ${TAG#v}" --generate-notes $pre
