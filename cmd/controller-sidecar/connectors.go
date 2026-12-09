@@ -10,6 +10,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/aoss"
 	"github.com/alexpitcher/controller-sidecar/internal/aruba"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
+	"github.com/alexpitcher/controller-sidecar/internal/hp1910"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
@@ -20,6 +21,7 @@ func init() {
 	connector.RegisterSwitch("aoscx", newAOSCXReader)
 	connector.RegisterSwitch("mist-switch", newMistSwitchReader)
 	connector.RegisterSwitch(aoss.VendorName, newAOSSReader)
+	connector.RegisterSwitch("hp1910", newHP1910Reader)
 	connector.RegisterAP("mist-ap", newMistAPReader)
 	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
 	connector.RegisterAP("aruba-instant", newArubaInstantReader)
@@ -122,6 +124,20 @@ func newAOSSReader(_ context.Context, s connector.Settings) (connector.SwitchRea
 		return nil, err
 	}
 	return &aoss.Reader{S: sess, Clients: s["client_insight"] != "false"}, nil
+}
+
+// newHP1910Reader: settings.address (host or host:port, SNMP over UDP) and the
+// SNMPv2c read community as the first line of the credential_ref file;
+// optional settings.model (HPE product number) and settings.client_tables=true
+// (report the MAC table and LLDP neighbours).
+func newHP1910Reader(_ context.Context, s connector.Settings) (connector.SwitchReader, error) {
+	if err := need(s, "address"); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(s["secret"]) == "" {
+		return nil, errors.New("missing the SNMP read community: set credential_ref to a file holding it")
+	}
+	return hp1910.New(hp1910.Options{Address: s["address"], Community: strings.TrimSpace(s["secret"]), Model: s["model"], Clients: s["client_tables"] == "true"})
 }
 
 func mistClient(s connector.Settings) (*mist.Client, error) {

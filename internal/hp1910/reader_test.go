@@ -1,0 +1,304 @@
+package hp1910_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
+	"github.com/alexpitcher/controller-sidecar/internal/connector/conformance"
+	"github.com/alexpitcher/controller-sidecar/internal/hp1910"
+	"github.com/alexpitcher/controller-sidecar/internal/hp1910/hp1910test"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
+)
+
+func TestReaderPassesTheConnectorSuite(t *testing.T) {
+	for _, number := range hp1910.Products() {
+		t.Run(number, func(t *testing.T) {
+			conformance.RunSwitch(t, func(t *testing.T) connector.SwitchReader {
+				return hp1910test.New(t, number).Reader(t)
+			})
+		})
+	}
+}
+
+func TestIdentifyReportsTheDocumentedLayout(t *testing.T) {
+	for number, want := range map[string]struct {
+		access, uplinks int
+		accessMbps      int64
+		poe             bool
+	}{
+		"JG538A": {24, 2, 100, false},
+		"JG539A": {24, 2, 100, true},
+		"JE006A": {24, 4, 1000, false},
+		"JE007A": {24, 4, 1000, true},
+		"JE008A": {24, 4, 1000, true},
+	} {
+		f := hp1910test.New(t, number)
+		id, err := f.Reader(t).Identify(context.Background())
+		if err != nil {
+			t.Fatalf("%s: %v", number, err)
+		}
+		var access, uplinks int
+		for _, p := range id.Layout {
+			if p.Kind == model.KindUplink {
+				uplinks++
+			} else {
+				access++
+			}
+		}
+		if access != want.access || uplinks != want.uplinks || id.Layout[0].CapableMbps != want.accessMbps || id.Layout[len(id.Layout)-1].CapableMbps != 1000 {
+			t.Errorf("%s: %d access + %d uplinks, first %+v", number, access, uplinks, id.Layout[0])
+		}
+		if id.SKU != number || id.PoE == nil || *id.PoE != want.poe {
+			t.Errorf("%s: SKU %q PoE %v", number, id.SKU, id.PoE)
+		}
+		if id.Layout[0].NativeID == "" || strings.HasPrefix(id.Layout[0].NativeID, "virtual") {
+			t.Errorf("%s: first port %q", number, id.Layout[0].NativeID)
+		}
+		if f.NonReadPDUs() != 0 {
+			t.Errorf("%s: the reader sent something other than a read", number)
+		}
+	}
+}
+
+func TestTheModelIsNeverGuessed(t *testing.T) {
+	ctx := context.Background()
+	// the device does not say what it is: refused until the operator names it
+	f := hp1910test.New(t, "JG538A")
+	f.DeleteTree("1.3.6.1.2.1.47")
+	r := f.Reader(t)
+	if _, err := r.Identify(ctx); err == nil || !strings.Contains(err.Error(), "settings.model") {
+		t.Fatalf("want a request for settings.model, got %v", err)
+	}
+	r.Model = "jg538a"
+	if id, err := r.Identify(ctx); err != nil || id.SKU != "JG538A" {
+		t.Fatalf("%v %+v", err, id)
+	}
+	// the operator's model contradicts the device
+	r = hp1910test.New(t, "JG538A").Reader(t)
+	r.Model = "JE006A"
+	if _, err := r.Identify(ctx); err == nil {
+		t.Fatal("a configured model the device contradicts must be refused")
+	}
+	// a product number that is not a supported 1910-24
+	f = hp1910test.New(t, "JG538A")
+	f.Str("1.3.6.1.2.1.47.1.1.1.1.13.1", "Some Other Switch JG540A")
+	if _, err := f.Reader(t).Identify(ctx); err == nil || !strings.Contains(err.Error(), "JG540A") {
+		t.Fatalf("want JG540A refused, got %v", err)
+	}
+	// the right model with the wrong number of Ethernet interfaces
+	f = hp1910test.New(t, "JG538A")
+	f.Int("1.3.6.1.2.1.2.2.1.3.200", 6)
+	if _, err := f.Reader(t).Identify(ctx); !errors.Is(err, hp1910.ErrLayoutMismatch) {
+		t.Fatalf("want hp1910.ErrLayoutMismatch, got %v", err)
+	}
+}
+
+func TestFetchReportsWhatTheSwitchSaysAndNothingElse(t *testing.T) {
+	f := hp1910test.New(t, "JG538A")
+	f.Str("1.3.6.1.2.1.31.1.1.1.18.11", " printer ")
+	f.Int("1.3.6.1.2.1.10.7.2.1.19.14", 2)            // port 4: half duplex
+	f.Int("1.3.6.1.2.1.26.5.1.1.1.14.1", 2)           // port 4: autonegotiation off
+	f.Gauge("1.3.6.1.2.1.17.7.1.4.5.1.1.4", 20)       // port 4: PVID 20
+	f.Int("1.3.6.1.2.1.2.2.1.8.15", 5)                // port 5: dormant
+	f.DeleteTree("1.3.6.1.2.1.31.1.1.1.6.16")         // port 6: no 64-bit octet counter
+	f.DeleteTree("1.3.6.1.2.1.2.2.1.14.17")           // port 7: no error counter
+	f.DeleteTree("1.3.6.1.2.1.31.1.1.1.2.18")         // port 8: no multicast packet counter
+	f.DeleteTree("1.3.6.1.2.1.2.2.1.8.19")            // port 9: missing from the status table
+	f.Counter64("1.3.6.1.2.1.31.1.1.1.6.20", 1<<64-1) // port 10: a counter too large for the model
+	f.DeleteTree("1.3.6.1.2.1.2.2.1.10.20")           // ... and no 32-bit one
+	r := f.Reader(t)
+	snap, err := r.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Hostname != "lab-1910" || snap.Source != "hp1910-live" {
+		t.Errorf("hostname %q source %q", snap.Hostname, snap.Source)
+	}
+	if up, ok := snap.UptimeSec.Get(); !ok || up != 1234 {
+		t.Errorf("uptime %v %v", up, ok)
+	}
+	if snap.CPUPct.Known() || snap.MemPct.Known() || snap.PoEBudgetW.Known() || snap.MACsKnown || snap.NeighborsKnown {
+		t.Error("something that was never read is reported as known")
+	}
+	if len(snap.Ports) != 26 {
+		t.Fatalf("%d ports", len(snap.Ports))
+	}
+	p := snap.Ports
+	if p[0].NativeID != "Ethernet1/0/1" || p[0].Description != "printer" || p[0].Kind != model.KindAccess || p[25].Kind != model.KindUplink || p[25].NativeID != "GigabitEthernet1/0/26" {
+		t.Errorf("port 1 %+v, port 26 %q %s", p[0], p[25].NativeID, p[25].Kind)
+	}
+	if v, _ := p[0].SpeedMbps.Get(); v != 100 {
+		t.Errorf("port 1 speed %d", v)
+	}
+	if v, _ := p[24].SpeedMbps.Get(); v != 1000 {
+		t.Errorf("port 25 speed %d", v)
+	}
+	if v, ok := p[0].RxBytes.Get(); !ok || v != 5_000_000_000 {
+		t.Errorf("port 1 rx bytes %d: the 64-bit counter must win", v)
+	}
+	if v, ok := p[0].RxPackets.Get(); !ok || v != 13 {
+		t.Errorf("port 1 rx packets %d, want unicast + multicast + broadcast", v)
+	}
+	if v, _ := p[0].TxDropped.Get(); v != 5 {
+		t.Errorf("port 1 tx dropped %d", v)
+	}
+	if p[0].PoE != nil {
+		t.Error("a model without PoE must report no PoE data source")
+	}
+	// link down: no speed, no duplex; admin down is its own fact
+	if up, ok := p[1].LinkUp.Get(); !ok || up || p[1].SpeedMbps.Known() || p[1].FullDuplex.Known() {
+		t.Errorf("port 2 %+v", p[1])
+	}
+	if adm, ok := p[2].AdminUp.Get(); !ok || adm {
+		t.Errorf("port 3 admin %v %v", adm, ok)
+	}
+	if fd, ok := p[3].FullDuplex.Get(); !ok || fd {
+		t.Errorf("port 4 duplex %v %v", fd, ok)
+	}
+	if an, ok := p[3].Autoneg.Get(); !ok || an || p[3].NativeVLAN != 20 || p[0].NativeVLAN != 1 {
+		t.Errorf("port 4 autoneg %v %v vlan %d", an, ok, p[3].NativeVLAN)
+	}
+	if p[4].LinkUp.Known() {
+		t.Error("port 5 is dormant: neither up nor down")
+	}
+	if v, ok := p[5].RxBytes.Get(); !ok || v != 1005 {
+		t.Errorf("port 6 rx bytes %d: want the 32-bit counter when there is no 64-bit one", v)
+	}
+	if p[6].RxErrors.Known() || !p[6].TxErrors.Known() {
+		t.Error("port 7: a counter the switch does not have must be unavailable, not zero")
+	}
+	if p[7].RxPackets.Known() {
+		t.Error("port 8: a packet total with a part missing must be unavailable")
+	}
+	if p[8].LinkUp.Known() || p[8].SpeedMbps.Known() {
+		t.Error("port 9: missing from the poll must be unavailable, not down")
+	}
+	if p[9].RxBytes.Known() {
+		t.Error("port 10: a counter that does not fit must be unavailable")
+	}
+	if f.NonReadPDUs() != 0 {
+		t.Error("the reader sent something other than a read")
+	}
+}
+
+func TestPoEIsReportedOnlyWhenItsPortsCanBeMatched(t *testing.T) {
+	f := hp1910test.New(t, "JG539A")
+	f.AddPoE(true)
+	snap, err := f.Reader(t).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st0, _ := snap.Ports[0].PoE.Status.Get()
+	st1, _ := snap.Ports[1].PoE.Status.Get()
+	if st0 != "delivering" || st1 != "searching" || snap.Ports[0].PoE.DrawnWatts.Known() {
+		t.Errorf("port 1 %q port 2 %q", st0, st1)
+	}
+	if snap.Ports[24].PoE != nil {
+		t.Error("an uplink with no PoE row must have no PoE")
+	}
+	if w, ok := snap.PoEBudgetW.Get(); !ok || w != 180 {
+		t.Errorf("budget %v %v", w, ok)
+	}
+
+	// port numbers that are positions, not interface numbers: not guessed at
+	f = hp1910test.New(t, "JG539A")
+	f.AddPoE(false)
+	r := f.Reader(t)
+	if snap, err = r.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if snap.Ports[0].PoE != nil || len(r.Partial()) != 1 {
+		t.Errorf("PoE %+v, notes %v", snap.Ports[0].PoE, r.Partial())
+	}
+
+	// no PoE MIB at all
+	r = hp1910test.New(t, "JG539A").Reader(t)
+	if snap, err = r.Fetch(context.Background()); err != nil || snap.Ports[0].PoE != nil || snap.PoEBudgetW.Known() || len(r.Partial()) != 1 {
+		t.Errorf("%v PoE %+v notes %v", err, snap.Ports[0].PoE, r.Partial())
+	}
+}
+
+func TestClientTablesAreOptInAndNeverInvented(t *testing.T) {
+	ctx := context.Background()
+	f := hp1910test.New(t, "JG538A")
+	f.AddClients()
+	r := f.Reader(t)
+	snap, err := r.Fetch(ctx)
+	if err != nil || snap.MACsKnown || snap.NeighborsKnown || len(snap.MACs)+len(snap.Neighbors) != 0 {
+		t.Fatalf("client tables must stay unread unless asked for: %v %+v", err, snap.MACs)
+	}
+	r.Clients = true
+	if snap, err = r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []model.MACEntry{
+		{Port: "Ethernet1/0/1", MAC: "02:00:00:00:00:01", VLAN: 1},
+		{Port: "Ethernet1/0/4", MAC: "02:00:00:00:00:02", VLAN: 20, Static: true},
+	}
+	if !snap.MACsKnown || len(snap.MACs) != 2 || snap.MACs[0] != want[0] || snap.MACs[1] != want[1] {
+		t.Errorf("MACs %+v", snap.MACs)
+	}
+	if !snap.NeighborsKnown || len(snap.Neighbors) != 1 {
+		t.Fatalf("neighbours %+v", snap.Neighbors)
+	}
+	n := snap.Neighbors[0]
+	if n.Port != "Ethernet1/0/1" || n.ChassisID != "02:00:00:00:00:aa" || n.PortID != "eth0" || n.Name != "neighbour" || len(n.MgmtIPs) != 1 || n.MgmtIPs[0] != "192.0.2.9" {
+		t.Errorf("neighbour %+v", n)
+	}
+	if len(r.Partial()) != 2 {
+		t.Errorf("want a note for the skipped address and one for the unmatched neighbour: %v", r.Partial())
+	}
+
+	// a switch with neither table: unknown, not empty
+	r = hp1910test.New(t, "JG538A").Reader(t)
+	r.Clients = true
+	if snap, err = r.Fetch(ctx); err != nil || snap.MACsKnown || snap.NeighborsKnown {
+		t.Errorf("%v known %v %v", err, snap.MACsKnown, snap.NeighborsKnown)
+	}
+
+	// a forwarding database with no VLAN map: not reported with an invented VLAN
+	f = hp1910test.New(t, "JG538A")
+	f.AddClients()
+	f.DeleteTree("1.3.6.1.2.1.17.7.1.4.2")
+	r = f.Reader(t)
+	r.Clients = true
+	if snap, err = r.Fetch(ctx); err != nil || snap.MACsKnown || len(snap.MACs) != 0 {
+		t.Errorf("%v %+v", err, snap.MACs)
+	}
+
+	// a client table that times out does not fail the poll and is not "empty"
+	f = hp1910test.New(t, "JG538A")
+	f.AddClients()
+	f.SilenceTree("1.0.8802")
+	r = f.Reader(t)
+	r.Clients = true
+	if snap, err = r.Fetch(ctx); err != nil || snap.MACsKnown || snap.NeighborsKnown || len(snap.Ports) != 26 {
+		t.Errorf("%v known %v %v", err, snap.MACsKnown, snap.NeighborsKnown)
+	}
+}
+
+func TestAnUnreadableSwitchIsAnErrorNotASnapshot(t *testing.T) {
+	ctx := context.Background()
+	f := hp1910test.New(t, "JG538A")
+	r := f.Reader(t)
+	if _, err := r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.SilenceTree("1.3.6.1.2.1.2.2.1.14") // one table stops answering
+	if snap, err := r.Fetch(ctx); err == nil {
+		t.Fatalf("a table that cannot be read must fail the poll, got %d ports", len(snap.Ports))
+	}
+	f.SilenceTree("")
+	f.Silence(true)
+	if _, err := r.Fetch(ctx); err == nil {
+		t.Fatal("a silent switch must fail the poll")
+	}
+	f.Silence(false)
+	f.DeleteTree("1.3.6.1.2.1.2.2.1.8") // a MIB view that hides the interface table
+	if _, err := r.Fetch(ctx); err == nil {
+		t.Fatal("no interface status at all must fail the poll, not report every port unknown")
+	}
+}

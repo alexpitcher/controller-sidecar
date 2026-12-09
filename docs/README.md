@@ -43,6 +43,7 @@ Start with the [project README](../README.md). The numbers are historical filing
 | [29-aruba-os-switch](29-aruba-os-switch.md) | The ArubaOS-Switch (Aruba 2530) connector: sources, what it reads, configuration, what is unverified |
 | [30-aruba-access-points](30-aruba-access-points.md) | Aruba access points on ArubaOS 8 (Instant and controller-managed): what is read, from where, and what is unverified |
 | [06-connectors](06-connectors.md) | The original read-only connector contracts |
+| [31-hp1910](31-hp1910.md) | The HP 1910-24 connector (SNMP, read-only). Unverified: built from documentation, never run on a device |
 
 ## Project record
 

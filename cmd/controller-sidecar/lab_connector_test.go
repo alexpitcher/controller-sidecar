@@ -13,7 +13,9 @@ import (
 
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/connector/conformance"
+	"github.com/alexpitcher/controller-sidecar/internal/hp1910/hp1910test"
 	"github.com/alexpitcher/controller-sidecar/internal/obs"
+	"github.com/alexpitcher/controller-sidecar/internal/render"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
 
@@ -217,5 +219,66 @@ func TestMistAPWritersComeFromTheRegistryAndOnlyWhatWasAsked(t *testing.T) {
 	}
 	if s := (connector.Settings{"allow": "led, radio"}); !s.Allowed("led") || !s.Allowed("radio") || s.Allowed("wlan") {
 		t.Fatal("Allowed must match exactly the listed capabilities")
+	}
+}
+
+// The HP 1910 connector is chosen from config alone, and the product number it
+// reads selects the persona the pairing table names (not a capability guess).
+func TestHP1910IsSelectedFromConfigAndPairedByProductNumber(t *testing.T) {
+	for number, wantCode := range map[string]string{"JG538A": "US24PRO2", "JG539A": "USLP24P", "JE006A": "USWED73", "JE007A": "USWED72", "JE008A": "USWED72"} {
+		t.Run(number, func(t *testing.T) {
+			f := hp1910test.New(t, number)
+			b, err := os.ReadFile("../../config.lab.example.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			src := string(b)
+			a, z := strings.Index(src, "sources:"), strings.Index(src, "polling:")
+			dir := t.TempDir()
+			cred := filepath.Join(dir, "community")
+			if err := os.WriteFile(cred, []byte(hp1910test.Community+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			src = src[:a] + "sources:\n  devices:\n    - type: hp1910\n      enabled: true\n      credential_ref: \"file:" + cred + "\"\n      settings:\n        address: \"" + f.Addr() + "\"\n" + src[z:]
+			src = strings.Replace(src, `unifi_model: "EAV-XG-24-PoE"`, `unifi_model: "auto"`, 1)
+			src = strings.Replace(src, `"1/1/25"`, `"GigabitEthernet1/0/25"`, 1) // the uplink, in the 1910's own naming
+			o := goodOpts(t)
+			o.FixturePath, o.MapPath = "", ""
+			o.ConfigPath = filepath.Join(dir, "config.yaml")
+			if err := os.WriteFile(o.ConfigPath, []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			o.LiveSwitch, o.AckReadOnly = "hp1910", true
+			plan, err := planLab(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer plan.reader.Close(context.Background())
+			if plan.reader.Vendor() != "hp1910" || plan.persona.ModelCode != wantCode || len(plan.pm.Ports) != len(plan.layout) {
+				t.Fatalf("vendor %s persona %s (%s), %d of %d ports mapped", plan.reader.Vendor(), plan.persona.Name, plan.persona.ModelCode, len(plan.pm.Ports), len(plan.layout))
+			}
+			// what it reads renders onto the persona: every real port has a row,
+			// and nothing is left over or dropped
+			snap, err := plan.reader.Fetch(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := render.Switch(snap, plan.pm, time.Now(), time.Minute)
+			var up int
+			for _, row := range res.Rows {
+				if row["up"] == true {
+					up++
+				}
+			}
+			if len(res.Unmapped) != 0 || len(res.Dropped) != 0 || up != 23 {
+				t.Fatalf("rendered %d rows, %d up (want 23), unmapped %v, dropped %v", len(res.Rows), up, res.Unmapped, res.Dropped)
+			}
+			if f.NonReadPDUs() != 0 {
+				t.Fatal("something other than a read reached the switch")
+			}
+		})
+	}
+	if _, err := connector.NewSwitch(context.Background(), "hp1910", connector.Settings{"address": "192.0.2.10"}); err == nil || !strings.Contains(err.Error(), "community") {
+		t.Fatalf("a missing community must be named: %v", err)
 	}
 }
