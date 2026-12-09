@@ -40,6 +40,7 @@ Start with the [project README](../README.md). The numbers are historical filing
 | [25-adding-a-connector](25-adding-a-connector.md) | Adding a switch or access point vendor |
 | [28-nokia-beacon-exploration](28-nokia-beacon-exploration.md) | Paper study: how the Nokia Beacon 2 and Beacon 3 could be supported, and the path to building (nothing tested) |
 | [32-nokia-beacon-test-pack](32-nokia-beacon-test-pack.md) | Self-contained read-only test pack for a Nokia Beacon owner's assistant to run and return (request shapes unverified) |
+| [33-hp1910-test-pack](33-hp1910-test-pack.md) | Self-contained read-only test pack for an HP 1910 owner's assistant: SNMP reads, and optionally the output of `display` commands (never run on a 1910) |
 | [29-aruba-os-switch](29-aruba-os-switch.md) | The ArubaOS-Switch (Aruba 2530) connector: sources, what it reads, configuration, what is unverified |
 | [30-aruba-access-points](30-aruba-access-points.md) | Aruba access points on ArubaOS 8 (Instant and controller-managed): what is read, from where, and what is unverified |
 | [06-connectors](06-connectors.md) | The original read-only connector contracts |
