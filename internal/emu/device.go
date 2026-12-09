@@ -146,8 +146,12 @@ type device struct {
 	// consecutive informs answered with it, and lastStatusLog the time the
 	// status was last written to the log -- a long run is relogged on the
 	// informStatusHeartbeat interval so a stuck device stays visible.
-	lastStatus    int
-	statusRun     int
+	lastStatus int
+	statusRun  int
+	// statusNoted: this inform got an HTTP status (controller-sidecar). An
+	// inform that fails without one (a timeout, a refused connection) ends the
+	// run of equal statuses, so a streak is never counted across an outage.
+	statusNoted   bool
 	lastStatusLog time.Time
 	statusStart   time.Time // when the current run of one status began
 

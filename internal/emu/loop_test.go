@@ -467,3 +467,38 @@ func TestInformHeartbeatReportsTheWholeRunLength(t *testing.T) {
 		t.Fatalf("want the whole run length 5m0s:\n%s", logs.String())
 	}
 }
+
+// An inform that gets no HTTP answer ends the run of equal statuses: after an
+// outage the count starts again instead of claiming an unbroken streak (seen
+// on a real install: "still HTTP 200 (94 in a row, 38m38s)" across a four
+// minute outage).
+func TestAnOutageEndsTheInformStatusStreak(t *testing.T) {
+	var logs lockedBuffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	d, err := newDevice(ugwSpec(), "http://127.0.0.1:1/inform")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		d.noteStatus(200)
+		d.noteResult(true)
+	}
+	d.noteResult(false) // a timeout: no status at all
+	d.noteStatus(200)
+	d.noteResult(true)
+	d.mu.Lock()
+	run := d.statusRun
+	d.mu.Unlock()
+	if run != 1 {
+		t.Fatalf("the streak is %d after an outage, want 1", run)
+	}
+	// a failure that did have a status (a 500) keeps its own run and is not relogged each time
+	for i := 0; i < 3; i++ {
+		d.noteStatus(500)
+		d.noteResult(false)
+	}
+	if n := strings.Count(logs.String(), "HTTP 500"); n != 1 {
+		t.Fatalf("HTTP 500 logged %d times, want once:\n%s", n, logs.String())
+	}
+}

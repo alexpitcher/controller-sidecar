@@ -77,6 +77,7 @@ var informStatusHeartbeat = 60 * time.Second
 func (d *device) noteStatus(status int) {
 	now := time.Now()
 	d.mu.Lock()
+	d.statusNoted = true
 	prev, run := d.lastStatus, d.statusRun
 	if status == d.lastStatus {
 		d.statusRun++
@@ -308,6 +309,10 @@ type Reach struct {
 func (d *device) noteResult(ok bool) {
 	now := time.Now()
 	d.mu.Lock()
+	if !d.statusNoted && !ok {
+		d.lastStatus, d.statusRun = 0, 0 // no answer at all: the run of equal statuses is over
+	}
+	d.statusNoted = false
 	if ok {
 		recovered := d.failStreak >= UnreachableAfter
 		d.failStreak = 0

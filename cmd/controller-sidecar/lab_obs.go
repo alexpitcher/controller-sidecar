@@ -6,6 +6,7 @@ package main
 // SSIDs, client data or URLs.
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
@@ -41,6 +42,14 @@ func effectiveState(e *emu.Emu, mac string, st emu.DeviceState) string {
 		return "UNREACHABLE"
 	}
 	return st.String()
+}
+
+// stateLine is the periodic "state=" log line. It uses the effective state, so
+// it does not go on saying CONNECTED while the controller is not answering.
+func stateLine(e *emu.Emu, mac string) string {
+	st, _ := e.State(mac)
+	counts, _ := e.CommandCounts(mac)
+	return fmt.Sprintf("state=%s controller replies=%v", effectiveState(e, mac, st), counts)
 }
 
 // registerDevice exposes adoption state (one-hot) and controller reply counts.

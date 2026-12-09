@@ -265,6 +265,10 @@ func TestEffectiveStateShowsUnreachableController(t *testing.T) {
 	for time.Now().Before(deadline) {
 		st, _ := e.State(mac)
 		if effectiveState(e, mac, st) == "UNREACHABLE" {
+			// the periodic log line must say so too, not the adoption state
+			if l := stateLine(e, mac); !strings.HasPrefix(l, "state=UNREACHABLE ") {
+				t.Fatalf("the state line says %q while the controller is unreachable", l)
+			}
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

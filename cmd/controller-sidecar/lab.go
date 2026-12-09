@@ -935,9 +935,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		case <-sample.C:
 			sampleAll()
 		case <-tick.C:
-			st, _ := e.State(main)
-			counts, _ := e.CommandCounts(main)
-			log.Printf("state=%s controller replies=%v", st, counts)
+			log.Print(stateLine(e, main))
 		}
 	}
 }

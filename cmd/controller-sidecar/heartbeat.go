@@ -29,7 +29,7 @@ func heartbeat(ctx context.Context, e *emu.Emu, swMAC string, apOnly bool, iw *i
 		}
 		var parts []string
 		if st, ok := e.State(swMAC); ok {
-			parts = append(parts, label+fmt.Sprint(st))
+			parts = append(parts, label+effectiveState(e, swMAC, st))
 		}
 		if c, ok := e.CommandCounts(swMAC); ok && len(c) > 0 {
 			parts = append(parts, "controller="+fmtCounts(c))
