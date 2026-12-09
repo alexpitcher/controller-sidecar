@@ -337,3 +337,51 @@ func TestOtherConnectorTypesKeepTheirSettings(t *testing.T) {
 		t.Fatalf("a device of another type must not fill the built-in slots: %+v", c.Sources)
 	}
 }
+
+// D-126: a persona uses the real device's MAC only when the operator says so.
+func TestPersonaIdentityRules(t *testing.T) {
+	base := strings.Replace(exampleBytes(t), "mode: research", "mode: lab", 1)
+	with := func(sw, ap string) string {
+		c := strings.Replace(base, "    unifi_model: \"auto\"   # chosen from the switch", sw+"    unifi_model: \"auto\"   # chosen from the switch", 1)
+		return strings.Replace(c, "    unifi_model: \"auto\"   # chosen from the AP", ap+"    unifi_model: \"auto\"   # chosen from the AP", 1)
+	}
+	cfg, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.SwitchDeviceMAC(); ok {
+		t.Error("the default identity must be virtual")
+	}
+	if _, ok := cfg.APDeviceMAC(); ok {
+		t.Error("the default identity must be virtual")
+	}
+	cfg, err = Parse([]byte(with("    identity: device\n    device_mac: \"00-11-22-33-44-55\"\n", "    identity: device\n    device_mac: \"00:1b:44:11:3a:b7\"\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, ok := cfg.SwitchDeviceMAC(); !ok || m != "00:11:22:33:44:55" {
+		t.Errorf("switch: %q %v", m, ok)
+	}
+	if m, ok := cfg.APDeviceMAC(); !ok || m != "00:1b:44:11:3a:b7" {
+		t.Errorf("ap: %q %v", m, ok)
+	}
+	for name, tc := range map[string]struct{ sw, ap, want string }{
+		"unknown mode":         {"    identity: real\n", "", "\"virtual\" or \"device\""},
+		"device without a MAC": {"    identity: device\n", "", "needs the real device's MAC"},
+		"MAC without device":   {"    device_mac: \"00:11:22:33:44:55\"\n", "", "does nothing without"},
+		"group address":        {"    identity: device\n    device_mac: \"01:00:5e:00:00:01\"\n", "", "unicast"},
+		"not a MAC":            {"", "    identity: device\n    device_mac: \"nope\"\n", "must be a MAC address"},
+		"same MAC twice":       {"    identity: device\n    device_mac: \"00:11:22:33:44:55\"\n", "    identity: device\n    device_mac: \"00:11:22:33:44:55\"\n", "same device MAC"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse([]byte(with(tc.sw, tc.ap)))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+	prod := strings.Replace(with("    identity: device\n    device_mac: \"00:11:22:33:44:55\"\n", ""), "mode: lab", "mode: production", 1)
+	if _, err := Parse([]byte(prod)); err == nil || !strings.Contains(err.Error(), "not yet allowed in mode production") {
+		t.Fatalf("production must refuse it until the lab result is in: %v", err)
+	}
+}

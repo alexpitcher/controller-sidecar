@@ -1,9 +1,18 @@
-// Package identity creates and validates the virtual identities of synthetic
-// UniFi devices. A synthetic device must never reuse a real device's MAC
-// (docs/04: separate identity namespace; no MAC spoofing).
+// Package identity creates and validates the identities of the synthetic UniFi
+// devices (personas).
+//
+// By default a persona has a virtual identity: a locally administered MAC that
+// no real device uses. Since 2026-12-09 (maintainer, docs/10 D-126, issues #1
+// and #3) an operator may opt in to a persona presenting the real device's own
+// MAC as its identity INSIDE the inform protocol (the inform header and
+// payload), so a controller that also sees the real device holds one record
+// for it instead of two. That MAC is only ever data in an HTTP request made
+// from this host's own interface: no frame is sent with it as a source
+// address, no LLDP, no ARP, and the real device's identity is never changed.
 package identity
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -25,6 +34,28 @@ func ValidateVirtualMAC(s string) error {
 	}
 	if hw[0]&0x01 != 0 || hw[0]&0x02 == 0 {
 		return fmt.Errorf("%w: %s", ErrNotVirtual, s)
+	}
+	return nil
+}
+
+// Identity modes of a persona (personas.<role>.identity in the config).
+const (
+	ModeVirtual = "virtual" // a derived, locally administered MAC (the default)
+	ModeDevice  = "device"  // the real device's own MAC, in the inform protocol only
+)
+
+// ValidateDeviceMAC accepts the MAC of a real device for ModeDevice: 6 bytes,
+// unicast, not all zero. A group address can never be a device's own.
+func ValidateDeviceMAC(s string) error {
+	hw, err := net.ParseMAC(s)
+	if err != nil {
+		return fmt.Errorf("identity: bad MAC %q: %w", s, err)
+	}
+	if len(hw) != 6 {
+		return fmt.Errorf("identity: MAC %q must be 6 bytes", s)
+	}
+	if hw[0]&0x01 != 0 || bytes.Equal(hw, make([]byte, 6)) {
+		return fmt.Errorf("identity: %s is not a device's unicast MAC", s)
 	}
 	return nil
 }

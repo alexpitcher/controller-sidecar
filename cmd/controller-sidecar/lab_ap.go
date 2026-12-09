@@ -21,7 +21,6 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
-	"github.com/alexpitcher/controller-sidecar/internal/identity"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/poller"
@@ -224,24 +223,13 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client
 		apintent.RadioBands = cfg.Personas.AP.RadioBands
 	}
 
-	mac := o.APMAC
-	if mac == "" {
-		if o.SeedFile == "" {
-			return nil, errors.New("give -ap-mac, or use -seed-file so the AP's virtual MAC can be derived")
-		}
-		b, err := os.ReadFile(o.SeedFile)
-		if err != nil {
-			return nil, err
-		}
-		if mac, err = identity.DeriveMAC(strings.TrimSpace(string(b)), "ap"); err != nil {
-			return nil, err
-		}
-	}
-	if err := identity.ValidateVirtualMAC(mac); err != nil {
+	devMAC, device := cfg.APDeviceMAC()
+	mac, err := personaMAC("ap", "-ap-mac", o.APMAC, o.SeedFile, devMAC, device)
+	if err != nil {
 		return nil, err
 	}
 	if m, _ := model.NormalizeMAC(mac); m == switchMAC {
-		return nil, errors.New("the AP and switch need different virtual MACs")
+		return nil, errors.New("the AP and switch personas need different MACs")
 	}
 
 	p := &apPlan{persona: persona, modelID: modelID, mac: mac, ip: o.APIP, names: cfg.Telemetry.Names()}

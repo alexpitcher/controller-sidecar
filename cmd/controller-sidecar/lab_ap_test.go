@@ -37,7 +37,7 @@ func TestAPPlanRefusals(t *testing.T) {
 		"live without ack":    {func(o *labOpts) { o.MistFixtureDir, o.LiveMist = "", true }, "ack-read-only-access"},
 		"live, source off":    {func(o *labOpts) { o.MistFixtureDir, o.LiveMist, o.AckReadOnly = "", true, true }, "ap_mac"},
 		"real vendor MAC":     {func(o *labOpts) { o.APMAC = "00:11:22:33:44:55" }, "locally administered"},
-		"same MAC as switch":  {func(o *labOpts) { o.APMAC = o.MAC }, "different virtual MACs"},
+		"same MAC as switch":  {func(o *labOpts) { o.APMAC = o.MAC }, "need different MACs"},
 		"no mac, no seed":     {func(o *labOpts) { o.APMAC = "" }, "-seed-file"},
 		"ap flags w/o -with":  {func(o *labOpts) { o.WithAP = false }, "without -with-ap"},
 		"missing fixture dir": {func(o *labOpts) { o.MistFixtureDir = t.TempDir() }, "no such file"},
@@ -216,5 +216,40 @@ func TestFixtureAPPersonaComesFromItsModel(t *testing.T) {
 	o.MistFixtureDir = dir
 	if _, err := planAP(o, cfg2, "02:00:00:00:00:01", nil); err == nil || !strings.Contains(err.Error(), "no model") {
 		t.Fatalf("a fixture without a model must be refused: %v", err)
+	}
+}
+
+// D-126: with personas.<role>.identity: device the personas present the real
+// devices' MACs; without it a vendor MAC is still refused (TestAPPlanRefusals).
+func TestPlanWithDeviceIdentity(t *testing.T) {
+	b, err := os.ReadFile("../../config.lab.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := strings.Replace(string(b), "    unifi_model: \"EAV-XG-24-PoE\"", "    identity: device\n    device_mac: \"00:11:22:33:44:55\"\n    unifi_model: \"EAV-XG-24-PoE\"", 1)
+	c = strings.Replace(c, "    unifi_model: \"E7\"", "    identity: device\n    device_mac: \"00:1b:44:11:3a:b7\"\n    unifi_model: \"E7\"", 1)
+	p := filepath.Join(t.TempDir(), "lab.yaml")
+	if err := os.WriteFile(p, []byte(c), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(t.TempDir(), "seed")
+	os.WriteFile(seed, []byte("an-example-seed-value\n"), 0o600)
+
+	o := apOpts(t)
+	o.ConfigPath, o.MAC, o.APMAC, o.SeedFile = p, "", "", seed
+	plan, err := planLab(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.mac != "00:11:22:33:44:55" || plan.ap.mac != "00:1b:44:11:3a:b7" {
+		t.Fatalf("switch %q, ap %q", plan.mac, plan.ap.mac)
+	}
+	if len(plan.pm.MACAlias) != 0 {
+		t.Errorf("no MAC is rewritten when the AP persona is the real AP: %v", plan.pm.MACAlias)
+	}
+
+	o.MAC, o.SeedFile = "02:00:00:aa:00:07", ""
+	if _, err := planLab(o); err == nil || !strings.Contains(err.Error(), "remove one") {
+		t.Fatalf("a virtual MAC flag and identity: device contradict each other: %v", err)
 	}
 }

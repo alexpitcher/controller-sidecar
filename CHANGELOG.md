@@ -18,6 +18,7 @@ Alpha: new device connectors built from manufacturer documentation. Nothing in t
 - `doctor` prints the address each persona reports, asks the running service where it comes from (new metric `sidecar_persona_address`, which carries no address) so that an address on the service's command line is judged, and warns (exit code unchanged) when it is in a documentation range (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) or cannot be checked.
 - Repository: one mandatory issue format (checked by a workflow), contributing, security and conduct files, a documentation index (`docs/README.md`), early research moved to `docs/archive/`, three documents renumbered (`10b`, `11b`, `22b`), a shorter README.
 - New installs send `controller-sidecar-switch` / `controller-sidecar-ap` as the placeholder hostname before the first read (was `hpen-lab` / `hpen-lab-ap`; both are still recognised by the rename).
+- Experiment, off by default and refused in `mode: production`: `personas.<role>.identity: device` makes a persona present its real device's MAC to the controller inside the inform protocol (nothing is sent on the network with it), so the controller can hold one record per device (issues #1, #3; maintainer's rule change of 2026-12-09, D-126; docs/34). Not yet run on a controller.
 
 ## 0.2.0
 

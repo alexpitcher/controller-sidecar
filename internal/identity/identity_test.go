@@ -2,6 +2,7 @@ package identity
 
 import (
 	"errors"
+	"net"
 	"testing"
 )
 
@@ -46,5 +47,18 @@ func TestDeriveMACStableDistinctAndVirtual(t *testing.T) {
 	}
 	if _, err := DeriveMAC("long-enough-seed", ""); err == nil {
 		t.Error("empty role must be rejected")
+	}
+}
+
+func TestValidateDeviceMAC(t *testing.T) {
+	for _, ok := range []string{"00:11:22:33:44:55", "02:00:00:aa:00:07"} {
+		if err := ValidateDeviceMAC(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"01:00:5e:00:00:01", net.HardwareAddr(make([]byte, 6)).String(), "00:11:22:33:44", "nonsense", ""} {
+		if err := ValidateDeviceMAC(bad); err == nil {
+			t.Errorf("%q must be refused", bad)
+		}
 	}
 }

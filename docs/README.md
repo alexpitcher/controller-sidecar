@@ -45,6 +45,7 @@ Start with the [project README](../README.md). The numbers are historical filing
 | [30-aruba-access-points](30-aruba-access-points.md) | Aruba access points on ArubaOS 8 (Instant and controller-managed): what is read, from where, and what is unverified |
 | [06-connectors](06-connectors.md) | The original read-only connector contracts |
 | [31-hp1910](31-hp1910.md) | The HP 1910-24 connector (SNMP, read-only). Unverified: built from documentation, never run on a device |
+| [34-device-identity](34-device-identity.md) | A persona using its real device's MAC as its identity (issues #1, #3): the rule, the opt-in, the lab plan. Unverified: not yet run on a controller |
 
 ## Project record
 

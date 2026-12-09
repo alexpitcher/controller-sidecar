@@ -15,6 +15,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/alexpitcher/controller-sidecar/internal/identity"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
@@ -131,6 +132,15 @@ type SwitchPersona struct {
 	// experiment: which values make the controller show 2.5G/5G copper and 50G
 	// cages). Nothing is guessed: empty keeps the profile's values.
 	PortOverrides []PortOverride `yaml:"port_overrides"`
+	// Identity is "virtual" (default: a derived, locally administered MAC) or
+	// "device": the persona presents the real switch's MAC in the inform
+	// protocol, so the controller holds one record for it (docs/10 D-126).
+	// Changing it makes the controller see a new device (docs/34).
+	Identity string `yaml:"identity"`
+	// DeviceMAC is the real switch's MAC for identity "device": the one the
+	// upstream device hears as its LLDP chassis id. Defaults to
+	// sources.mist.switch_mac for a switch read through Mist.
+	DeviceMAC string `yaml:"device_mac"`
 }
 
 // PortOverride applies to persona ports From..To (1-based port_idx).
@@ -156,6 +166,33 @@ type APPersona struct {
 	// to UniFi: the service creates site-level copies once the Mist organisation
 	// template no longer serves them (AGENTS.md 2026-12-07, D-122).
 	TakeoverSSIDs []string `yaml:"takeover_ssids"`
+	// Identity and DeviceMAC: as for the switch. DeviceMAC defaults to
+	// sources.mist.ap_mac and must equal it when both are set.
+	Identity  string `yaml:"identity"`
+	DeviceMAC string `yaml:"device_mac"`
+}
+
+// SwitchDeviceMAC is the real switch's MAC when the switch persona is to use
+// it as its identity (personas.switch.identity: device); ok is false otherwise.
+func (c *Config) SwitchDeviceMAC() (string, bool) {
+	if c.Personas.Switch.Identity != "device" {
+		return "", false
+	}
+	if m, ok := model.NormalizeMAC(c.Personas.Switch.DeviceMAC); ok {
+		return m, true
+	}
+	return model.NormalizeMAC(c.Sources.Mist.SwitchMAC)
+}
+
+// APDeviceMAC is the same for the access point persona.
+func (c *Config) APDeviceMAC() (string, bool) {
+	if c.Personas.AP.Identity != "device" {
+		return "", false
+	}
+	if m, ok := model.NormalizeMAC(c.Personas.AP.DeviceMAC); ok {
+		return m, true
+	}
+	return model.NormalizeMAC(c.Sources.Mist.APMAC)
 }
 
 type Sources struct {
@@ -404,6 +441,7 @@ func (c *Config) Validate() error {
 	} else if k.APIKeyRef != "" || k.APIPinnedCertSHA != "" || k.APICAFile != "" || k.Site != "" {
 		bad("controller.api_key_ref, site and the certificate settings do nothing without controller.api_url")
 	}
+	c.validateIdentity(bad)
 	if len(c.Personas.AP.TakeoverSSIDs) > 0 {
 		if !c.Production() {
 			bad("personas.ap.takeover_ssids is only used in mode production")
@@ -550,4 +588,53 @@ func IsDocumentationIP(ip string) bool {
 		}
 	}
 	return false
+}
+
+// validateIdentity checks personas.<role>.identity and device_mac (D-126).
+func (c *Config) validateIdentity(bad func(string, ...any)) {
+	unicast := func(m string) bool { return identity.ValidateDeviceMAC(m) == nil }
+	check := func(role, mode, deviceMAC string, mac func() (string, bool), fallback string) string {
+		switch mode {
+		case "", "virtual":
+			if deviceMAC != "" {
+				bad("personas.%s.device_mac does nothing without personas.%s.identity: device", role, role)
+			}
+			return ""
+		case "device":
+		default:
+			bad("personas.%s.identity %q must be \"virtual\" or \"device\"", role, mode)
+			return ""
+		}
+		if c.Production() {
+			// Until the lab result is in the evidence log (docs/34, D-126:
+			// "lab-test it first"). Lifting this is the maintainer's decision.
+			bad("personas.%s.identity: device is not yet allowed in mode production: it is being tested on an isolated controller first (docs/34-device-identity.md)", role)
+		}
+		if deviceMAC != "" {
+			if _, ok := model.NormalizeMAC(deviceMAC); !ok {
+				bad("personas.%s.device_mac must be a MAC address", role)
+				return ""
+			}
+		}
+		m, ok := mac()
+		if !ok {
+			bad("personas.%s.identity: device needs the real device's MAC: set personas.%s.device_mac%s", role, role, fallback)
+			return ""
+		}
+		if !unicast(m) {
+			bad("personas.%s.device_mac must be a device's own unicast MAC", role)
+			return ""
+		}
+		return m
+	}
+	sw := check("switch", c.Personas.Switch.Identity, c.Personas.Switch.DeviceMAC, c.SwitchDeviceMAC, " (or sources.mist.switch_mac for a switch read through Mist)")
+	ap := check("ap", c.Personas.AP.Identity, c.Personas.AP.DeviceMAC, c.APDeviceMAC, " (or sources.mist.ap_mac)")
+	if ap != "" {
+		if src, ok := model.NormalizeMAC(c.Sources.Mist.APMAC); ok && src != ap {
+			bad("personas.ap.device_mac differs from sources.mist.ap_mac: they are the same access point")
+		}
+	}
+	if sw != "" && sw == ap {
+		bad("personas.switch and personas.ap resolve to the same device MAC")
+	}
 }
