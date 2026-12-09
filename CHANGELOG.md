@@ -1,12 +1,13 @@
 # Changelog
 
-## 0.2.0-alpha.1 (alpha: not yet run on real hardware)
+## 0.2.0-alpha.1 (alpha)
 
 - The container is configured with `SIDECAR_*` environment variables: no config directory to prepare, no interactive setup, one service in the Compose file (docs/22). The interactive `setup` and its config file still work and are what the systemd install uses.
 - The switch is optional: with only a Mist access point configured, the AP persona is shown on its own.
-- Topology: the switch's uplink no longer shows `undefined` for the upstream port when the gateway names it `ethN` over LLDP (reported as `Port N+1` on uplink ports; an assumption, see `internal/render/switch.go`).
 - `run` no longer needs `-config`: it uses the environment when `SIDECAR_CONTROLLER` is set, else `/etc/controller-sidecar/config.yaml`. The image's command is now plain `run`.
 - An unpinned switch certificate is never trusted: the service prints the fingerprint it was shown and stops until `SIDECAR_SWITCH_CERT_SHA256` is set.
+- Known: the UniFi topology shows `undefined` for the gateway's port on the switch's uplink. The controller takes that number from the gateway's own LLDP table, which holds the real switch's MAC, not the persona's (docs/11, 2026-12-09). Not fixable without presenting the real switch's identity; no change made.
+- Run so far: the systemd path on the home bed (doctor 9/9, both devices connected, no writes). Environment configuration and the AP-only mode have not run on real hardware.
 - The image is published at `ghcr.io/alexpitcher/controller-sidecar` for amd64 and arm64.
 
 ## 0.1.0

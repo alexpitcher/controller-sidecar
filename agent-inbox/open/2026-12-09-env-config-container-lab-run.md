@@ -24,4 +24,4 @@ Build from the branch (`docker compose -f deploy/container/compose.yaml build`) 
 9. A wrong `SIDECAR_SWITCH_PASSWORD`: the error names the login, not the password.
 10. CX sessions: no session left open after a refused start (`show https-server session` or equivalent).
 11. Access point only: remove every `SIDECAR_SWITCH_*` variable, keep the Mist ones, fresh state volume. The AP persona appears and adopts; no switch device appears; `healthy` after adoption; the log line says `access point only`.
-12. Uplink label (docs/11 R-TOPO-1 fix): with the switch's uplink on a UniFi gateway, read the switch persona's `lldp_table` row for the uplink port and `/v2/api/site/default/topology`. Expected: `port_id` is `Port <n>` and the edge's `uplinkPortNumber` is the gateway's real port, not 0 (UI: no `undefined`). Report what the gateway advertises as LLDP port id subtype and port description (shape only), because the fix applies only when one of them is `eth<N>`; if neither is, it is NOT fixed and say what they are.
+12. (Done on the home bed, 2026-12-09: see docs/11-evidence-log.md. Nothing to run.)

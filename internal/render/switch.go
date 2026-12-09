@@ -12,7 +12,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -334,11 +333,6 @@ func LLDPRows(ns []model.Neighbor, byNative map[string]PortMapEntry, alias map[s
 			"chassis_id": aliasMAC(n.ChassisID, alias), "port_id": aliasMAC(n.PortID, alias),
 			"local_port_idx": e.Idx, "local_port_name": controllerPortName(e.Idx), "is_wired": true,
 		}
-		if e.Uplink {
-			if pid, ok := upstreamPortID(n); ok {
-				r["port_id"] = pid
-			}
-		}
 		if n.Name != "" {
 			r["chassis_name"] = n.Name
 		}
@@ -354,38 +348,6 @@ func LLDPRows(ns []model.Neighbor, byNative map[string]PortMapEntry, alias map[s
 		out = append(out, r)
 	}
 	return out
-}
-
-var (
-	controllerPortRe = regexp.MustCompile(`(?i)\bport\s*(\d+)`)
-	ethIfnameRe      = regexp.MustCompile(`^eth(\d+)$`)
-)
-
-// upstreamPortID gives the neighbour's port in the one form the controller can
-// number. Controller 11.1.61 takes the upstream port number of an uplink from
-// the lldp_table row's port_id with the pattern (?i)\bport\s*(\d+) and nothing
-// else (docs/11 R-TOPO-1); a UniFi gateway advertises a MAC there, so the
-// topology shows "undefined" for its port. When the neighbour names its port
-// ethN (as port_id or port description), this returns "Port N+1".
-//
-// ASSUMPTION: ethN is port N+1 on the upstream device. That holds for every
-// row of the controller's device database copy in internal/emu and for the one
-// gateway the lab observed (eth10 = port 11); it is not known for every
-// device. It is applied only on the persona's uplink ports, where the
-// controller needs the number, so an ordinary host that calls its NIC eth0 on
-// an access port keeps what it advertised.
-func upstreamPortID(n model.Neighbor) (string, bool) {
-	if controllerPortRe.MatchString(n.PortID) {
-		return "", false // already in a form the controller reads
-	}
-	for _, v := range []string{n.PortID, n.PortDescription} {
-		if m := ethIfnameRe.FindStringSubmatch(strings.TrimSpace(v)); m != nil {
-			if k, err := strconv.Atoi(m[1]); err == nil && k < 4096 {
-				return "Port " + strconv.Itoa(k+1), true
-			}
-		}
-	}
-	return "", false
 }
 
 // aliasMAC returns the virtual MAC for a real one that has an alias, and the
