@@ -62,7 +62,7 @@ type Config struct {
 // writes this section). Command-line flags still override it.
 type Service struct {
 	DeviceIP string `yaml:"device_ip"` // IP the emulated switch reports
-	APIP     string `yaml:"ap_ip"`     // IP the emulated AP reports when Mist reports none (and until its first answer)
+	APIP     string `yaml:"ap_ip"`     // IP the emulated AP reports; with telemetry.ap_address_from_source only a fallback while Mist reports none
 	// The maintainer's statements, made once in the wizard and recorded here.
 	AckIsolatedController bool `yaml:"ack_isolated_controller"`
 	AckUnadoptedModelCode bool `yaml:"ack_unadopted_model_code"`
@@ -292,6 +292,12 @@ type Telemetry struct {
 	// controller: whether a controller attaches that MAC to an access point as
 	// it does to a switch is the question (docs/34, way B).
 	APDeviceMAC bool `yaml:"ap_device_mac"`
+	// APAddressFromSource makes the access point persona report the address its
+	// source (Mist) has for the access point, and follow it, instead of the
+	// configured service.ap_ip (issue #2). DEFAULT OFF since issue #3: on a
+	// controller that also sees the real access point as a client, a persona
+	// reporting that address raised a CLIENT_IP_CONFLICT alarm.
+	APAddressFromSource bool `yaml:"ap_address_from_source"`
 }
 
 // JoinAP reports whether the AP is joined to the switch topology (the default).

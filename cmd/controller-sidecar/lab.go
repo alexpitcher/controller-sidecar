@@ -107,7 +107,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.BoolVar(&o.AckReadOnly, ackReadOnlyAccess, false, "with -live-aoscx: confirm the maintainer approved this exact read-only test")
 	fs.BoolVar(&o.WithAP, "with-ap", false, "also run one synthetic E7 reporting a Mist AP")
 	fs.StringVar(&o.LiveAP, "live-ap", "", "with -with-ap: report REAL state read through a registered access point connector (the sources.devices entry of that type); read-only")
-	fs.StringVar(&o.APIP, "ap-ip", "", "with -with-ap: IPv4 address the synthetic AP reports as its own; with -live-mist only until Mist reports the AP's address, and when it reports none")
+	fs.StringVar(&o.APIP, "ap-ip", "", "with -with-ap: IPv4 address the synthetic AP reports as its own; with telemetry.ap_address_from_source only until Mist reports the AP's address, and when it reports none")
 	fs.StringVar(&o.APMAC, "ap-mac", "", "with -with-ap: virtual MAC for the AP (or derive it from -seed-file)")
 	fs.StringVar(&o.MistFixtureDir, "mist-fixture", "", "with -with-ap: directory of Mist example payloads to replay (testdata/mist)")
 	fs.BoolVar(&o.LiveMistSwitch, "live-mist-switch", false, "report the switch's REAL port state as Mist sees it (read-only; needs sources.mist.switch_mac and -ack-read-only-access); alternative to -live-aoscx that needs no switch credentials")

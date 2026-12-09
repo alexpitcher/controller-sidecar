@@ -37,6 +37,10 @@ type AP struct {
 	// Peer, when set, lets the AP report its wired uplink (if_table and
 	// lldp_table) toward the switch persona once the switch side has seen it.
 	Peer *Peer
+	// FollowAddress makes the persona report the address the source has for the
+	// access point instead of IP. Off: IP is reported whatever the source says
+	// (issue #3: the source's address raised an alarm on a production controller).
+	FollowAddress bool
 	// DeviceMAC, when set, is the real access point's MAC, listed as a second
 	// interface (eth1) next to the persona's own: way B of docs/34. The
 	// persona's identity stays virtual. Not observed on any controller.
@@ -122,7 +126,7 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 	if !res.Stale && res.VAPs != nil {
 		a.vaps.apply(res.VAPs)
 	}
-	if prev, _ := a.Address(); !res.Stale && snap.IP != "" && (snap.IP != prev || a.liveIP == "") {
+	if prev, _ := a.Address(); a.FollowAddress && !res.Stale && snap.IP != "" && (snap.IP != prev || a.liveIP == "") {
 		first := a.liveIP == ""
 		a.addrMu.Lock()
 		a.liveIP = snap.IP
