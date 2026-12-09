@@ -35,7 +35,8 @@ type fakeSwitch struct {
 	next     int
 	methods  map[string]int
 	logouts  int
-	sawPass  bool // the password appeared in a URL or header
+	sawPass  bool            // the password appeared in a URL or header
+	denied   map[string]bool // resources this account may not read (403)
 }
 
 func newFake(t *testing.T) *fakeSwitch {
@@ -104,6 +105,10 @@ func (f *fakeSwitch) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if f.denied[path] {
+		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 	body, ok := f.res[path]
@@ -498,5 +503,46 @@ func TestAnonymousReadSendsNoLogin(t *testing.T) {
 	defer f.mu.Unlock()
 	if f.methods[http.MethodPost] != 0 || f.methods[http.MethodDelete] != 0 {
 		t.Errorf("login or logout sent without credentials: %v", f.methods)
+	}
+}
+
+// An account below manager level: the switch refuses some GETs. A required
+// resource fails the poll with the path named; an optional one is left unknown.
+// Either way the session count on the switch does not grow.
+func TestARefusedResourceIsNamedAndLeaksNoSession(t *testing.T) {
+	f := newFake(t)
+	f.denied = map[string]bool{"mac-table": true}
+	r := f.reader(t)
+	for range 4 {
+		snap, err := r.Fetch(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.MACsKnown || !snap.NeighborsKnown {
+			t.Fatalf("the refused table must be unknown and the other read: %v %v", snap.MACsKnown, snap.NeighborsKnown)
+		}
+	}
+	f.mu.Lock()
+	open := len(f.sessions)
+	f.denied = map[string]bool{"port-statistics": true}
+	f.mu.Unlock()
+	if open != 1 {
+		t.Fatalf("%d sessions open on the switch after four polls, want 1", open)
+	}
+	_, err := r.Fetch(t.Context())
+	var ae *AccessError
+	if !errors.As(err, &ae) || ae.Path != "port-statistics" || ae.Status != http.StatusForbidden || !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("%v", err)
+	}
+	if !strings.Contains(err.Error(), "port-statistics") || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("the error must name the path and the status: %v", err)
+	}
+	if err := r.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.sessions) != 0 {
+		t.Fatalf("%d sessions left open", len(f.sessions))
 	}
 }

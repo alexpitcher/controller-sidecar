@@ -53,8 +53,23 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/safety"
 )
 
-// ErrUnauthorized is a request refused again right after a fresh login.
+// ErrUnauthorized is a request refused again right after a fresh login: the
+// login itself works, so the account is not allowed that resource.
 var ErrUnauthorized = errors.New("aoss: the switch refused the request after a new login")
+
+// AccessError says which GET the switch refused (401 or 403) even after a new
+// login, so an account below manager level shows exactly what it may not read.
+// It wraps ErrUnauthorized.
+type AccessError struct {
+	Path   string
+	Status int
+}
+
+func (e *AccessError) Error() string {
+	return fmt.Sprintf("aoss: GET %s: HTTP %d after a new login: this account may not read that resource", e.Path, e.Status)
+}
+
+func (e *AccessError) Unwrap() error { return ErrUnauthorized }
 
 // Options configure a Session.
 type Options struct {
@@ -227,7 +242,8 @@ type StatusError struct {
 func (e *StatusError) Error() string { return fmt.Sprintf("aoss: GET %s: HTTP %d", e.Path, e.Status) }
 
 // Get issues GET /rest/<version>/<path>; path segments must already be
-// URL-escaped. A 401 or 403 causes exactly one new login and one retry.
+// URL-escaped. A 401 or 403 causes exactly one new login and one retry; a
+// second refusal is an AccessError naming the path.
 func (s *Session) Get(ctx context.Context, path string) ([]byte, error) {
 	s.mu.Lock()
 	have := s.cookie != ""
@@ -241,19 +257,25 @@ func (s *Session) Get(ctx context.Context, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if (status == http.StatusUnauthorized || status == http.StatusForbidden) && s.user != "" {
+	p, _, _ := strings.Cut(path, "?")
+	refused := func() bool { return status == http.StatusUnauthorized || status == http.StatusForbidden }
+	if refused() && s.user != "" {
+		// A refusal is either an expired session or a resource this account may
+		// not read. The old session is closed first (it may still be alive in
+		// the second case), so a refused resource polled for hours never uses up
+		// the switch's five sessions.
+		_ = s.Close(ctx)
 		if err := s.login(ctx); err != nil {
 			return nil, err
 		}
 		if body, status, err = s.get(ctx, path); err != nil {
 			return nil, err
 		}
-		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			return nil, ErrUnauthorized
-		}
+	}
+	if refused() {
+		return nil, &AccessError{Path: p, Status: status}
 	}
 	if status != http.StatusOK {
-		p, _, _ := strings.Cut(path, "?")
 		return nil, &StatusError{Path: p, Status: status}
 	}
 	return body, nil
