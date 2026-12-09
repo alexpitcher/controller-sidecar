@@ -4,6 +4,7 @@
 
 - The container is configured with `SIDECAR_*` environment variables: no config directory to prepare, no interactive setup, one service in the Compose file (docs/22). The interactive `setup` and its config file still work and are what the systemd install uses.
 - The switch is optional: with only a Mist access point configured, the AP persona is shown on its own.
+- Topology: the switch's uplink no longer shows `undefined` for the upstream port when the gateway names it `ethN` over LLDP (reported as `Port N+1` on uplink ports; an assumption, see `internal/render/switch.go`).
 - `run` no longer needs `-config`: it uses the environment when `SIDECAR_CONTROLLER` is set, else `/etc/controller-sidecar/config.yaml`. The image's command is now plain `run`.
 - An unpinned switch certificate is never trusted: the service prints the fingerprint it was shown and stops until `SIDECAR_SWITCH_CERT_SHA256` is set.
 - The image is published at `ghcr.io/alexpitcher/controller-sidecar` for amd64 and arm64.
