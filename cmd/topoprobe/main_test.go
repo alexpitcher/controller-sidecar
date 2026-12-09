@@ -33,7 +33,7 @@ func payload(t *testing.T, typ string, ports int, tel inform.Telemetry) map[stri
 // switch's inform only, except the positive control.
 func TestVariantsChangeOnlyWhatTheySay(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "variant")
-	p := &probe{file: file, gwPort: 2, swPort: 25, gwPorts: 4, swPortName: "QSFP28 1"}
+	p := &probe{file: file, gwPort: 2, swPort: 25, gwPorts: 4, swPorts: 28, swPortName: "QSFP28 1"}
 	set := func(v string) {
 		t.Helper()
 		if err := writeFile(file, v); err != nil {
@@ -54,6 +54,12 @@ func TestVariantsChangeOnlyWhatTheySay(t *testing.T) {
 	}
 	if u := baseSW["lldp_table"].([]any)[0].(map[string]any); u["chassis_id"] != gwMAC || u["local_port_idx"] != float64(25) {
 		t.Fatalf("the switch must name the gateway on its uplink: %v", u)
+	}
+	for _, r := range baseSW["port_table"].([]any) {
+		r := r.(map[string]any)
+		if r["is_uplink"] != (r["port_idx"] == float64(25)) {
+			t.Fatalf("only port 25 may be an uplink: %v", r)
+		}
 	}
 	if _, has := baseSW["uplink"]; has {
 		t.Fatal("the baseline switch sends no uplink object")

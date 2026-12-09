@@ -66,6 +66,7 @@ type probe struct {
 	file           string
 	gwPort, swPort int
 	gwPorts        int
+	swPorts        int
 	swPortName     string
 
 	mu      sync.Mutex
@@ -167,9 +168,20 @@ func (p *probe) sw(time.Time) inform.Telemetry {
 	case "if-table-real-mac":
 		extra["if_table"] = []map[string]any{eth0, {"name": "eth1", "mac": realMAC, "up": true, "num_port": 1, "full_duplex": true, "speed": 1000, "max_speed": 1000}}
 	}
+	// Every port says whether it is an uplink, as the service's port map does:
+	// the model profile's own default uplink (port 1) made the controller pick
+	// that port and treat the gateway as a downlink (lab run of 6f22879).
+	ports := make([]map[string]any, 0, p.swPorts)
+	for i := 1; i <= p.swPorts; i++ {
+		r := map[string]any{"port_idx": i, "is_uplink": i == p.swPort, "up": i == p.swPort}
+		if i == p.swPort {
+			r["speed"], r["full_duplex"] = 1000, true
+		}
+		ports = append(ports, r)
+	}
 	return inform.Telemetry{
 		System: health(),
-		Ports:  []map[string]any{{"port_idx": p.swPort, "is_uplink": true, "up": true, "speed": 1000, "full_duplex": true}},
+		Ports:  ports,
 		LLDP:   []map[string]any{row},
 		Extra:  extra,
 	}
@@ -194,7 +206,7 @@ func run(args []string) error {
 	informURL := fs.String("inform-url", "", "inform URL of the ISOLATED test controller, e.g. http://127.0.0.1:8080/inform")
 	ack := fs.Bool("ack-isolated-controller", false, "confirm the controller is an isolated test controller")
 	file := fs.String("variant-file", "", "file holding the variant name, re-read before every inform (missing or empty = baseline)")
-	gwModel := fs.String("gateway-model", "UXGPRO", "gateway model code")
+	gwModel := fs.String("gateway-model", "UXGENT", "gateway model code; one with a udapi_version, or the controller drops its tables (lab run of 6f22879)")
 	swModel := fs.String("switch-model", "USWF001", "switch model code")
 	gwPort := fs.Int("gateway-port", 2, "gateway port the switch is on (the number the edge should gain)")
 	swPort := fs.Int("switch-port", 25, "switch persona uplink port")
@@ -235,7 +247,7 @@ func run(args []string) error {
 	if *gwPort < 1 || *gwPort > len(gw.Ports) || *swPort < 1 || *swPort > len(sw.Ports) {
 		return fmt.Errorf("ports out of range: %s has %d, %s has %d", *gwModel, len(gw.Ports), *swModel, len(sw.Ports))
 	}
-	p := &probe{file: *file, gwPort: *gwPort, swPort: *swPort, gwPorts: len(gw.Ports), swPortName: *swPortName}
+	p := &probe{file: *file, gwPort: *gwPort, swPort: *swPort, gwPorts: len(gw.Ports), swPorts: len(sw.Ports), swPortName: *swPortName}
 	e := emu.New(*informURL, emu.WithInformInterval(*interval))
 	if err := e.Add(
 		emu.DeviceSpec{MAC: gwMAC, Model: *gwModel, IP: gwIP, Name: "topoprobe-gateway"},
