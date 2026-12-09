@@ -118,4 +118,4 @@ Scope. The guard's policy is the usual one; the connector adds:
         write_ports: "5,6,7"
 ```
 
-Run as `lab -live-switch aos-s -cx-writes [-cx-vlans] -ack-write-access` (a dry run unless `-cx-writes-apply`).
+From the controller: `lab -live-switch aos-s -cx-writes [-cx-vlans] -ack-write-access` (a dry run unless `-cx-writes-apply`). One change by hand, with no controller: `cx-write -config <file> -type aos-s -port <port> -set <kind>=<value> -ack-write-access` (a dry run unless `-apply`; `-revert-after` restores the previous value).

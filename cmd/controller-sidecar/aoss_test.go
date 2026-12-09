@@ -169,3 +169,78 @@ func TestAOSSWritersScope(t *testing.T) {
 		}
 	}
 }
+
+// cx-write -type aos-s: the operator path drives the connector's writers
+// through the guard, inside the connector's scope, dry run unless -apply.
+func TestCXWriteThroughARegisteredConnector(t *testing.T) {
+	var puts []string
+	name := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/rest/v4/login-sessions" && r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"cookie":"sessionId=synthetic"}`))
+		case r.URL.Path == "/rest/v4/login-sessions":
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/rest/v4/ports" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"port_element":[{"id":"5","trunk_group":""},{"id":"24","trunk_group":""}]}`))
+		case r.URL.Path == "/rest/v4/ports/5" && r.Method == http.MethodPut:
+			var in struct{ Name string }
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			name = in.Name
+			puts = append(puts, in.Name)
+			fallthrough
+		case r.URL.Path == "/rest/v4/ports/5":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "5", "name": name, "is_port_enabled": true, "trunk_group": ""})
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	ex, err := os.ReadFile("../../config.lab.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	cred := filepath.Join(dir, "cred")
+	if err := os.WriteFile(cred, []byte("synthetic-pw\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := string(ex)
+	a, z := strings.Index(src, "sources:"), strings.Index(src, "polling:")
+	src = src[:a] + "sources:\n  devices:\n    - type: aos-s\n      enabled: true\n      base_url: \"" + srv.URL + "\"\n      api_version: \"v4\"\n" +
+		"      username: \"u\"\n      credential_ref: \"file:" + cred + "\"\n      settings:\n        write_ports: \"5,24\"\n" + src[z:]
+	src = strings.Replace(src, `uplink_ports: ["1/1/25"]`, `uplink_ports: ["24"]`, 1)
+	cfgPath := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(cfgPath, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	audit := filepath.Join(dir, "audit.jsonl")
+	run := func(args ...string) (string, error) {
+		var out strings.Builder
+		err := cxWriteMain(append([]string{"-config", cfgPath, "-type", "aos-s", "-ack-write-access", "-audit-log", audit}, args...), &out)
+		return out.String(), err
+	}
+	if out, err := run("-port", "5", "-set", "description=desk"); err != nil || !strings.Contains(out, "DRY RUN") || len(puts) != 0 {
+		t.Fatalf("dry run: %v %q puts=%v", err, out, puts)
+	}
+	if out, err := run("-port", "5", "-set", "description=desk", "-apply", "-revert-after", "10ms"); err != nil ||
+		!strings.Contains(out, "APPLIED and verified") || !strings.Contains(out, "restored description") || strings.Join(puts, ",") != "desk," {
+		t.Fatalf("apply and revert: %v %q puts=%q", err, out, puts)
+	}
+	for _, port := range []string{"24", "6"} { // the uplink although listed; a port not listed
+		if _, err := run("-port", port, "-set", "description=x", "-apply"); err == nil {
+			t.Errorf("port %s was accepted", port)
+		}
+	}
+	if _, err := run("-port", "5", "-set", "vlan-access=10", "-apply"); err == nil {
+		t.Error("a VLAN outside the test range was accepted")
+	}
+	if len(puts) != 2 {
+		t.Fatalf("writes after the refusals: %q", puts)
+	}
+	if b, err := os.ReadFile(audit); err != nil || !strings.Contains(string(b), "desk") {
+		t.Fatalf("audit log: %v %q", err, b)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
 
@@ -30,6 +31,9 @@ type cxWriteOpts struct {
 	AllowPort   string
 	AuditLog    string
 	Recover     bool
+	// Type names a registered switch connector (a sources.devices entry) to
+	// write through instead of the built-in AOS-CX session.
+	Type string
 }
 
 func cxWriteMain(args []string, out io.Writer) error {
@@ -44,6 +48,7 @@ func cxWriteMain(args []string, out io.Writer) error {
 	fs.DurationVar(&o.RevertAfter, "revert-after", 0, "after a verified write, wait this long then restore the previous value")
 	fs.StringVar(&o.AllowPort, "allow-port", "", "also allow this one port (e.g. 1/1/1, the AP's PoE port); 1/1/25-28 can never be allowed")
 	fs.BoolVar(&o.Recover, "recover", false, "restore every change recorded as pending by an earlier run that died before its -revert-after fired (reads <audit-log>.pending)")
+	fs.StringVar(&o.Type, "type", "", "write through this registered switch connector (the sources.devices entry of that type, e.g. aos-s) instead of sources.aoscx; its own scope applies (its settings name the writable ports) and -allow-port is refused")
 	fs.StringVar(&o.AuditLog, "audit-log", "cx-write-audit.jsonl", "append-only audit log (0600)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -121,24 +126,19 @@ func runCXWrite(ctx context.Context, cfg *config.Config, o cxWriteOpts, out io.W
 	if err != nil {
 		return err
 	}
-	pol := writeguard.HomePolicy(cfg.Personas.Switch.UplinkPorts)
-	if o.AllowPort != "" {
-		pol = pol.WithPort(o.AllowPort)
+	pol, open, err := cxWriteTarget(ctx, cfg, o)
+	if err != nil {
+		return err
 	}
 	op := writeguard.Op{Port: o.Port, Kind: kind, Value: val}
 	if err := pol.Validate(op); err != nil { // refuse before any network contact
 		return err
 	}
-	s, err := newAOSCXSessionW(cfg, true)
+	w, done, err := open()
 	if err != nil {
 		return err
 	}
-	defer func() {
-		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cc()
-		s.Close(c)
-	}()
-	w := &writeguard.Writer{S: s, Policy: pol, Audit: o.AuditLog}
+	defer done()
 	res := w.Do(ctx, op, !o.Apply)
 	fmt.Fprintf(out, "%s: before=%q\n", op, res.Before)
 	switch {
@@ -184,20 +184,15 @@ func runCXRecover(ctx context.Context, cfg *config.Config, o cxWriteOpts, out io
 		fmt.Fprintln(out, "nothing pending")
 		return nil
 	}
-	s, err := newAOSCXSessionW(cfg, true)
+	_, open, err := cxWriteTarget(ctx, cfg, o)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cc()
-		s.Close(c)
-	}()
-	pol := writeguard.HomePolicy(cfg.Personas.Switch.UplinkPorts)
-	if o.AllowPort != "" {
-		pol = pol.WithPort(o.AllowPort)
+	w, done, err := open()
+	if err != nil {
+		return err
 	}
-	w := &writeguard.Writer{S: s, Policy: pol, Audit: o.AuditLog}
+	defer done()
 	var left []pendingEntry
 	var firstErr error
 	for _, p := range pend {
@@ -242,9 +237,9 @@ func isVLANSet(set string) bool {
 // only (3900-3999, hpen-*), on allowed ports only; dry run unless -apply.
 func runCXVLANWrite(ctx context.Context, cfg *config.Config, o cxWriteOpts, out io.Writer) error {
 	k, v, _ := strings.Cut(o.Set, "=")
-	pol := writeguard.HomePolicy(cfg.Personas.Switch.UplinkPorts)
-	if o.AllowPort != "" {
-		pol = pol.WithPort(o.AllowPort)
+	pol, open, err := cxWriteTarget(ctx, cfg, o)
+	if err != nil {
+		return err
 	}
 	// An operator may name the (down or two named client) ports explicitly: -allow-port
 	// takes one; the default set already covers 1/1/2..1/1/24.
@@ -279,22 +274,21 @@ func runCXVLANWrite(ctx context.Context, cfg *config.Config, o cxWriteOpts, out 
 		return fmt.Errorf("-set kind %q is not allowlisted", k)
 	}
 	if vop != nil {
-		if err := writeguard.ValidateVLAN(*vop); err != nil {
+		validate := writeguard.ValidateVLAN
+		if o.Type != "" {
+			validate = pol.ValidateVLAN
+		}
+		if err := validate(*vop); err != nil {
 			return err
 		}
 	} else if err := pol.ValidatePortVLAN(*pop); err != nil {
 		return err
 	}
-	s, err := newAOSCXSessionW(cfg, true)
+	w, done, err := open()
 	if err != nil {
 		return err
 	}
-	defer func() {
-		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cc()
-		s.Close(c)
-	}()
-	w := &writeguard.Writer{S: s, Policy: pol, Audit: o.AuditLog}
+	defer done()
 	if vop != nil {
 		res := w.DoVLAN(ctx, *vop, !o.Apply)
 		switch {
@@ -343,4 +337,58 @@ func runCXVLANWrite(ctx context.Context, cfg *config.Config, o cxWriteOpts, out 
 		writePending(o.AuditLog, rest)
 	}
 	return nil
+}
+
+// cxWriteTarget decides the policy and how the guard's writer is opened. The
+// built-in AOS-CX path keeps the narrow home policy and contacts nothing until
+// open is called. With -type, the registered connector's writers and scope are
+// built here (the connector may read the switch to learn what it must refuse)
+// and the guard applies that scope.
+func cxWriteTarget(ctx context.Context, cfg *config.Config, o cxWriteOpts) (writeguard.Policy, func() (*writeguard.Writer, func(), error), error) {
+	if o.Type == "" {
+		pol := writeguard.HomePolicy(cfg.Personas.Switch.UplinkPorts)
+		if o.AllowPort != "" {
+			pol = pol.WithPort(o.AllowPort)
+		}
+		return pol, func() (*writeguard.Writer, func(), error) {
+			s, err := newAOSCXSessionW(cfg, true)
+			if err != nil {
+				return nil, nil, err
+			}
+			return &writeguard.Writer{S: s, Policy: pol, Audit: o.AuditLog}, func() {
+				c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cc()
+				s.Close(c)
+			}, nil
+		}, nil
+	}
+	if o.AllowPort != "" {
+		return writeguard.Policy{}, nil, fmt.Errorf("-allow-port cannot be used with -type: the %s connector's settings name the writable ports", o.Type)
+	}
+	_, settings, err := registeredSwitchSettings(cfg, o.Type)
+	if err != nil {
+		return writeguard.Policy{}, nil, err
+	}
+	if _, set := settings["uplink_ports"]; !set && len(cfg.Personas.Switch.UplinkPorts) > 0 {
+		settings["uplink_ports"] = strings.Join(cfg.Personas.Switch.UplinkPorts, ",")
+	}
+	sw, err := connector.NewSwitchWriters(ctx, o.Type, settings)
+	if err != nil {
+		return writeguard.Policy{}, nil, err
+	}
+	done := func() {
+		if sw.Close != nil {
+			c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cc()
+			sw.Close(c)
+		}
+	}
+	if sw.Port == nil || sw.VLAN == nil {
+		done()
+		return writeguard.Policy{}, nil, fmt.Errorf("the %s connector lacks a port or VLAN writer", o.Type)
+	}
+	pol := writeguard.LabPolicy(sw.Scope)
+	return pol, func() (*writeguard.Writer, func(), error) {
+		return &writeguard.Writer{V: sw.Port, LV: sw.Link, VV: sw.VLAN, Policy: pol, Audit: o.AuditLog}, done, nil
+	}, nil
 }
