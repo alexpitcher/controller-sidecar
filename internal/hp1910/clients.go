@@ -177,25 +177,37 @@ func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, bridge map
 	for name, oid := range map[string]snmpv2c.OID{
 		"chassisSub": oidLldpRemChassisSub, "chassis": oidLldpRemChassisID, "portSub": oidLldpRemPortSub, "port": oidLldpRemPortID,
 		"portDesc": oidLldpRemPortDesc, "sysName": oidLldpRemSysName, "sysDesc": oidLldpRemSysDesc, "mgmt": oidLldpRemManAddrIf,
+		"capSup": oidLldpRemCapSupported, "capEn": oidLldpRemCapEnabled,
 	} {
 		if cols[name], err = r.column(ctx, oid); err != nil {
 			return "", err
 		}
 	}
 	// management addresses: the row index is the remote row's index followed by
-	// the address subtype and the address (IPv4 = subtype 1, with or without a
-	// length octet)
+	// the address subtype (IANA address family: 1 IPv4, 2 IPv6) and the address
+	// octets, with or without a leading length octet
 	mgmt := map[string][]string{}
 	for k := range cols["mgmt"] {
 		parts := strings.Split(k, ".")
-		if len(parts) < 8 || parts[3] != "1" {
+		if len(parts) < 8 {
 			continue
 		}
+		want := map[string]int{"1": 4, "2": 16}[parts[3]]
 		addr := parts[4:]
-		if len(addr) == 5 && addr[0] == "4" {
+		if want != 0 && len(addr) == want+1 && addr[0] == strconv.Itoa(want) {
 			addr = addr[1:]
 		}
-		if ip := net.ParseIP(strings.Join(addr, ".")); len(addr) == 4 && ip != nil {
+		if want == 0 || len(addr) != want {
+			continue
+		}
+		ip := make(net.IP, want)
+		ok := true
+		for i, a := range addr {
+			n, err := strconv.Atoi(a)
+			ok = ok && err == nil && n >= 0 && n <= 255
+			ip[i] = byte(n)
+		}
+		if ok {
 			row := strings.Join(parts[:3], ".")
 			mgmt[row] = append(mgmt[row], ip.String())
 		}
@@ -219,13 +231,17 @@ func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, bridge map
 		csub, _ := cols["chassisSub"][row].Number()
 		psub, _ := cols["portSub"][row].Number()
 		n := model.Neighbor{
-			Port:            port,
-			ChassisID:       lldpID(v.Bytes, csub == 4), // chassis id subtype macAddress(4)
-			PortID:          lldpID(cols["port"][row].Bytes, psub == 3),
-			Name:            cols["sysName"].text(row),
-			Description:     cols["sysDesc"].text(row),
-			PortDescription: cols["portDesc"].text(row),
-			MgmtIPs:         mgmt[row],
+			Port:             port,
+			ChassisID:        lldpID(v.Bytes, csub == 4), // chassis id subtype macAddress(4)
+			PortID:           lldpID(cols["port"][row].Bytes, psub == 3),
+			Name:             cols["sysName"].text(row),
+			Description:      cols["sysDesc"].text(row),
+			PortDescription:  cols["portDesc"].text(row),
+			MgmtIPs:          mgmt[row],
+			ChassisIDSubtype: chassisSubtypes[csub],
+			PortIDSubtype:    portSubtypes[psub],
+			CapsSupported:    lldpCaps(cols["capSup"][row]),
+			CapsEnabled:      lldpCaps(cols["capEn"][row]),
 		}
 		sort.Strings(n.MgmtIPs)
 		snap.Neighbors = append(snap.Neighbors, n)
@@ -256,4 +272,26 @@ func lldpID(b []byte, isMAC bool) string {
 		}
 	}
 	return string(b)
+}
+
+// LLDP-MIB LldpChassisIdSubtype and LldpPortIdSubtype.
+var (
+	chassisSubtypes = map[int64]string{1: "chassisComponent", 2: "interfaceAlias", 3: "portComponent", 4: "macAddress", 5: "networkAddress", 6: "interfaceName", 7: "local"}
+	portSubtypes    = map[int64]string{1: "interfaceAlias", 2: "portComponent", 3: "macAddress", 4: "networkAddress", 5: "interfaceName", 6: "agentCircuitId", 7: "local"}
+	capNames        = []string{"other", "repeater", "bridge", "wlanAccessPoint", "router", "telephone", "docsisCableDevice", "stationOnly"}
+)
+
+// lldpCaps reads an LldpSystemCapabilitiesMap (a BITS value: bit 0 is the
+// most significant bit of the first octet). Anything else gives nothing.
+func lldpCaps(v snmpv2c.Value) []string {
+	if v.Type != snmpv2c.TagOctetString || len(v.Bytes) == 0 {
+		return nil
+	}
+	var out []string
+	for i, n := range capNames {
+		if v.Bytes[0]&(0x80>>i) != 0 {
+			out = append(out, n)
+		}
+	}
+	return out
 }

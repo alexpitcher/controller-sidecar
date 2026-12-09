@@ -196,6 +196,15 @@ type Neighbor struct {
 	Description     string   `json:"description,omitempty"`
 	PortDescription string   `json:"port_description,omitempty"`
 	MgmtIPs         []string `json:"mgmt_ips,omitempty"`
+	// The rest of what LLDP carries, for sources that report it; empty when not
+	// read. Subtypes use the LLDP-MIB names ("macAddress", "interfaceName",
+	// "local", ...). Capabilities use the LLDP-MIB names (LldpSystemCapabilitiesMap:
+	// "other", "repeater", "bridge", "wlanAccessPoint", "router", "telephone",
+	// "docsisCableDevice", "stationOnly"), in that order.
+	ChassisIDSubtype string   `json:"chassis_id_subtype,omitempty"`
+	PortIDSubtype    string   `json:"port_id_subtype,omitempty"`
+	CapsSupported    []string `json:"caps_supported,omitempty"`
+	CapsEnabled      []string `json:"caps_enabled,omitempty"`
 }
 
 // Fresh reports whether the snapshot is recent enough to render as live.

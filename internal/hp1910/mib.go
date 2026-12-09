@@ -95,6 +95,8 @@ var (
 	oidLldpRemPortDesc      = snmpv2c.MustOID("1.0.8802.1.1.2.1.4.1.1.8")
 	oidLldpRemSysName       = snmpv2c.MustOID("1.0.8802.1.1.2.1.4.1.1.9")
 	oidLldpRemSysDesc       = snmpv2c.MustOID("1.0.8802.1.1.2.1.4.1.1.10")
+	oidLldpRemCapSupported  = snmpv2c.MustOID("1.0.8802.1.1.2.1.4.1.1.11")
+	oidLldpRemCapEnabled    = snmpv2c.MustOID("1.0.8802.1.1.2.1.4.1.1.12")
 	oidLldpRemManAddrIf     = snmpv2c.MustOID("1.0.8802.1.1.2.1.4.2.1.3")
 )
 

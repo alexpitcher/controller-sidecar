@@ -156,6 +156,12 @@ func (f *Fake) AddClients() {
 		f.Str("1.0.8802.1.1.2.1.4.1.1.10."+row, "a test device")
 	}
 	f.Int("1.0.8802.1.1.2.1.4.2.1.3.0.501.1.1.4.192.0.2.9", 2)
+	// the neighbour on local port 4: bridge and router capable, bridge enabled,
+	// an IPv4 and an IPv6 management address (documentation ranges)
+	f.Bytes("1.0.8802.1.1.2.1.4.1.1.11.0.4.1", []byte{0x28, 0})
+	f.Bytes("1.0.8802.1.1.2.1.4.1.1.12.0.4.1", []byte{0x20, 0})
+	f.Int("1.0.8802.1.1.2.1.4.2.1.3.0.4.1.1.4.192.0.2.10", 2)
+	f.Int("1.0.8802.1.1.2.1.4.2.1.3.0.4.1.2.16.32.1.13.184.0.0.0.0.0.0.0.0.0.0.0.5", 2)
 }
 
 // Reader is a reader of the fake with short timeouts.
@@ -201,6 +207,7 @@ func New1820(t testing.TB) *Fake {
 		}
 		row(i, fmt.Sprint(i), fmt.Sprintf("%d Gigabit - Level", i), ifTypeEthernet, oper, mbps)
 		f.ifxByName[fmt.Sprint(i)] = i
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.17.1.4.1.2.%d", i), int64(i))
 	}
 	row(53, "CPU", "CPU Interface", 1, 1, 0)
 	for i := 1; i <= 4; i++ {

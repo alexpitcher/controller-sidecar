@@ -266,6 +266,14 @@ func TestClientTablesAreOptInAndNeverInvented(t *testing.T) {
 	if n.Port != "Ethernet1/0/1" || n.ChassisID != "02:00:00:00:00:aa" || n.PortID != "eth0" || n.Name != "neighbour" || len(n.MgmtIPs) != 1 || n.MgmtIPs[0] != "192.0.2.9" {
 		t.Errorf("neighbour %+v", n)
 	}
+	n = snap.Neighbors[1]
+	if n.ChassisIDSubtype != "macAddress" || n.PortIDSubtype != "interfaceName" || strings.Join(n.CapsSupported, ",") != "bridge,router" ||
+		strings.Join(n.CapsEnabled, ",") != "bridge" || strings.Join(n.MgmtIPs, ",") != "192.0.2.10,2001:db8::5" {
+		t.Errorf("full LLDP row %+v", n)
+	}
+	if snap.Neighbors[0].CapsSupported != nil {
+		t.Error("capabilities the neighbour row does not have must stay empty")
+	}
 	if len(r.Partial()) != 2 {
 		t.Errorf("want a note for the skipped address and one for the unmatched neighbour: %v", r.Partial())
 	}
