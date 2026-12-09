@@ -72,6 +72,7 @@ go run ./cmd/controller-sidecar inbox    # open notes; read them at the start of
 | What is verified and what is not | `docs/19-verification-debt.md`, `docs/22b-production-readiness.md` |
 | Hardware test checklist | `docs/13-agent-test-plan.md` |
 | Sourcing rules for protocol and vendor claims | `docs/SOURCES.md` |
+| A persona using its device's real MAC: rule, design, lab plan | `docs/34-device-identity.md` |
 
 ## Adding a switch or WLAN source
 
@@ -152,7 +153,8 @@ State of the write wiring today: Mist AP writers are registered through the regi
 ### Safety
 
 - Real devices are changed only through the write path described in [Write access](#write-access). Nothing else writes to a switch, an AP or a vendor cloud.
-- Never send synthetic LLDP frames or spoof a physical chassis or device MAC.
+- Never send synthetic LLDP frames, and never put a real device's MAC on the network: no frame with it as a source address, no ARP for it, no change to the real device's own identity. A persona's identity is a virtual (locally administered) MAC by default.
+- Exception (maintainer, 2026-12-09, issues #1 and #3, `docs/10-decisions.md` D-126): a persona may present its real device's MAC to the controller **inside the inform protocol only** (the inform header and payload), as an opt-in (`personas.<role>.identity: device`), so the controller holds one record for the device instead of two. The sentence above still holds in full. It is tested on an isolated controller before anything else and is refused in `mode: production` until that result is in the evidence log and the maintainer lifts it (`docs/34-device-identity.md`).
 - Never contact a production controller, switch or vendor organisation without approval scoped to the exact test. Experiments use an isolated controller; no production endpoint appears in a default config.
 - Keep secrets and real identifiers out of Git and logs: adoption keys, API tokens, serials, MACs, addresses, SSIDs.
 - Do not invent model support, API response schemas or observed statistics. Mark what is unverified as an assumption or a test. Follow `docs/SOURCES.md` for protocol and vendor claims.

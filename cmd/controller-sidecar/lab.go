@@ -32,7 +32,6 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
-	"github.com/alexpitcher/controller-sidecar/internal/identity"
 	"github.com/alexpitcher/controller-sidecar/internal/intent"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
@@ -310,18 +309,9 @@ func planLab(o labOpts) (*labPlan, error) {
 		emu.OverridePorts(modelID, po.From, po.To, po.Media, po.SpeedCaps)
 	}
 
-	mac := o.MAC
-	if o.SeedFile != "" {
-		b, err := os.ReadFile(o.SeedFile)
-		if err != nil {
-			return nil, err
-		}
-		mac, err = identity.DeriveMAC(strings.TrimSpace(string(b)), "switch")
-		if err != nil {
-			return nil, err
-		}
-	}
-	if err := identity.ValidateVirtualMAC(mac); err != nil {
+	devMAC, device := cfg.SwitchDeviceMAC()
+	mac, err := personaMAC("switch", "-mac", o.MAC, o.SeedFile, devMAC, device)
+	if err != nil {
 		return nil, err
 	}
 
@@ -374,7 +364,8 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 			return nil, err
 		}
 		if real, ok := model.NormalizeMAC(cfg.Sources.Mist.APMAC); ok && cfg.Telemetry.JoinAP() && plan.pm != nil {
-			if virt, ok := model.NormalizeMAC(plan.ap.mac); ok {
+			// With identity: device the AP persona's MAC is the real one: nothing to rewrite.
+			if virt, ok := model.NormalizeMAC(plan.ap.mac); ok && virt != real {
 				plan.pm.MACAlias = map[string]string{real: virt}
 			}
 		}
