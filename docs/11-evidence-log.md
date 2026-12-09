@@ -1218,3 +1218,30 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+2d4634
 What the fixes of the previous entry showed on hardware: the reply text is printed; no second write after a rejected one; one login per command.
 
 What the reason means, as far as it can be said: the refusal is about authorization, not about the request body, and it comes as an HTML page from the switch's web server rather than as a REST error. The same account logs in and reads. Two explanations fit and this run cannot tell them apart: the account (or the switch's REST authorization settings) does not permit a `PUT` although it permits manager-level reads; or something in this client's request other than the body (for example its `content-type: application/json` header, which Aruba's sample code and the `curl` examples in HPE's guide do not send) makes the web server treat the write as unauthorized. No code was changed on a guess. The next step is the lab's: the same `PUT` sent with `curl` exactly as HPE's guide shows, with the same account.
+
+### 2026-12-09: issues #1 and #3 on the home bed, the real MAC declared as a second interface (`0.3.0-alpha.1+eac51dd`): **PASS**, no alarm; the change is left on the production controller
+
+Reported by the homelab test session, about 16:05Z to 16:55Z, following `agent-inbox/open/2026-12-09-one-record-home-test.md`. Binary built from `origin/next` at `eac51dd`, checksum recorded by the tester. Production UniFi Network 11.1.61 on a gateway that is also the DHCP server; Aruba CX 6300M (AOS-CX v10.18) and Mist AP47; the existing systemd unit and config, changed one setting per step. Before step 1 the binary in use (`0.2.0-alpha.1`), config, unit and state directory were copied aside. Reads at +2, +5 and +10 minutes after each start. Nobody in this session saw the controller; this is the tester's report.
+
+| Step | Change | Verdict | Observed |
+|---|---|---|---|
+| 0 | None (running `0.2.0-alpha.1`) | **PASS** | A wired client record for the real switch and one for the real access point, each holding the device's real address. Both personas connected, placeholder addresses, one `ethernet_table` row each. Gateway-to-switch edge `uplinkPortNumber` 0; switch-to-AP 1 / 1. No active critical entry. |
+| Check | None | **PASS** | The `chassis_id` in the gateway's own LLDP row for the switch's port equals the MAC of the client record that holds the switch's management address. |
+| 1 | New build; `telemetry.uplink_chassis_mac: true` | **PASS** | The switch answered `system_mac` (no "could not be read" line). At +2 min the switch persona's `ethernet_table` had `eth1` with the real switch's MAC and **`uplinkPortNumber` was 11, the gateway's port** (issue #1). The real switch's client record was still listed at +2 and +5 min and **left the client list at +315 s**; a historical record without an address remains. No alarm. |
+| 2 | The switch persona reports the switch's real address | **PASS** | Identical at +2, +5, +10 min: no client record for the switch; the persona shows the real address; **no `CLIENT_IP_CONFLICT`**, no other alarm. |
+| 3 | `telemetry.ap_device_mac: true` | **PASS**; +2 min **not observed** | The tester's sampler stopped on a `/healthz` 503 at +15 s (first Mist poll not finished) and re-attached at +176 s without restarting the service. At +5 min the AP persona's `ethernet_table` had `eth1` with the real access point's MAC. The real access point's client record **left the client list at +375 s**. No alarm. |
+| 4 | `telemetry.ap_address_from_source: true` | **PASS** | Identical at +2, +5, +10 min: no client record for either real device; the AP persona shows Mist's address and the switch persona the switch's; **no `CLIENT_IP_CONFLICT` in 10 minutes**, where the same address without `eth1` raised it at 154 s earlier the same day (the entry for issue #2 above). |
+
+Throughout: both personas `state` 1 and adopted, `/healthz` ok (but for the 503 noted), no 4xx/5xx, audit log line counts unchanged (0 writes), switch-to-AP edge 1 / 1. The gateway and the one other adopted device were unchanged at the end (`cfgversion`, state, uptime).
+
+Leaving the test: the tester restored the kept `0.2.0-alpha.1` binary, config and unit; `doctor` 9/9 OK, `/healthz` 200, no REST session left on the switch. A copy of the tested binary was left beside the installed one.
+
+**What is left on the production controller** (read 2 minutes after the restore): both personas still hold `eth1` with the real MACs; the gateway's stored LLDP row still names the switch persona's MAC; `uplinkPortNumber` is still 11; neither real device's client record has come back. The personas' addresses are placeholders again. So the stickiness seen with synthetic devices holds on a real controller, and the install now runs `0.2.0-alpha.1` with the effect of way B in place. As far as known only forgetting and re-adopting a persona removes it; not tried.
+
+What this shows:
+- Way B (docs/34) works with real devices and vendor MACs on a production 11.1.61 controller, for the switch and for the access point: one record per device, the upstream port number, and the real address without the alarm in the 10 minutes observed.
+- The client record does not go at once: about five minutes after the MAC is declared (the tester reads this as the controller's wired-client ageing; not checked).
+- `system_mac` is the right attribute on AOS-CX v10.18: observed once, on one switch.
+
+Not observed: anything beyond 10 minutes per step (a DHCP renewal, a controller restart, a day); what happens if a persona reports the real address **before** the client record has gone, which is the first five minutes of any new install; whether the client records return if the declared MAC is ever removed; the controller's UI; way A, which was not run.
+

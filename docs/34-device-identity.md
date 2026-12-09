@@ -1,6 +1,6 @@
 # One controller record per real device (issues #1 and #3)
 
-Status: **partly observed, with synthetic devices only** (isolated 11.1.61, 2026-12-09, `docs/11-evidence-log.md`). Both ways below left the controller with one record and gave the upstream port number. Whether either prevents `CLIENT_IP_CONFLICT` is **not known**: the lab could not reproduce the alarm. Nothing has run with a real device or a vendor MAC.
+Status: **way B observed on a production controller once** (home bed, 11.1.61, 2026-12-09, `docs/11-evidence-log.md`): with the real MAC declared as a second interface, the client record for the real device went after about five minutes, the upstream port number appeared, and both personas reported their real addresses for 10 minutes each without `CLIENT_IP_CONFLICT`. Way A has run with synthetic devices only. Not observed: more than 10 minutes, and a persona reporting the real address before the client record has gone.
 
 ## The problem
 
@@ -44,7 +44,7 @@ Last done on 2026-12-09 at `69a224b` plus this change:
 | Not known | The alarm; a vendor MAC; a real device; a client with a live address | The same |
 | Built | The opt-in below | Switch only, off by default: `telemetry.uplink_chassis_mac` (the base MAC the switch reports). Access point: `telemetry.ap_device_mac`, off by default, sent only while the switch persona sees the access point on a port; not observed on any controller |
 
-On what the lab could measure, A and B are equal, and B needs no re-adoption. The alarm is the open question for both. The choice between them is the maintainer's.
+On what the lab could measure, A and B are equal, and B needs no re-adoption. B has since passed on the home bed, alarm included; A has not been tried there. The choice between them is the maintainer's.
 
 ## The opt-in for way A
 
