@@ -1,6 +1,7 @@
 package identscan
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -103,5 +104,67 @@ func TestLineNumbers(t *testing.T) {
 	f := ScanFile("x", []byte("ok\nok\nbad 00:1b:44:11:3a:b7\n"), nil)
 	if len(f) != 1 || f[0].Line != 3 {
 		t.Fatalf("%v", f)
+	}
+}
+
+// leDecimal writes a MAC as the decimal integer some devices use as a JSON key:
+// the address read little-endian, first octet in the low byte.
+func leDecimal(t *testing.T, m string) string {
+	t.Helper()
+	var n uint64
+	for i, part := range strings.Split(m, ":") {
+		var b uint64
+		if _, err := fmt.Sscanf(part, "%02x", &b); err != nil {
+			t.Fatal(err)
+		}
+		n |= b << (8 * i)
+	}
+	return fmt.Sprint(n)
+}
+
+func TestDecimalLittleEndianMACs(t *testing.T) {
+	real, virtual := mac("00:1b:44", "11:3a:b7"), "02:00:00:00:00:07"
+	for _, tc := range []struct {
+		name, line string
+		findings   int
+	}{
+		{"vendor address as a JSON key", `{"aps": [{"` + leDecimal(t, real) + `": {"role": "root"}}]}`, 1},
+		{"vendor address as router-id", `"router-id": ` + leDecimal(t, real) + `,`, 1},
+		{"vendor address as router-id-str", `"router-id-str": "` + leDecimal(t, real) + `"`, 1},
+		{"locally administered as a JSON key", `{"` + leDecimal(t, virtual) + `": {}}`, 0},
+		{"a counter is not a key", `"total-rx-bytes": ` + leDecimal(t, real), 0},
+		{"too large for 48 bits", `{"999999999999999": {}}`, 0},
+	} {
+		f := ScanFile("testdata/nokia/a.json", []byte(tc.line), nil)
+		if len(f) != tc.findings {
+			t.Errorf("%s: %d findings, want %d: %v", tc.name, len(f), tc.findings, f)
+		}
+		for _, x := range f {
+			if x.Kind != KindMAC || strings.Contains(x.String(), leDecimal(t, real)) {
+				t.Errorf("%s: finding must be a masked mac: %s", tc.name, x)
+			}
+		}
+	}
+	rules, err := ParseAllowlist("testdata/**\t" + real + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := ScanFile("testdata/nokia/a.json", []byte(`{"`+leDecimal(t, real)+`": {}}`), rules); len(f) != 0 {
+		t.Errorf("an allowlisted address is allowed in decimal too: %v", f)
+	}
+}
+
+func TestDenylistMatchesDecimalMACs(t *testing.T) {
+	real := mac("00:1b:44", "11:3a:b7")
+	terms, err := ParseDenylist(real + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := ScanDenylist("a.json", []byte(`"backhaul": `+leDecimal(t, real)), terms); len(f) != 1 {
+		t.Errorf("little-endian decimal must match the denylist: %v", f)
+	}
+	be := leDecimal(t, mac("b7:3a:11", "44:1b:00")) // the same address, big-endian
+	if f := ScanDenylist("a.json", []byte("id="+be), terms); len(f) != 1 {
+		t.Errorf("big-endian decimal must match the denylist: %v", f)
 	}
 }

@@ -9,6 +9,12 @@
 //     (the second hex digit of the first octet is 2, 6, a or e: every virtual
 //     address this project generates is) or an allowlist rule matches that
 //     path and that exact value.
+//   - A MAC written as a decimal integer is a finding on the same terms. Some
+//     devices key their JSON by the address read as a little-endian 48-bit
+//     number (first octet in the low byte; seen on Nokia Beacons, 2026-12-09),
+//     which no hex pattern catches. Only the two places that form is known to
+//     appear are checked, an all-digit JSON key and a "router-id" value:
+//     any long number could otherwise be mistaken for one.
 //   - Private keys and well-known token shapes are findings.
 //   - An operator can supply a LOCAL denylist (never committed) of their own
 //     real identifiers; any occurrence, in the tree or in history, is a
@@ -19,6 +25,7 @@ import (
 	"bufio"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -44,6 +51,42 @@ func (f Finding) String() string {
 }
 
 var macRE = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b`)
+
+// decMACREs find a decimal integer in the positions where a device is known to
+// write a MAC as a number; the digits are the first submatch.
+var decMACREs = []*regexp.Regexp{
+	regexp.MustCompile(`"(\d{9,15})"\s*:`),
+	regexp.MustCompile(`(?i)"router-id(?:-str)?"\s*:\s*"?(\d{9,15})\b`),
+}
+
+// macFromLittleEndian reads n as a 48-bit integer whose low byte is the first
+// octet of a MAC. ok=false when n does not fit in 48 bits.
+func macFromLittleEndian(digits string) (mac string, ok bool) {
+	n, err := strconv.ParseUint(digits, 10, 64)
+	if err != nil || n >= 1<<48 {
+		return "", false
+	}
+	var b [6]string
+	for i := range b {
+		b[i] = fmt.Sprintf("%02x", byte(n>>(8*i)))
+	}
+	return strings.Join(b[:], ":"), true
+}
+
+// decimalForms returns a canonical MAC as a decimal integer in both byte
+// orders, for the denylist.
+func decimalForms(mac string) []string {
+	hex := strings.NewReplacer(":", "", "-", "").Replace(mac)
+	be, err := strconv.ParseUint(hex, 16, 64)
+	if err != nil || len(hex) != 12 {
+		return nil
+	}
+	var le uint64
+	for i := 0; i < 6; i++ {
+		le |= (be >> (8 * (5 - i)) & 0xff) << (8 * i)
+	}
+	return []string{strconv.FormatUint(le, 10), strconv.FormatUint(be, 10)}
+}
 
 var secretREs = []*regexp.Regexp{
 	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`),
@@ -149,6 +192,15 @@ func ScanFile(path string, content []byte, rules []AllowRule) []Finding {
 			}
 			out = append(out, Finding{path, line, KindMAC, mask(m)})
 		}
+		for _, re := range decMACREs {
+			for _, m := range re.FindAllStringSubmatch(l, -1) {
+				norm, ok := macFromLittleEndian(m[1])
+				if !ok || LocallyAdministered(norm) || allowed(rules, path, norm) {
+					continue
+				}
+				out = append(out, Finding{path, line, KindMAC, mask(m[1])})
+			}
+		}
 		for _, re := range secretREs {
 			if m := re.FindString(l); m != "" {
 				out = append(out, Finding{path, line, KindSecret, mask(m)})
@@ -177,7 +229,8 @@ func ParseDenylist(src string) ([]string, error) {
 }
 
 // ScanDenylist finds any occurrence of a denylisted term (case-insensitive;
-// MAC terms also match their bare-hex and hyphenated spellings).
+// MAC terms also match their bare-hex and hyphenated spellings, and the
+// address written as a decimal integer in either byte order).
 func ScanDenylist(path string, content []byte, terms []string) []Finding {
 	var variants []string
 	for _, t := range terms {
@@ -185,6 +238,7 @@ func ScanDenylist(path string, content []byte, terms []string) []Finding {
 		if macRE.MatchString(t) {
 			bare := strings.NewReplacer(":", "", "-", "").Replace(t)
 			variants = append(variants, bare, strings.ReplaceAll(t, ":", "-"))
+			variants = append(variants, decimalForms(t)...)
 		}
 	}
 	var out []Finding
