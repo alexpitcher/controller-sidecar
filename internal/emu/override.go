@@ -20,6 +20,26 @@ func OverridePoECaps(model string, caps int) {
 	modelRegistry[model] = p
 }
 
+// StripPoE removes PoE capability from every port of a switch model, for a
+// real switch that cannot power devices shown under a persona that can. It
+// reports whether anything changed.
+func StripPoE(model string) bool {
+	p, ok := modelRegistry[model]
+	if !ok {
+		return false
+	}
+	changed := false
+	ports := append(p.Ports[:0:0], p.Ports...)
+	for i := range ports {
+		if ports[i].PoECaps != 0 {
+			ports[i].PoECaps, changed = 0, true
+		}
+	}
+	p.Ports = ports
+	modelRegistry[model] = p
+	return changed
+}
+
 // OverrideRadioCaps sets radio_caps / radio_caps2 on every radio of an AP model
 // (they decide whether the controller offers WPA3).
 func OverrideRadioCaps(model string, caps, caps2 int) {

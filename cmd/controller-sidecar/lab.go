@@ -1300,6 +1300,11 @@ func switchFromConnector(o labOpts, cfg *config.Config) (unifi.Persona, *render.
 		return fail(err)
 	}
 	log.Printf("persona chosen from the hardware (%s): %s (%s)", dev.Type, ch.Persona.Name, strings.Join(ch.Notes, "; "))
+	// a switch that says it cannot power devices never advertises PoE, whatever
+	// the persona's own hardware can do
+	if id.PoE != nil && !*id.PoE && emu.StripPoE(ch.Persona.ModelCode) {
+		log.Printf("the switch has no PoE: the %s persona's ports are reported without PoE capability (poe_caps 0)", ch.Persona.Name)
+	}
 	return ch.Persona, ch.Map, id.Layout, r, nil
 }
 
