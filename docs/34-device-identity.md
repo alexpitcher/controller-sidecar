@@ -21,6 +21,17 @@ Unchanged, and true of both ways below:
 
 If a change ever needs the persona's MAC as a layer-2 source, it is outside this rule: stop and ask.
 
+### How this was checked, to repeat when dependencies change
+
+Last done on 2026-12-09 at `69a224b` plus this change:
+
+1. `go.mod`: no packet or raw-socket library. The direct dependencies are `yaml.v3`, `snappy` and `golang.org/x/crypto` (the SSH client of `internal/hp1910`); `golang.org/x/sys` is indirect and not imported by this module's own code.
+2. Every place a connection is opened, outside tests:
+   `grep -rnE 'net\.(Dial|Listen)[A-Za-z]*\(|Dialer\{|ListenConfig|syscall\.Socket|unix\.Socket|AF_PACKET|SOCK_RAW|"ip4:|"ip:|ListenIP|DialIP' --include=*.go internal cmd`
+   Result: TCP dials (the inform client in `internal/emu/loop.go`, the vendor HTTP clients, the certificate pin check, the SSH transport in `internal/hp1910/cli.go`, `preflight`, `doctor`), one UDP dial (`internal/snmpv2c`, SNMP to the switch), one TCP listener (`internal/obs`, metrics). No raw, packet or IP-level socket.
+3. Where the persona's MAC goes: `internal/inform/packet.go` (the header) and the payload builders in `internal/inform`. Nowhere else.
+4. `internal/netpath` reads `/proc/net/arp`; it sends nothing.
+
 ## Two ways to one record
 
 | | A. The real MAC is the persona's identity | B. Virtual identity, the real MAC declared as a second interface |
@@ -80,7 +91,7 @@ Common flags: `-inform-url http://<isolated controller>:8080/inform -ack-isolate
 | A | `-identity real`, `baseline` | Way A |
 | B | `-identity virtual`, `if-table-real-mac` (written before start) | Way B |
 
-Read at +2 min and +10 min after the last device is adopted (the home alarm came at 154 s):
+Read at +2, +5 and +10 minutes after the last device is adopted (the home alarm came at 154 s):
 
 1. `stat/sta`: is there a row for `02:ab:78:00:00:99` (switch) and `02:ab:78:00:00:98` (AP)? With an `ip`? Attached to which device and port?
 2. Alarms and the system log: `CLIENT_IP_CONFLICT`, or any other alarm or event naming a probe device.
@@ -92,7 +103,7 @@ Then stop the probe, wait 2 minutes, and read 1 and 2 again (what is left behind
 
 Expected, if the idea holds: run 0 shows the client rows and the alarm; A and B show no client row for the real MACs, no alarm, and the port number.
 
-Fallback: if run 0 shows no `stat/sta` row for the real MACs after 2 minutes, forget everything and repeat run 0 with `-client-record edge` (a third synthetic switch holds the clients on a port; this input is known to create a client row). Use whichever source worked for A and B.
+Fallback: if run 0 shows no `stat/sta` row for the real MACs after 2 minutes, forget everything and repeat run 0 with `-client-record edge` (a third synthetic switch holds the clients on a port; this input is known to create a client row). Use whichever source worked for A and B. Try the fallback once. If neither gives a client row with an address, do not try other inputs: run A and B anyway for reads 1, 3, 4 and 5, and report that the alarm question cannot be answered with synthetic devices.
 
 Stop conditions: the controller is not the isolated one; a burst of 4xx/5xx in the probe's log; any MAC outside `02:ab:78:*` in the probe's log.
 
