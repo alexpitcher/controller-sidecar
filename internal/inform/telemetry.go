@@ -18,6 +18,7 @@ package inform
 
 import (
 	"encoding/json"
+	"net"
 	"strconv"
 	"strings"
 )
@@ -67,6 +68,9 @@ type Telemetry struct {
 	// Hostname, when set, replaces the device's reported hostname (the real device's own
 	// name, so the controller can show it instead of a model name). Sanitised on use.
 	Hostname string
+	// IP, when a valid IPv4 address, replaces the device's reported ip (the real
+	// device's current address instead of the one fixed in the descriptor).
+	IP string
 
 	// Notifs are event payloads (AP only) sent as separate notification informs right
 	// after the regular one: the controller fills its per-channel spectrum table from
@@ -103,6 +107,9 @@ func (s *Session) applyTelemetry(m map[string]any) {
 	}
 	if h := SanitizeHostname(s.telemetry.Hostname); h != "" {
 		m["hostname"] = h
+	}
+	if ip := net.ParseIP(s.telemetry.IP).To4(); ip != nil {
+		m["ip"] = ip.String()
 	}
 	s.applyAPTelemetry(m)
 	s.applySystemObs(m)

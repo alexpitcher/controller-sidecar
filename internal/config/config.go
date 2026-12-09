@@ -61,7 +61,7 @@ type Config struct {
 // writes this section). Command-line flags still override it.
 type Service struct {
 	DeviceIP string `yaml:"device_ip"` // IP the emulated switch reports
-	APIP     string `yaml:"ap_ip"`     // IP the emulated AP reports
+	APIP     string `yaml:"ap_ip"`     // IP the emulated AP reports when Mist reports none (and until its first answer)
 	// The maintainer's statements, made once in the wizard and recorded here.
 	AckIsolatedController bool `yaml:"ack_isolated_controller"`
 	AckUnadoptedModelCode bool `yaml:"ack_unadopted_model_code"`
@@ -523,6 +523,21 @@ func MistHostAllowed(host string) bool {
 	host = strings.ToLower(host)
 	for _, h := range MistHosts {
 		if h == host {
+			return true
+		}
+	}
+	return false
+}
+
+// IsDocumentationIP reports whether ip is in a range reserved for documentation
+// (RFC 5737), which no real device can have.
+func IsDocumentationIP(ip string) bool {
+	a := net.ParseIP(strings.TrimSpace(ip)).To4()
+	if a == nil {
+		return false
+	}
+	for _, p := range [][3]byte{{192, 0, 2}, {198, 51, 100}, {203, 0, 113}} {
+		if a[0] == p[0] && a[1] == p[1] && a[2] == p[2] {
 			return true
 		}
 	}

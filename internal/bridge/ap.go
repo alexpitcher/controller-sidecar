@@ -34,10 +34,17 @@ type AP struct {
 	// OnStale mirrors Switch.OnStale.
 	OnStale func(stale bool, snapshotAge time.Duration)
 
-	// Peer and IP, when set, let the AP report its wired uplink (if_table and
+	// Peer, when set, lets the AP report its wired uplink (if_table and
 	// lldp_table) toward the switch persona once the switch side has seen it.
 	Peer *Peer
-	IP   string
+	// IP is the configured address. It is reported only until the source reports
+	// the AP's own address; from then on that one is reported (issue #2).
+	IP string
+	// OnAddress, if set, is called when the address taken from the source changes;
+	// first is true for the first one seen, differs when it is not the configured IP.
+	OnAddress func(first, differs bool)
+
+	liveIP string // the last address the source reported while fresh
 
 	lastWarn  string
 	lastStale *bool
@@ -110,7 +117,14 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 	if !res.Stale && res.VAPs != nil {
 		a.vaps.apply(res.VAPs)
 	}
-	t := inform.Telemetry{Ports: res.Ports, Radios: res.Radios, RadioStats: res.RadioStats, VAPs: res.VAPs}
+	if !res.Stale && snap.IP != "" && snap.IP != a.liveIP {
+		first := a.liveIP == ""
+		a.liveIP = snap.IP
+		if a.OnAddress != nil {
+			a.OnAddress(first, snap.IP != a.IP)
+		}
+	}
+	t := inform.Telemetry{Ports: res.Ports, Radios: res.Radios, RadioStats: res.RadioStats, VAPs: res.VAPs, IP: a.address()}
 	if !res.Stale {
 		t.Hostname = snap.Name
 		o := &inform.SystemObs{}
@@ -163,6 +177,16 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 	return t
 }
 
+// address is what the AP reports as its own: the address the source last reported,
+// the configured one until it has reported any. A stale source keeps the last
+// reported address: going back to the configured one would show an older value.
+func (a *AP) address() string {
+	if a.liveIP != "" {
+		return a.liveIP
+	}
+	return a.IP
+}
+
 // uplinkTables builds the AP's if_table (its eth0, measured by Mist) and lldp_table
 // (the switch persona's chassis and "Port N"). Nothing is reported unless the switch
 // side has seen the AP on a port and Mist reports the AP's eth0 up.
@@ -186,7 +210,7 @@ func (a *AP) uplinkTables(snap model.APSnapshot, stale bool) map[string]any {
 	if up, ok := eth.Up.Get(); !ok || !up {
 		return nil
 	}
-	row := map[string]any{"name": "eth0", "mac": a.Peer.APMAC, "ip": a.IP, "up": true, "num_port": 1}
+	row := map[string]any{"name": "eth0", "mac": a.Peer.APMAC, "ip": a.address(), "up": true, "num_port": 1}
 	if v, ok := eth.SpeedMbps.Get(); ok {
 		row["speed"], row["max_speed"] = v, v
 	}

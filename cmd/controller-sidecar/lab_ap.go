@@ -327,6 +327,7 @@ func loadMistReplay(dir string, names bool) (func() model.APSnapshot, error) {
 			return model.APSnapshot{Source: "mist-replay", Health: model.SourceUnreachable}
 		}
 		snap.Provenance = "official Mist example payloads replayed as live"
+		snap.IP = "" // the example's address is not this AP's: -ap-ip is reported
 		return snap
 	}, nil
 }
@@ -432,6 +433,16 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		AssocStatePath: assocStatePath(o.StateDir, p.mac),
 		OnStale: func(stale bool, age time.Duration) {
 			log.Printf("ap telemetry stale=%v (snapshot age %s)", stale, age.Round(time.Second))
+		},
+		OnAddress: func(first, differs bool) {
+			switch {
+			case !first:
+				log.Printf("ap address: Mist reports a new address for the access point; UniFi is told the new one")
+			case differs:
+				log.Printf("ap address: UniFi is told the address Mist reports, which is not the configured one (service.ap_ip / -ap-ip is used only when Mist reports none)")
+			default:
+				log.Printf("ap address: UniFi is told the address Mist reports (same as the configured one)")
+			}
 		},
 		OnWarnings: func(ws []string) {
 			for _, w := range ws {

@@ -44,10 +44,25 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 	ok := func(f string, a ...any) { fmt.Fprintf(out, "  OK    "+f+"\n", a...) }
 	bad := func(what, fix string) { fails++; fmt.Fprintf(out, "  FAIL  %s\n        Fix: %s\n", what, fix) }
 	note := func(f string, a ...any) { fmt.Fprintf(out, "  note  "+f+"\n", a...) }
+	warns := 0
+	warn := func(what, fix string) { warns++; fmt.Fprintf(out, "  WARN  %s\n        Fix: %s\n", what, fix) }
+	// report prints one persona's address line (see personaAddress).
+	report := func(a addressReport) {
+		switch {
+		case a.Warn != "":
+			warn(a.Warn, a.Fix)
+		case a.OK != "":
+			ok("%s", a.OK)
+		}
+		if a.Note != "" {
+			note("%s", a.Note)
+		}
+	}
 
 	// Where a fix is made: the wizard, or the container's environment.
 	redo, listProd := "run `sudo controller-sidecar setup` again", "add it in setup"
-	if strings.HasPrefix(cfgPath, envConfigDir(defaultStateDir())) {
+	fromEnv := strings.HasPrefix(cfgPath, envConfigDir(defaultStateDir()))
+	if fromEnv {
 		redo, listProd = "correct the SIDECAR_* variables and start the container again (`docker compose up -d`)", "set "+setup.EnvProdControllers
 	}
 	fmt.Fprintln(out, "controller-sidecar doctor")
@@ -156,6 +171,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 				}
 			}
 		}
+		report(personaAddress("switch", cfg.Service.DeviceIP, "", false, fromEnv))
 		if err != nil {
 			bad("cannot read the switch: "+humanize(err), "check the address and password, that the REST API is enabled on the right VRF, and that the certificate pin still matches (a replaced certificate needs a new pin: "+redo+")"+"")
 		}
@@ -185,6 +201,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 							ok("Mist token works; the access point (%s) is found and supported", mdl)
 							mistWriteRoleNote(ctx, cfg, note)
 						}
+						report(personaAddress("access point", cfg.Service.APIP, st.IP, true, fromEnv))
 					}
 				}
 				if !found {
@@ -225,8 +242,51 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 		fmt.Fprintf(out, "\n%d problem(s) found.\n", fails)
 		return errors.New("doctor found problems")
 	}
+	if warns > 0 {
+		fmt.Fprintf(out, "\nNo problems found; %d warning(s) above.\n", warns)
+		return nil
+	}
 	fmt.Fprintln(out, "\nEverything checked is fine.")
 	return nil
+}
+
+// addressReport is what doctor says about the address one persona reports to UniFi:
+// an OK line or a warning with its fix, and optionally a note.
+type addressReport struct{ OK, Warn, Fix, Note string }
+
+// personaAddress works out which address a persona reports (the one the source
+// reports now when it has one, the configured one otherwise) and whether it can be
+// right. hasLive says the persona's source can report an address at all: the access
+// point's can, the switch's is not read. fromEnv picks the wording of the fix.
+func personaAddress(persona, configured, live string, hasLive, fromEnv bool) addressReport {
+	key, env := "service.device_ip", setup.EnvSwitchIP
+	if hasLive {
+		key, env = "service.ap_ip", setup.EnvMistAPIP
+	}
+	fix := "set " + key + " in the config to the " + persona + "'s real address and restart the service"
+	if fromEnv {
+		fix = "set " + env + " to the " + persona + "'s real address and start the container again (`docker compose up -d`)"
+	}
+	var r addressReport
+	reported, where := strings.TrimSpace(configured), "the configured "+key
+	if ip := net.ParseIP(strings.TrimSpace(live)).To4(); ip != nil && !ip.IsUnspecified() {
+		reported, where = ip.String(), "read from Mist now; "+key+" is used only when Mist reports none"
+		if config.IsDocumentationIP(configured) {
+			r.Note = key + " is " + strings.TrimSpace(configured) + ", an address reserved for documentation; it is not used while Mist reports the " + persona + "'s address"
+		}
+	} else if hasLive {
+		where += "; Mist reports no address for it"
+	}
+	switch {
+	case reported == "":
+		r.Note = "the " + persona + " persona's address is not in this config (" + key + "), so it comes from the command line of the service"
+	case config.IsDocumentationIP(reported):
+		r.Warn = "the " + persona + " persona reports " + reported + " to UniFi (" + where + "): an address reserved for documentation, so UniFi shows an address the device does not have"
+		r.Fix = fix
+	default:
+		r.OK = "the " + persona + " persona reports " + reported + " to UniFi (" + where + ")"
+	}
+	return r
 }
 
 // humanize turns transport errors into a sentence a person can act on.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,9 @@ func NormalizeAP(stats []APStat, clients []WirelessClient, apMAC, source string,
 	}
 	snap := model.APSnapshot{Source: source, Provenance: "live Mist API", ObservedAt: now, Health: model.SourceOK}
 	snap.DeviceID = ap.ID
+	if ip := net.ParseIP(strings.TrimSpace(ap.IP)).To4(); ip != nil && !ip.IsUnspecified() {
+		snap.IP = ip.String()
+	}
 	if ap.CPUUtil != nil && *ap.CPUUtil >= 0 && *ap.CPUUtil <= 100 {
 		snap.CPUPct = model.Some(*ap.CPUUtil)
 	}

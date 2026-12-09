@@ -421,3 +421,18 @@ func TestWiredPortsNormalized(t *testing.T) {
 		}
 	}
 }
+
+// Issue #2: the AP's current address is carried; anything that is not an IPv4 address is unavailable.
+func TestNormalizeCarriesTheAPsAddress(t *testing.T) {
+	ap := officialAP(t)
+	for in, want := range map[string]string{"192.168.95.3": "192.168.95.3", " 10.0.0.9 ": "10.0.0.9", "": "", "0.0.0.0": "", "fe80::1": "", "n/a": ""} {
+		ap.IP = in
+		snap, err := NormalizeAP([]APStat{ap}, nil, apMAC, "t", time.Now(), NormalizeOptions{})
+		if err != nil || snap.IP != want {
+			t.Errorf("ip %q: got %q (%v), want %q", in, snap.IP, err, want)
+		}
+	}
+	if officialAP(t).IP == "" {
+		t.Error("the official example's ip must decode")
+	}
+}
