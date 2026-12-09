@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
+	"github.com/alexpitcher/controller-sidecar/internal/aoss"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
@@ -17,6 +18,7 @@ import (
 func init() {
 	connector.RegisterSwitch("aoscx", newAOSCXReader)
 	connector.RegisterSwitch("mist-switch", newMistSwitchReader)
+	connector.RegisterSwitch(aoss.VendorName, newAOSSReader)
 	connector.RegisterAP("mist-ap", newMistAPReader)
 	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
 }
@@ -44,6 +46,27 @@ func newAOSCXReader(_ context.Context, s connector.Settings) (connector.SwitchRe
 		return nil, err
 	}
 	return aoscx.NewReader(sess), nil
+}
+
+// newAOSSReader (ArubaOS-Switch, e.g. the 2530): base_url, api_version, and
+// username with the credential secret (or settings.password), or neither for a
+// switch with no user configured. Optional: pinned_cert_sha256 or ca_file,
+// allow_http=true (plain HTTP to an isolated lab switch; the password is then
+// sent in clear text), client_insight=false (leave out the MAC table and LLDP).
+func newAOSSReader(_ context.Context, s connector.Settings) (connector.SwitchReader, error) {
+	if err := need(s, "base_url", "api_version"); err != nil {
+		return nil, err
+	}
+	pw := s["password"]
+	if pw == "" {
+		pw = strings.TrimSpace(s["secret"])
+	}
+	sess, err := aoss.NewSession(aoss.Options{BaseURL: s["base_url"], Version: s["api_version"], Username: s["username"], Password: pw,
+		CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"], AllowHTTP: s["allow_http"] == "true"})
+	if err != nil {
+		return nil, err
+	}
+	return &aoss.Reader{S: sess, Clients: s["client_insight"] != "false"}, nil
 }
 
 func mistClient(s connector.Settings) (*mist.Client, error) {

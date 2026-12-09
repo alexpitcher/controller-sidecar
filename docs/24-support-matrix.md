@@ -56,6 +56,8 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 
 | Vendor | Family | SKU | Appears as | Controller code | Persona adopted by project | Pairing usable | Port map |
 |---|---|---|---|---|---|---|---|
+| Aruba | 2530 | J9773A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Catalog comparison only |
+| Aruba | 2530 | J9776A | USW-Pro-HD-24 | USWED73 | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9778A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9779A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9780A | USW-Pro-8-PoE | USLP8P | no | yes | Catalog comparison only |

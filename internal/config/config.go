@@ -253,7 +253,10 @@ func (t Telemetry) Names() bool {
 	return t.Insights() && (t.IncludeRealClientNames == nil || *t.IncludeRealClientNames)
 }
 
-var nativePort = regexp.MustCompile(`^\d+/\d+/\d+$`)
+// nativePort is the shape of a real port name: member/slot/port (AOS-CX) or the
+// plain name an ArubaOS-Switch uses ("25", "A1"). Whether the switch has such a
+// port is checked against its port map when the service starts.
+var nativePort = regexp.MustCompile(`^(\d+/\d+/\d+|[A-Za-z]?\d+)$`)
 
 // Poll-interval floors. These are conservative project choices, NOT vendor
 // quotas (vendor quotas are unverified; docs/04 says validate them).
@@ -421,7 +424,7 @@ func (c *Config) Validate() error {
 	}
 	for _, p := range c.Personas.Switch.UplinkPorts {
 		if !nativePort.MatchString(p) {
-			bad("personas.switch.uplink_ports entry %q must look like 1/1/25", p)
+			bad("personas.switch.uplink_ports entry %q must look like 1/1/25 (AOS-CX) or 25 (ArubaOS-Switch)", p)
 		}
 	}
 	for _, o := range c.Personas.Switch.PortOverrides {
