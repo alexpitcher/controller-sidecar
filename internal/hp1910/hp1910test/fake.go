@@ -160,6 +160,10 @@ func (f *Fake) AddClients() {
 	// an IPv4 and an IPv6 management address (documentation ranges)
 	f.Bytes("1.0.8802.1.1.2.1.4.1.1.11.0.4.1", []byte{0x28, 0})
 	f.Bytes("1.0.8802.1.1.2.1.4.1.1.12.0.4.1", []byte{0x20, 0})
+	// the neighbour on local port 501 answers in the form a real 1820-8G was
+	// seen to use: first octet zero, bits in the second (bridge and router)
+	f.Bytes("1.0.8802.1.1.2.1.4.1.1.11.0.501.1", []byte{0, 0x14})
+	f.Bytes("1.0.8802.1.1.2.1.4.1.1.12.0.501.1", []byte{0x14, 0x14})
 	f.Int("1.0.8802.1.1.2.1.4.2.1.3.0.4.1.1.4.192.0.2.10", 2)
 	f.Int("1.0.8802.1.1.2.1.4.2.1.3.0.4.1.2.16.32.1.13.184.0.0.0.0.0.0.0.0.0.0.0.5", 2)
 }

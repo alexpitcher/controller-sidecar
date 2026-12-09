@@ -352,6 +352,8 @@ func LLDPRows(ns []model.Neighbor, byNative map[string]PortMapEntry, alias map[s
 		}
 		if len(n.MgmtIPs) > 0 {
 			r["management_addresses"] = n.MgmtIPs
+			// the key real UniFi devices were seen to use for the same list (docs/11, 2026-12-09)
+			r["mgmt_ips"] = n.MgmtIPs
 		}
 		out = append(out, r)
 	}

@@ -1049,3 +1049,20 @@ After the maintainer looked at the persona in the web UI (no PoE shown; device n
 
 Follow-up, same tester, read-only: on the six `lldp_table` rows of that controller's real UniFi devices, `chassis_id_subtype` is the word `mac` (4 rows) or `local` (2 rows); `chassis_id` and `port_id` are colon-separated lower-case MAC addresses on all six; there is no port-id subtype key. Single rows also carry `mgmt_ips` (one) and `power_allocated` (one), whose types were not read. The persona now sends `chassis_id_subtype` in those two words and nothing for any other subtype.
 
+### 2026-12-09: 1820-8G as USW-Ultra with client tables on, then renamed in the controller (`1de6326`)
+
+Same tester, site and controller (UniFi Network 11.1.61, production); the maintainer confirmed the client-tables deploy in the tester's session. Build `0.3.0-alpha.1+1de6326`; config change `client_tables: "true"` and `telemetry.client_insights: true`; restart with the state kept (CONNECTED in under 1 s, no re-adoption). The previous build had been CONNECTED 30m18s continuously (noop 93, setparam 2). The controller was read through its API; the web UI was not looked at. **The 1820-8G, not an HP 1910.**
+
+| Item | Verdict | Observed |
+|---|---|---|
+| LLDP | **PASS** | 2 rows, on local ports 1 and 8, with the keys sent (`chassis_id`, `port_id`, `chassis_name`, `chassis_descr`, `port_desc`, `management_addresses`, `local_port_idx`, `local_port_name`, `is_wired`). The neighbour on port 8, an access point the controller manages, appeared in the persona's `downlink_table`. |
+| Client attribution | **PASS** | One wired client moved from the gateway to the persona's port 7, where it is plugged in; the persona's client count went 0 to 1. The other 11 wired clients and all wireless clients kept their attribution; nothing on the uplink. The controller's stored `port_table[].mac_table` stays empty, as on its gateway: it uses the table and does not keep it. Two low-severity disconnect/connect event pairs for that client in the first 30 s, then none. |
+| Throughput | **PASS** | `rx_bytes-r`, `tx_bytes-r`, `bytes-r` on all 8 port rows 21 s after the restart, non-zero on busy ports. |
+| The persona's own address (issue #3) | **PASS** | `ip` and `config_network.ip` are the placeholder; the switch's real address is nowhere in the controller's device record. No alarm at +2 minutes. |
+| Rename and port names, set in the controller by the tester on the maintainer's answer | **PASS** | Device name set to the switch's sysName; ports 1 to 8 named "Port 1" to "Port 8". The persona received one `setparam` with a new configuration version and nothing else; the controller showed provisioning for about 45 s, then online. |
+| The real switch | unchanged | SNMP snapshot before and after identical (names, labels, admin and link state, VLAN ids); its `snmpInSetRequests` counter reads 0. |
+| LLDP capabilities | **finding** | The switch answers 2 octets with the first zero and the bits in the second, which `1de6326` read as empty. Fixed in the next commit. |
+| History, the web UI, a soak | **not observed** | |
+
+Also read from real UniFi devices' rows there: `mgmt_ips` is a list of address strings (IPv4 and IPv6), the key they use where this project sent only `management_addresses`; the persona now sends both.
+

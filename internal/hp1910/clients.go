@@ -281,16 +281,34 @@ var (
 	capNames        = []string{"other", "repeater", "bridge", "wlanAccessPoint", "router", "telephone", "docsisCableDevice", "stationOnly"}
 )
 
-// lldpCaps reads an LldpSystemCapabilitiesMap (a BITS value: bit 0 is the
-// most significant bit of the first octet). Anything else gives nothing.
+// lldpCaps reads an LldpSystemCapabilitiesMap. The MIB defines it as BITS:
+// bit 0 ("other") is the most significant bit of the first octet, and only
+// bits 0 to 7 exist, so a second octet is zero. A real agent (an 1820-8G,
+// docs/11) was seen to answer two octets with the first zero and the bits in
+// the second: the 16-bit value of the LLDP frame itself, where "other" is the
+// least significant bit. Both forms are read; a value with bits in both octets
+// fits neither and gives nothing.
 func lldpCaps(v snmpv2c.Value) []string {
-	if v.Type != snmpv2c.TagOctetString || len(v.Bytes) == 0 {
+	if v.Type != snmpv2c.TagOctetString || len(v.Bytes) == 0 || len(v.Bytes) > 2 {
 		return nil
 	}
+	first, second := v.Bytes[0], byte(0)
+	if len(v.Bytes) == 2 {
+		second = v.Bytes[1]
+	}
 	var out []string
-	for i, n := range capNames {
-		if v.Bytes[0]&(0x80>>i) != 0 {
-			out = append(out, n)
+	switch {
+	case first != 0 && second == 0:
+		for i, n := range capNames {
+			if first&(0x80>>i) != 0 {
+				out = append(out, n)
+			}
+		}
+	case first == 0 && second != 0:
+		for i, n := range capNames {
+			if second&(1<<i) != 0 {
+				out = append(out, n)
+			}
 		}
 	}
 	return out

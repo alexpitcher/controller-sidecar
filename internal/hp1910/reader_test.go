@@ -272,8 +272,9 @@ func TestClientTablesAreOptInAndNeverInvented(t *testing.T) {
 		strings.Join(n.CapsEnabled, ",") != "bridge" || strings.Join(n.MgmtIPs, ",") != "192.0.2.10,2001:db8::5" {
 		t.Errorf("full LLDP row %+v", n)
 	}
-	if snap.Neighbors[0].CapsSupported != nil {
-		t.Error("capabilities the neighbour row does not have must stay empty")
+	// the other encoding seen on a real switch; a value that fits neither form is not guessed
+	if strings.Join(snap.Neighbors[0].CapsSupported, ",") != "bridge,router" || snap.Neighbors[0].CapsEnabled != nil {
+		t.Errorf("capabilities %v / %v", snap.Neighbors[0].CapsSupported, snap.Neighbors[0].CapsEnabled)
 	}
 	if len(r.Partial()) != 2 {
 		t.Errorf("want a note for the skipped address and one for the unmatched neighbour: %v", r.Partial())
