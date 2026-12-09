@@ -86,7 +86,7 @@ controller-sidecar probe-switch -config <file> -type aos-s -ack-read-only-access
 |---|---|---|---|
 | J9773A | 2530-24G-PoE+ | USW-Pro-HD-24-PoE (`USWED72`) | none |
 | J9776A | 2530-24G | USW-Pro-HD-24 (`USWED73`; the name for that code is inferred) | none |
-| J9854A | 2530-24G-PoE+-2SFP+ | USW-Pro-24-PoE (`USLP24P`). Row built from a search-index excerpt of HPE's QuickSpecs (24 PoE+ ports, 195 W) and the product name (two SFP+); the document itself could not be fetched | 2026-12-09, lab, read-only: read, compared with the CLI, adopted 45 min as `USLP24P` (which the controller database names "UniFi Switch XP 24 POE", not Pro; the table's code is under review). The unit confirmed 24 PoE ports + 2 cages and a 195 W budget (console) |
+| J9854A | 2530-24G-PoE+-2SFP+ | USW-Pro-24-PoE (`US24PRO`). Row built from a search-index excerpt of HPE's QuickSpecs (24 PoE+ ports, 195 W) and the product name (two SFP+); the document itself could not be fetched | 2026-12-09, lab, read-only: read, compared with the CLI, and adopted for 45 min. That run used the row's earlier code `USLP24P` (UniFi Switch XP 24 POE, same port layout; issue #4), so adoption as `US24PRO` has not been observed. The unit confirmed 24 PoE ports + 2 cages and a 195 W budget (console) |
 | any other AOS-S switch | | chosen by port count and PoE, as for any switch without a row | none |
 
 The persona's copper ports are multi-gigabit; the speed shown is what the real port negotiated.

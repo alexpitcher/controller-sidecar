@@ -1080,3 +1080,10 @@ Also read from real UniFi devices' rows there: `mgmt_ips` is a list of address s
 - Command: `make ci`. Result: pass. Includes `conformance.RunPortWriter` and `conformance.RunVLANWriter` against a fake switch written by this project, tests that the transport refuses every request outside its port list, VLAN range and field list, that a trunk member is refused, and that a port is restored to its own VLANs.
 - Also: the reader fills the LLDP subtype and capability fields of `model.Neighbor` from `chassis_type`, `port_type` and the two capability objects. Only the two subtype values seen in a recording are translated. Not run on hardware.
 - **Not shown (docs/19 V19, V20):** that a 2530 accepts any of these requests.
+
+### 2026-12-09: pairing table codes for the USW Pro PoE models (issue #4), offline only
+
+- Checked in the repository's own data before changing anything: all 26 rows named USW-Pro-24-PoE give a 400 W budget, 2 x 10G SFP+ and the `usw-pro-24-poe` spec page; all 24 rows named USW-Pro-48-PoE give 600 W and 4 x 10G SFP+. The controller database names `US24PRO` "UniFi Switch Pro 24 PoE" and `US48PRO` "UniFi Switch Pro 48 PoE", and `USLP24P` / `USLP48P` "UniFi Switch XP 24 POE" / "XP 48 PoE". The profiles of each pair have the same ports: 24 (48) copper with PoE, SFP+ at 25-26 (49-52), so `candidate_profile_cage_indices` are unchanged. The rows' names and specifications were right and their codes wrong.
+- Changed: `candidate_controller_code` on those 50 rows. New test `TestPairingNamesAgreeWithTheControllerDatabase`; it found no other mismatch (one spelling alias, USW-EnterpriseXG-24; nine codes the database gives no name for are listed in the test).
+- Command: `make ci`. Result: pass.
+- **Not observed:** adoption of any device as `US24PRO` or `US48PRO`, and what a controller does with a device adopted as `USLP24P` that then informs as `US24PRO`.

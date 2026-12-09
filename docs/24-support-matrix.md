@@ -60,95 +60,95 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 |---|---|---|---|---|---|---|---|
 | Aruba | 2530 | J9773A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9776A | USW-Pro-HD-24 | USWED73 | no | yes | Catalog comparison only |
-| Aruba | 2530 | J9778A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
-| Aruba | 2530 | J9779A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
+| Aruba | 2530 | J9778A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
+| Aruba | 2530 | J9779A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9780A | USW-Pro-8-PoE | USLP8P | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9781A | USW-48 | USL48;USL48B | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9782A | USW-Pro-24 | US24PRO2 | no | yes | Catalog comparison only |
 | Aruba | 2530 | J9783A | USW-Pro-8-PoE | USLP8P | no | yes | Catalog comparison only |
-| Aruba | 2530 | J9854A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
+| Aruba | 2530 | J9854A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
 | Aruba | 2930F | JL253A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | 2930F | JL254A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
-| Aruba | 2930F | JL255A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
-| Aruba | 2930F | JL256A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | 2930F | JL255A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | 2930F | JL256A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | 2930F | JL258A | USW-Pro-8-PoE | USLP8P | no | yes | Catalog comparison only |
 | Aruba | 2930F | JL259A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | 2930F | JL260A | USW-48 | USL48;USL48B | no | yes | Catalog comparison only |
-| Aruba | 2930F | JL261A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
-| Aruba | 2930F | JL262A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | 2930F | JL261A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | 2930F | JL262A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | 2930F | JL557A | USW-Pro-Max-48-PoE | USPM48P | no | yes | Catalog comparison only |
 | Aruba | 2930F | JL558A | USW-Pro-Max-48-PoE | USPM48P | no | yes | Catalog comparison only |
 | Aruba | 2930F | JL693A | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Aruba | 2930M | JL319A | USW-Pro-24 | US24PRO2 | no | yes | Catalog comparison only |
-| Aruba | 2930M | JL320A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
+| Aruba | 2930M | JL320A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
 | Aruba | 2930M | JL321A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
-| Aruba | 2930M | JL322A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | 2930M | JL322A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | 2930M | JL323A | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
 | Aruba | 2930M | JL324A | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
 | Aruba | 2930M | R0M67A | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
 | Aruba | 2930M | R0M68A | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
 | Aruba | 3810M | JL071A | USW-Pro-24 | US24PRO2 | no | yes | Catalog comparison only |
 | Aruba | 3810M | JL072A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
-| Aruba | 3810M | JL073A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
-| Aruba | 3810M | JL074A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | 3810M | JL073A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
+| Aruba | 3810M | JL074A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | 3810M | JL075A | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
 | Aruba | 3810M | JL076A | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
 | Aruba | 3810M | JL081A | USW-Pro-XG-8-PoE | USWED76 | no | yes | Catalog comparison only |
 | Aruba | 3810M | JL081A | USW-Pro-XG-8-PoE | USWED76 | no | yes | Catalog comparison only |
-| Aruba | 3810M | JL428A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
-| Aruba | 3810M | JL429A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | 3810M | JL428A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
+| Aruba | 3810M | JL429A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | 3810M | JL430A | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
-| Aruba | 5400R zl2 (one access line card) | J9986A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
+| Aruba | 5400R zl2 (one access line card) | J9986A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9987A | USW-Pro-24 | US24PRO2 | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9988A | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
-| Aruba | 5400R zl2 (one access line card) | J9989A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
+| Aruba | 5400R zl2 (one access line card) | J9989A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9990A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9991A | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9992A | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9993A | USW-Aggregation | USL8A | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9995A | USW-Pro-XG-8-PoE | USWED76 | no | yes | Catalog comparison only |
 | Aruba | CX 4100i | JL817A | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
-| Aruba | CX 4100i | JL818A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 4100i | JL818A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 5420 (one access line card) | S0U61A | USW-Pro-24 | US24PRO2 | no | yes | Catalog comparison only |
-| Aruba | CX 5420 (one access line card) | S0U62A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
-| Aruba | CX 5420 (one access line card) | S0U63A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
-| Aruba | CX 5420 (one access line card) | S0U64A | USW-Pro-24-PoE | USLP24P | no | yes | Catalog comparison only |
+| Aruba | CX 5420 (one access line card) | S0U62A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
+| Aruba | CX 5420 (one access line card) | S0U63A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
+| Aruba | CX 5420 (one access line card) | S0U64A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
 | Aruba | CX 5420 (one access line card) | S0U65A | USW-Pro-XG-10-PoE | USWED77 | no | yes | Catalog comparison only |
 | Aruba | CX 5420 (one access line card) | S0U66A | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
 | Aruba | CX 5420 (one access line card) | S0U67A | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
 | Aruba | CX 5420 (one access line card) | S0U68A | USW-Aggregation | USL8A | no | yes | Catalog comparison only |
-| Aruba | CX 6000 | R8N85A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | CX 6000 | R8N85A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6000 | R8N86A | USW-48 | USL48;USL48B | no | yes | Catalog comparison only |
-| Aruba | CX 6000 | R8N87A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 6000 | R8N87A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6000 | R8N88A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6000 | R8N89A | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Aruba | CX 6000 | R9Y03A | USW-Pro-Max-48-PoE | USPM48P | no | yes | Catalog comparison only |
 | Aruba | CX 6000 | S4R22A | USW-Pro-8-PoE | USLP8P | no | yes | Catalog comparison only |
 | Aruba | CX 6000 | S4R23A | USW-Pro-8-PoE | USLP8P | no | yes | Catalog comparison only |
-| Aruba | CX 6100 | JL675A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | CX 6100 | JL675A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6100 | JL676A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
-| Aruba | CX 6100 | JL677A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 6100 | JL677A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6100 | JL678A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6100 | JL679A | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Aruba | CX 6100 | R9Y04A | USW-Pro-Max-48-PoE | USPM48P | no | yes | Catalog comparison only |
 | Aruba | CX 6200F | JL724A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
-| Aruba | CX 6200F | JL725A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 6200F | JL725A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6200F | JL726A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
-| Aruba | CX 6200F | JL727A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
-| Aruba | CX 6200F | JL728A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | CX 6200F | JL727A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
+| Aruba | CX 6200F | JL728A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6200F | R8Q72A | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Aruba | CX 6200F | S0M81A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
-| Aruba | CX 6200F | S0M82A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 6200F | S0M82A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6200F | S0M83A | USW-48 | USL48;USL48B | no | yes | Catalog comparison only |
-| Aruba | CX 6200F | S0M84A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
-| Aruba | CX 6200F | S0M85A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | CX 6200F | S0M84A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
+| Aruba | CX 6200F | S0M85A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6200M | R8Q67A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
-| Aruba | CX 6200M | R8Q68A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 6200M | R8Q68A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6200M | R8Q69A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
-| Aruba | CX 6200M | R8Q70A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | CX 6200M | R8Q70A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6200M | R8Q71A | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
-| Aruba | CX 6300F | JL665A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
-| Aruba | CX 6300F | JL666A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 6300F | JL665A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
+| Aruba | CX 6300F | JL666A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6300F | JL667A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
 | Aruba | CX 6300F | JL668A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6300L | S3L75A | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
@@ -157,8 +157,8 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Aruba | CX 6300M | JL658A | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
 | Aruba | CX 6300M | JL659A | ECS-48-PoE | USWF069 | no | yes | Catalog comparison only |
 | Aruba | CX 6300M | JL660A | EAV-XG-24-PoE | USWF001 | no | yes | Work-lab D-080: EAV adopted |
-| Aruba | CX 6300M | JL661A | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
-| Aruba | CX 6300M | JL662A | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Aruba | CX 6300M | JL661A | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
+| Aruba | CX 6300M | JL662A | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6300M | JL663A | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
 | Aruba | CX 6300M | JL664A | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Aruba | CX 6300M | R8S89A | EAV-XG-24-PoE | USWF001 | no | yes | 24SR10 branch map: 1/1/1-24 -> idx 1-24 |
@@ -176,8 +176,8 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Aruba | CX 6300M | S6X58A | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
 | Aruba | CX 6300M | S6X59A | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
 | Aruba | CX 6300M | S6X60A | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
-| Aruba | CX 6400 (one access line card) | R0X38C | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
-| Aruba | CX 6400 (one access line card) | R0X39C | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Aruba | CX 6400 (one access line card) | R0X38C | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
+| Aruba | CX 6400 (one access line card) | R0X39C | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | R0X40C | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | R0X41C | ECS-48-PoE | USWF069 | no | yes | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | R0X42C | USW-EnterpriseXG-24 | USXG24 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
@@ -190,35 +190,35 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | HP | 1910 | JE007A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Unverified: built from documentation and never run on a device |
 | HP | 1910 | JE008A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Unverified: built from documentation and never run on a device |
 | HP | 1910 | JG538A | USW-Pro-24 | US24PRO2 | no | yes | Unverified: built from documentation and never run on a device |
-| HP | 1910 | JG539A | USW-Pro-24-PoE | USLP24P | no | yes | Unverified: built from documentation and never run on a device |
+| HP | 1910 | JG539A | USW-Pro-24-PoE | US24PRO | no | yes | Unverified: built from documentation and never run on a device |
 | HPE | OfficeConnect 1820 | J9979A | USW-Ultra | USM8P | no | yes | Adopted once on a production UniFi Network 11.1.61 controller with ports matching the real switch and no PoE reported (docs/11 2026-12-09) |
 | Juniper | EX2300-C | EX2300-C-12P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX2300-C | EX2300-C-12T | USW-Pro-Max-16 | USPM16 | no | yes | Catalog comparison only |
 | Juniper | EX2300 | EX2300-24MP | USW-Pro-Max-24-PoE | USPM24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
-| Juniper | EX2300 | EX2300-24P | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Juniper | EX2300 | EX2300-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX2300 | EX2300-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX2300 | EX2300-48MP | USW-Pro-Max-48-PoE | USPM48P | no | no: paired model has 52 ports, switch 54; a capability match is used | Catalog comparison only |
-| Juniper | EX2300 | EX2300-48P | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Juniper | EX2300 | EX2300-48P | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Juniper | EX2300 | EX2300-48T | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
-| Juniper | EX3400 | EX3400-24P | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 30; a capability match is used | Catalog comparison only |
+| Juniper | EX3400 | EX3400-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 30; a capability match is used | Catalog comparison only |
 | Juniper | EX3400 | EX3400-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 30; a capability match is used | Catalog comparison only |
-| Juniper | EX3400 | EX3400-48P | USW-Pro-48-PoE | USLP48P | no | no: paired model has 52 ports, switch 54; a capability match is used | Catalog comparison only |
+| Juniper | EX3400 | EX3400-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 54; a capability match is used | Catalog comparison only |
 | Juniper | EX3400 | EX3400-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 54; a capability match is used | Catalog comparison only |
 | Juniper | EX4000 | EX4000-12MP | USW-Pro-HD-24-PoE | USWED72 | no | yes | Catalog comparison only |
 | Juniper | EX4000 | EX4000-12P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX4000 | EX4000-12T | USW-Pro-Max-16 | USPM16 | no | yes | Catalog comparison only |
 | Juniper | EX4000 | EX4000-24MP | USW-Pro-HD-24-PoE | USWED72 | no | yes | Catalog comparison only |
-| Juniper | EX4000 | EX4000-24P | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Juniper | EX4000 | EX4000-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX4000 | EX4000-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX4000 | EX4000-48MP | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
-| Juniper | EX4000 | EX4000-48P | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Juniper | EX4000 | EX4000-48P | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Juniper | EX4000 | EX4000-48T | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
 | Juniper | EX4000 | EX4000-8P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-12P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-12T | USW-Pro-Max-16 | USPM16 | no | yes | Catalog comparison only |
-| Juniper | EX4100-F | EX4100-F-24P | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
+| Juniper | EX4100-F | EX4100-F-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100-F | EX4100-F-48P | USW-Pro-48-PoE | USLP48P | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
+| Juniper | EX4100-F | EX4100-F-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-12MP | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-12MP-DC | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
@@ -226,16 +226,16 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Juniper | EX4100-H | EX4100-H-24MP | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; a capability match is used | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-24MP-DC | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; a capability match is used | Catalog comparison only |
 | Juniper | EX4100 | EX4100-24MP | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-24P | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
+| Juniper | EX4100 | EX4100-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
 | Juniper | EX4100 | EX4100-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
 | Juniper | EX4100 | EX4100-48MP | ECS-48S-PoE | USWF006 | no | no: paired model has 54 ports, switch 56; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-48P | USW-Pro-48-PoE | USLP48P | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
+| Juniper | EX4100 | EX4100-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
 | Juniper | EX4100 | EX4100-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
-| Juniper | EX4300 | EX4300-24P | USW-Pro-24-PoE | USLP24P | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
+| Juniper | EX4300 | EX4300-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX4300 | EX4300-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX4300 | EX4300-32F | USW-Pro-Aggregation | USAGGPRO | no | no: paired model has 32 ports, switch 38; a capability match is used | Catalog comparison only |
 | Juniper | EX4300 | EX4300-48MP | ECS-48-PoE | USWF069 | no | yes | Catalog comparison only |
-| Juniper | EX4300 | EX4300-48P | USW-Pro-48-PoE | USLP48P | no | yes | Catalog comparison only |
+| Juniper | EX4300 | EX4300-48P | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Juniper | EX4300 | EX4300-48T | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
 | Juniper | EX4400 | EX4400-24MP | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
 | Juniper | EX4400 | EX4400-24P | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |

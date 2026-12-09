@@ -225,7 +225,7 @@ func TestMistAPWritersComeFromTheRegistryAndOnlyWhatWasAsked(t *testing.T) {
 // The HP 1910 connector is chosen from config alone, and the product number it
 // reads selects the persona the pairing table names (not a capability guess).
 func TestHP1910IsSelectedFromConfigAndPairedByProductNumber(t *testing.T) {
-	for number, wantCode := range map[string]string{"JG538A": "US24PRO2", "JG539A": "USLP24P", "JE006A": "USWED73", "JE007A": "USWED72", "JE008A": "USWED72"} {
+	for number, wantCode := range map[string]string{"JG538A": "US24PRO2", "JG539A": "US24PRO", "JE006A": "USWED73", "JE007A": "USWED72", "JE008A": "USWED72"} {
 		t.Run(number, func(t *testing.T) {
 			f := hp1910test.New(t, number)
 			b, err := os.ReadFile("../../config.lab.example.yaml")
