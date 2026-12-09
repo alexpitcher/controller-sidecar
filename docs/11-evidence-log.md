@@ -914,3 +914,23 @@ What was changed because of it (the commit after `56f7696`), with tests built fr
 - If the number of Ethernet-typed interfaces is not the model's, only those the device lists as bridge ports are kept, and the count is checked again. (Whether the 1910's logical interfaces are typed as Ethernet was not reported; if they are not, this path is not taken.)
 - A neighbour on a local port the LLDP local port table does not list is matched through the bridge port number, as LLDP-MIB's `LldpPortNumber` definition says it should be for a bridge. Before, it was dropped.
 
+
+### 2026-12-09: issue #2 on the home bed (`0.3.0-alpha.1+e1a49aa`): **FAIL**, the production controller raises an address-conflict alarm; rolled back
+
+Reported by the homelab test session, about 13:25Z to 13:40Z. Binary built from `e1a49aaed3c98157d4910fb7bb4dd68aed3315a5` as `0.3.0-alpha.1+e1a49aa`, checksum verified, on the existing systemd unit and config, nothing else changed; production UniFi Network 11.1.61 on a gateway that is also the DHCP server; AP47 and CX. The unit runs `lab` with `-metrics-addr`, and gives both addresses twice: the config file holds private addresses, the `ExecStart` line holds `-device-ip` / `-ap-ip` documentation placeholders, and the command line is what the service uses. Sampled every 10 s for 600 s (61 samples).
+
+| # | Check | Verdict | Observed |
+|---|---|---|---|
+| 1 | `version` | **PASS** | `controller-sidecar 0.3.0-alpha.1+e1a49aa` |
+| 2 | Controller follows the address, without a reaction | **FAIL** | The address part passed: the placeholder in the samples at 0 and 10 s, Mist's address from 20 s for the remaining 59 samples; `adopted` true in 61 of 61; `state` 5 at 10 s only; `cfgversion` unchanged; no `set-adopt`; 0 4xx/5xx. **But 154 s after the start the controller raised a critical system-log alarm, severity HIGH, shown on the dashboard: `CLIENT_IP_CONFLICT`, "Device IP Address Conflict", "Multiple devices are using the same IP address"**, naming the AP persona and the real access point's own wired client record, both with Mist's address. |
+| 3 | Service log | **PASS** | One `ap address:` line at +11 s and one start-up `warning:` line for the switch; no address in either. |
+| 4 | Switch `ip`, topology edge, uplink `lldp_table` row | **PASS** | Unchanged. |
+| 5 | `/metrics` | **PASS** | The two `sidecar_persona_address` lines as expected (`ap`: source, not documentation; `switch`: configured, documentation); no IP address anywhere in the page. |
+| 6 | `doctor` | **PASS** | Exit 0, `No problems found; 1 warning(s) above.` OK line for the access point with Mist's address. The switch WARN said the address was given as `-device-ip` on the command line and that doctor cannot see the value, and the fix named the unit's `ExecStart`: that is how this unit passes it. No note about `service.ap_ip`, correctly (the config's value is not a documentation address). |
+| 7 | Regression | **PASS** | `/healthz` 200, both personas `CONNECTED`, `NRestarts=0`, audit log line counts unchanged (0 writes), ports, radios and clients populated, no REST session left on the switch after stop. |
+
+Disposition by the tester: rolled back to the kept `0.2.0-alpha.1` binary; `doctor` 9/9 OK, `/healthz` 200, 0 writes. Whether the alarm cleared or is still listed on the controller: not observed.
+
+Reading (the tester's, not re-checked): the real access point is itself a wired client of that network, with its own MAC and the address Mist reports. A persona with a different, virtual MAC that reports the same address is, to the controller, a second device on that address. The isolated lab controller holds no client record for the real access point, which is why the lab run above saw no reaction. So the lab result does not carry over to a controller that serves the access point's own network, which is every production install.
+
+Consequence: the access point half of issue #2, as merged into `next` at `59b25f8`, must not be released as it is. What to do instead is a decision for the maintainer and is not made here. The `doctor` and `sidecar_persona_address` parts passed and are not affected.

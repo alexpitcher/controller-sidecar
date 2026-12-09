@@ -65,6 +65,7 @@ curl -s localhost:9109/healthz           # ok only while devices are CONNECTED a
 ## The address each device shows in UniFi
 
 - The access point shows the address Mist reports for it and follows it when it changes. `service.ap_ip` / `-ap-ip` is a fallback, shown only while Mist reports none.
+- **Known defect (docs/11, 2026-12-09, not fixed):** on a controller that also sees the real access point as a client of its network, the persona reporting the access point's own address raises a high-severity "Device IP Address Conflict" alarm about two minutes after start. Seen on the home bed; not seen on the isolated lab controller, which has no client record for the real access point.
 - Known behaviour: for about 10 seconds after every start the access point shows the fallback address, because the first inform is sent before Mist's first answer. Seen on UniFi Network 11.1.61 (docs/11, 2026-12-09): the controller took the change without an event or re-adoption.
 - The switch shows `service.device_ip` / `-device-ip`; it is not read from the switch.
 - `doctor` prints the address each one reports. It asks the running service where the address comes from and whether it is a documentation address (`sidecar_persona_address` on its `/metrics` page, which carries no address), so an address given on the service's command line is judged too, though doctor cannot print its value; when the service does not answer it judges the config and says so, and when neither holds the address it says it could not be checked.
