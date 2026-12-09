@@ -78,10 +78,10 @@ service:
 	if err := runLab(context.Background(), o, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	p := mini.latestModel("USWED98")
+	p := mini.latestModel("USM8P")
 	rows, _ := p["port_table"].([]any)
-	if len(rows) != 10 {
-		t.Fatalf("%d port rows, want the persona's 10\n%s", len(rows), out.String())
+	if len(rows) != 8 {
+		t.Fatalf("%d port rows, want the persona's 8\n%s", len(rows), out.String())
 	}
 	row := func(i int) map[string]any { return rows[i-1].(map[string]any) }
 	if row(1)["up"] != true || row(1)["speed"] != float64(1000) || row(5)["up"] != false || row(8)["is_uplink"] != true {
@@ -90,15 +90,16 @@ service:
 	if _, has := row(1)["full_duplex"]; has {
 		t.Errorf("duplex was not read and must not be claimed: %v", row(1))
 	}
-	for _, i := range []int{9, 10} {
-		if _, has := row(i)["up"]; has {
-			t.Errorf("cage %d has no real counterpart: %v", i, row(i))
+	// the USW-Ultra has PoE and this switch does not: every port is reported with
+	// no PoE capability and no PoE state
+	for i := 1; i <= 8; i++ {
+		for k, v := range row(i) {
+			if strings.HasPrefix(k, "poe") && !(k == "poe_caps" && v == float64(0)) {
+				t.Errorf("port %d: PoE key %q=%v for a switch without PoE", i, k, v)
+			}
 		}
-	}
-	// the persona's own capability says no PoE, and no PoE state is reported
-	for k, v := range row(1) {
-		if strings.HasPrefix(k, "poe") && !(k == "poe_caps" && v == float64(0)) {
-			t.Errorf("PoE key %q=%v for a switch without PoE", k, v)
+		if row(i)["poe_caps"] != float64(0) {
+			t.Errorf("port %d advertises PoE: %v", i, row(i)["poe_caps"])
 		}
 	}
 	if _, has := p["if_table"]; has {
