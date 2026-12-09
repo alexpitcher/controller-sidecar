@@ -1171,3 +1171,5 @@ Second sign-in, 16:23Z: the lab coordinator, on the owner's word, named exactly 
 
 So neither documented factory default signs in to this unit: it holds a password nobody in the test knows. That rules out nothing about the build, and is consistent with an incomplete reset or with credentials inherited after the reset (not checked). The lab has been told that a look at the console or a clean reset on the test VLAN is needed; the test restarts from step 1 when the lab supplies the password in force.
 
+Parked, 16:28Z: the maintainer put Aruba access points out of scope for this version, so the test is withdrawn and nothing further is asked of the lab. The Aruba access point readers remain unverified on hardware (docs/19 V19 to V21, deferred beyond 0.3.0).
+

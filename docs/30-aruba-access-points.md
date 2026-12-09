@@ -1,6 +1,6 @@
 # Aruba access points on ArubaOS 8: Instant mode and controller-managed
 
-**Status: built from manufacturer documentation, tested against fixtures made from that documentation. Nothing here has been run against a real access point or controller.** Every statement about what a device returns is the documentation's, not an observation. The hardware checklist is at the end; results go in `docs/11-evidence-log.md`.
+**Status: built from manufacturer documentation, tested against fixtures made from that documentation. Nothing here has been run against a real access point or controller.** **Deferred beyond 0.3.0 by the maintainer on 2026-12-09 (this version is about switches): the readers stay in the build, unverified on hardware, and no hardware test is open.** One test on a lab AP-305 was started and stopped at sign-in, before the connector sent anything (docs/11); it is parked. Every statement about what a device returns is the documentation's, not an observation. The hardware checklist is at the end; results go in `docs/11-evidence-log.md`.
 
 An Aruba AP that runs ArubaOS 8 works in one of two ways, and each has its own read interface, so each has its own connector in `internal/aruba`:
 
@@ -128,7 +128,7 @@ Everything. In particular:
 
 ## Hardware checklist
 
-The request for the lab's AP-305 in Instant mode, with the changes the AP needs first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md`. A factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off (HPE's Instant user guide and REST API guide). On the lab's AP-305 the serial number was refused as the password on 2026-12-09, for a reason not yet known (docs/11); the rest is not observed.
+The request for the lab's AP-305 in Instant mode, with the changes the AP needs first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md`. It is **parked**: withdrawn when the work was deferred, not to be run until the maintainer reopens it. A factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off (HPE's Instant user guide and REST API guide). On the lab's AP-305 the serial number was refused as the password on 2026-12-09, for a reason not yet known (docs/11); the rest is not observed.
 
 Read-only. Stop conditions: the UniFi controller is not the isolated one; any write-shaped request in the device's own log; a burst of 4xx or 5xx; an identifier about to reach Git.
 
