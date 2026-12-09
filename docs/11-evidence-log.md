@@ -975,3 +975,21 @@ Also observed:
 - Clean-up read back: both devices forgotten, no `02:ab:78:*` device, client, vertex or edge left.
 
 **Not observed:** the same with a real UniFi gateway upstream; what the controller does when the chassis MAC is also seen as a client of the gateway (on the home network the real switch's management MAC is one, `R-PVE-1` item 12) or belongs to another adopted device; the topology page in a browser; the controller's bytecode for this match.
+
+### 2026-12-09: ArubaOS-Switch reader, first read of a real 2530 (lab J9854A, read-only)
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+59b25f8` from `origin/next`. Switch: lab-owned Aruba 2530-24G-PoE+-2SFP+ (J9854A), firmware YA.16.11.0032, reached over HTTPS only with an operator-level account. Approved by the lab owner for read-only use. Nothing was written. Steps are those of `agent-inbox/open/2026-12-09-aos-s-2530-read-test.md`.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| 1. `show version`, `show system`, `show rest-interface`, `show web-management` (console, lab session) | **PASS** | YA.16.11.0032; REST enabled and operationally Up; HTTPS on, HTTP off; session idle timeout 600 s. |
+| 2. Certificate fingerprint and TLS (`openssl s_client`, no request sent) | **PASS** | The fingerprint read from the test host equals the one the lab read from the switch. TLS 1.2 (1.3 refused). With Go's default suites the switch chooses ECDHE-RSA-AES128-GCM-SHA256; unrestricted it prefers an RSA key exchange suite. Self-signed RSA 2048 certificate with no SANs, so the pin is the only usable trust. |
+| 3. `probe-switch -config <file> -type aos-s -ack-read-only-access`, API `v4`, one run | **PASS** | Exit 0 in 6 s, no log line, no 401/403/404: the operator account could read every resource the connector uses. Part number J9854A, 24 access + 2 cage ports, PoE yes. Port with link: 1000 full, PoE searching, non-zero byte counters; 23 ports without link and both cages: admin up, link down, speed and duplex unknown. Host name read; MAC table read (14 addresses, all on the port with link); LLDP read (1 neighbour). |
+| 4. Comparison with the CLI | not reported yet | Console output taken within a minute of step 3; comparison pending. |
+| 5, 6. 45 minute `lab` run on the isolated controller; sessions after stop | not run yet | |
+
+What step 3 settles (docs/19 V15, V16): `v4` is served by YA.16.11; the login, the `sessionId` cookie and every GET work at operator level; `system/status/switch` has the shape the connector assumed and its port names match the ids of `ports`; the cages are not typed `PT_RJ45`; `is_poe_supported` and `product_number` are as assumed. Logout is not confirmed separately (step 6).
+
+Findings:
+- The persona printed is "UniFi Switch XP 24 POE (`USLP24P`)", while the pairing table calls that code USW-Pro-24-PoE. The controller database in this repository names `US24PRO` "UniFi Switch Pro 24 PoE". The J9854A row copied the code that 25 older rows use for USW-Pro-24-PoE; whether those rows carry the wrong code is open and is not changed here.
+- Uptime, CPU, memory and PoE budget are not read, as documented in docs/29: the console shows the first three, the REST resources read do not.
