@@ -1047,3 +1047,5 @@ After the maintainer looked at the persona in the web UI (no PoE shown; device n
 | Port rows compared with the gateway's | The persona's rows have bytes, packets, errors and drops; they lacked rates (`rx_rate`, `tx_rate`, `bytes-r`), which the gateway's have. | The reader now computes throughput between polls. |
 | History | **not observed.** The report endpoint the tester has returns no rows for any device, real ones included; the persona was 7 minutes old. | Unknown whether history is empty for lack of age or for lack of a field. |
 
+Follow-up, same tester, read-only: on the six `lldp_table` rows of that controller's real UniFi devices, `chassis_id_subtype` is the word `mac` (4 rows) or `local` (2 rows); `chassis_id` and `port_id` are colon-separated lower-case MAC addresses on all six; there is no port-id subtype key. Single rows also carry `mgmt_ips` (one) and `power_allocated` (one), whose types were not read. The persona now sends `chassis_id_subtype` in those two words and nothing for any other subtype.
+

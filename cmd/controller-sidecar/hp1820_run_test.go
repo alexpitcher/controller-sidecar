@@ -207,6 +207,14 @@ service:
 	}
 	nb := lldp[0].(map[string]any)
 	addrs, _ := nb["management_addresses"].([]any)
+	if nb["chassis_id_subtype"] != "mac" {
+		t.Errorf("chassis_id_subtype %v", nb["chassis_id_subtype"])
+	}
+	for k := range nb {
+		if strings.Contains(k, "cap") || k == "port_id_subtype" {
+			t.Errorf("an unevidenced key %q was sent", k)
+		}
+	}
 	if nb["local_port_idx"] != float64(4) || nb["chassis_name"] != "neighbour" || nb["port_id"] != "eth0" || len(addrs) != 2 {
 		t.Errorf("neighbour row %v", nb)
 	}

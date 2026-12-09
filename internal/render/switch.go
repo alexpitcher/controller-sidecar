@@ -333,6 +333,14 @@ func LLDPRows(ns []model.Neighbor, byNative map[string]PortMapEntry, alias map[s
 			"chassis_id": aliasMAC(n.ChassisID, alias), "port_id": aliasMAC(n.PortID, alias),
 			"local_port_idx": e.Idx, "local_port_name": controllerPortName(e.Idx), "is_wired": true,
 		}
+		// chassis_id_subtype in the two words real UniFi devices were seen to use
+		// (docs/11, 2026-12-09); any other subtype has no known word and is left out
+		switch n.ChassisIDSubtype {
+		case "macAddress":
+			r["chassis_id_subtype"] = "mac"
+		case "local":
+			r["chassis_id_subtype"] = "local"
+		}
 		if n.Name != "" {
 			r["chassis_name"] = n.Name
 		}
