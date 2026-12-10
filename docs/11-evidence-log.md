@@ -1272,3 +1272,20 @@ Reported by the lab test session from the lab coordinator. Nothing was sent to t
 - That explains both observations of 2026-12-09: the rejected `PUT ports/1` and `GET vlans-ports` refused for both accounts, each with HTTP 400 and the page "Access is unauthorized.". The request body and headers were not at fault; neither explanation offered in the earlier entry was the cause.
 - Console for the repeated port-name step: port 1's name empty before, during and after; running-config difference empty; the switch logged the two sessions and nothing for the refused write.
 - Next: the lab changes that entry to `access manager`; then the port-name step and the two probes are repeated. **Not yet run:** any write that succeeded, and `vlans-ports` on hardware.
+
+### 2026-12-10: issue #3, way A on the home bed: **stopped at the pre-check, nothing changed** (the install is in managed mode)
+
+Reported by the homelab test session, about 09:25Z, following `agent-inbox/open/2026-12-10-device-identity-home-test.md`. Nothing was forgotten, stopped or modified; `0.2.0-alpha.1` kept running.
+
+| Pre-check | Result | Observed |
+|---|---|---|
+| 1. Copies | **PASS** | Binary, config, unit and state directory copied aside, with a snapshot of both personas' controller records. |
+| 2. Write mode | **STOP** | Not read-only: `mode: production` with the managed and apply settings for the switch and the access point, in the config and on the unit's command line, and two Wi-Fi networks handed to UniFi (`takeover_ssids`). The request says to stop here; the tester did. |
+| 3. What the controller holds for each persona | Observed | Switch: a custom name; 2 port overrides (names, VLANs including a trunk, PoE mode, one link setting); 6 wired clients on 6 ports. Access point: a custom name; 3 radios on automatic channels; 2 site Wi-Fi networks; 7 wireless clients. The gateway lists the switch persona as a downlink, the switch persona lists the access point persona, and the access point persona names the switch persona as its uplink. |
+| 4. Alarms and other devices | Observed | One unrelated WAN entry from overnight; no device or address-conflict alarm. The gateway and the other adopted device as the day before. |
+| 5. Yesterday's way B, about 16.5 hours on | Observed | Both personas still hold `eth1` with the real MACs; neither real device has reappeared as a client. The install has run `0.2.0-alpha.1` since the restore. |
+
+Row 5 is the first observation of way B's effect beyond 10 minutes: it held overnight with no alarm, on the old release, with the personas on placeholder addresses.
+
+Why the stop matters (from reading the code, **not observed**): managed mode takes the controller's first configuration as a baseline and writes later differences to the real device, and the switch's baseline is kept in the state directory. A persona adopted again under a new MAC starts with the controller's defaults, that is without the two port overrides, which a service holding the old baseline could read as "the overrides were removed" and write to the real switch. What it does for the access point and the two Wi-Fi networks was not traced.
+
