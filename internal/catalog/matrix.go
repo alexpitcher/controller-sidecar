@@ -3,11 +3,13 @@ package catalog
 import (
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/alexpitcher/controller-sidecar/internal/compat"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/unifi"
 	"github.com/alexpitcher/controller-sidecar/mapping"
 )
@@ -48,7 +50,7 @@ func SupportMatrix() string {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n", r.Vendor, r.SKU, shown, r.Code, adopted, r.Fit, strings.ReplaceAll(r.Shortfalls, "|", "/"), strings.ReplaceAll(r.Evidence, "|", "/"))
 	}
 
-	b.WriteString("\n## Switches\n\nThe model comes from the maintainer's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead). Port-index mapping is the table's own status.\n\n")
+	b.WriteString("\n## Switches\n\nThe model comes from the maintainer's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead, and only one that shows every port as its own medium unless `personas.switch.allow_medium_mismatch` is set). Port-index mapping is the table's own status.\n\n")
 	b.WriteString("| Vendor | Family | SKU | Appears as | Controller code | Persona adopted by project | Pairing usable | Port map |\n|---|---|---|---|---|---|---|---|\n")
 	verified := map[string]bool{}
 	for _, p := range unifi.Personas {
@@ -93,6 +95,14 @@ func SupportMatrix() string {
 					break
 				}
 			}
+			if refusedByMedium(sku, atoi(get(r, "access_ports")), atoi(get(r, "source_fixed_cages_including_vc"))) {
+				if usable == "yes" {
+					usable = "no: the table says not to auto-map copper with this model"
+				} else {
+					usable = strings.TrimSuffix(usable, "; a capability match is used")
+				}
+				usable += "; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set"
+			}
 			pm := get(r, "port_map_evidence")
 			if i := strings.Index(pm, ";"); i > 0 {
 				pm = pm[:i]
@@ -106,6 +116,25 @@ func SupportMatrix() string {
 		}
 	}
 	return b.String()
+}
+
+// refusedByMedium reports whether a switch with the row's port counts is
+// refused by default because its row is not used and no model fits each port's
+// medium (issue #6).
+func refusedByMedium(sku string, access, cages int) bool {
+	var layout []model.PortSpec
+	for i := 0; i < access+cages; i++ {
+		k := model.KindAccess
+		if i >= access {
+			k = model.KindUplink
+		}
+		layout = append(layout, model.PortSpec{NativeID: fmt.Sprint(i + 1), Kind: k})
+	}
+	fp := FingerprintOf(layout)
+	fp.SKU = sku
+	_, err := ChooseSwitchFP(fp, layout, "")
+	var mm *MediumMismatchError
+	return errors.As(err, &mm)
 }
 
 func atoi(s string) int {

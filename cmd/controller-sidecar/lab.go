@@ -1081,7 +1081,7 @@ func autoSwitch(o labOpts, cfg *config.Config) (unifi.Persona, *render.PortMap, 
 		fp = catalog.ProbeFingerprint(pctx, sess, layout)
 		pcancel()
 	}
-	ch, err := catalog.ChooseSwitchFP(fp, layout, cfg.Personas.Switch.RealModel)
+	ch, err := catalog.ChooseSwitchOpt(fp, layout, cfg.Personas.Switch.RealModel, switchChoiceOptions(cfg.Personas.Switch))
 	if err != nil {
 		return unifi.Persona{}, nil, nil, nil, err
 	}
@@ -1300,10 +1300,10 @@ func switchFromConnector(o labOpts, cfg *config.Config) (unifi.Persona, *render.
 	// choice, as it does for the built-in AOS-CX reader
 	fp := catalog.FingerprintOf(id.Layout)
 	fp.PoE, fp.SKU = id.PoE, id.SKU
-	ch, err := catalog.ChooseSwitchFP(fp, id.Layout, cfg.Personas.Switch.RealModel)
+	ch, err := catalog.ChooseSwitchOpt(fp, id.Layout, cfg.Personas.Switch.RealModel, switchChoiceOptions(cfg.Personas.Switch))
 	if err != nil {
 		r.Close(context.Background())
-		return fail(err)
+		return fail(withSubsetHint(err, dev.Type))
 	}
 	log.Printf("persona chosen from the hardware (%s): %s (%s)", dev.Type, ch.Persona.Name, strings.Join(ch.Notes, "; "))
 	// a switch that says it cannot power devices never advertises PoE, whatever

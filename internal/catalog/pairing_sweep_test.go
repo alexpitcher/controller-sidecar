@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ func TestEveryPairingRowSelectsItsPairedModel(t *testing.T) {
 		col[h] = i
 	}
 	n, lost := 0, 0
+	var refused []string
 	for _, row := range rows[1:] {
 		get := func(k string) string { return strings.TrimSpace(row[col[k]]) }
 		sku, code := get("lookup_sku"), get("candidate_controller_code")
@@ -46,6 +48,13 @@ func TestEveryPairingRowSelectsItsPairedModel(t *testing.T) {
 		fp := FingerprintOf(layout)
 		fp.SKU = sku
 		got, err := ChooseSwitchFP(fp, layout, sku)
+		var mm *MediumMismatchError
+		if errors.As(err, &mm) {
+			// the row is not used and no model fits each port's medium: refused
+			// by default (issue #6), the old choice only with the opt-in
+			refused = append(refused, sku)
+			got, err = ChooseSwitchOpt(fp, layout, sku, Options{AllowMediumMismatch: true})
+		}
 		if err != nil {
 			t.Errorf("%s: %v", sku, err)
 			continue
@@ -68,8 +77,8 @@ func TestEveryPairingRowSelectsItsPairedModel(t *testing.T) {
 			n++
 			continue
 		}
-		if fits && !codeIn(code, got.Persona.ModelCode) {
-			t.Errorf("%s: table says %s and it holds every port, got %s (%s)", sku, code, got.Persona.ModelCode, got.Persona.Name)
+		if fits && (mm != nil || !codeIn(code, got.Persona.ModelCode)) {
+			t.Errorf("%s: table says %s and it holds every port, got %s (%s) refused=%v", sku, code, got.Persona.ModelCode, got.Persona.Name, mm != nil)
 		}
 		if !fits {
 			lost++
@@ -77,6 +86,13 @@ func TestEveryPairingRowSelectsItsPairedModel(t *testing.T) {
 		n++
 	}
 	t.Logf("%d rows swept; %d pair to a model too small for every port and fall back", n, lost)
+	// Rows whose pairing is not used and which no model fits medium for medium.
+	// A new one means a listed switch stops starting by default: look at it.
+	sort.Strings(refused)
+	known := "EX4100-24MP,EX4100-24P,EX4100-24T,EX4100-48MP,EX4100-48P,EX4100-48T,EX4100-F-24P,EX4100-F-24T,EX4100-F-48P,EX4100-F-48T,EX4100-H-24MP,EX4100-H-24MP-DC"
+	if strings.Join(refused, ",") != known {
+		t.Errorf("rows refused for a medium mismatch are %v, the known ones are %s", refused, known)
+	}
 	if n < 100 {
 		t.Fatalf("only %d rows swept", n)
 	}

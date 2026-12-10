@@ -8,6 +8,12 @@
 // cheapest model that has at least as many ports of each class wins; models
 // the project has adopted on real hardware win ties. A model that has not been
 // adopted yet is reported as such, never as verified.
+//
+// A capability match never shows a port as the other medium (a cage as a
+// copper port or the reverse) unless the operator asked for it
+// (Options.AllowMediumMismatch); without that, a switch no model fits is
+// refused with a MediumMismatchError (issue #6). A row of the pairing table
+// is the maintainer's decision and is not subject to this.
 package catalog
 
 import (
@@ -99,8 +105,52 @@ func ChooseSwitch(layout []model.PortSpec, realModel string) (SwitchChoice, erro
 	return ChooseSwitchFP(FingerprintOf(layout), layout, realModel)
 }
 
+// Options are the operator's choices about the match.
+type Options struct {
+	// AllowMediumMismatch lets a capability match place ports whose own medium
+	// is full on the other medium's slots (the rule before issue #6). The
+	// controller then draws those ports with the wrong type, speeds and PoE.
+	AllowMediumMismatch bool
+}
+
+// MediumMismatchError is returned when no UniFi model can show every port of
+// the switch on a slot of its own medium and the operator has not accepted a
+// mismatch. It names the ports the nearest model would have shown wrongly.
+type MediumMismatchError struct {
+	Access, Cages int
+	Model, Code   string   // the nearest model, which was not used
+	CagesAsCopper []string // real cage ports it would show as copper ports
+	CopperAsCages []string // real copper ports it would show as cages
+}
+
+func (e *MediumMismatchError) Error() string {
+	var what []string
+	if n := len(e.CagesAsCopper); n > 0 {
+		what = append(what, fmt.Sprintf("%d cage port(s) as copper ports (%s)", n, portList(e.CagesAsCopper)))
+	}
+	if n := len(e.CopperAsCages); n > 0 {
+		what = append(what, fmt.Sprintf("%d copper port(s) as cages (%s)", n, portList(e.CopperAsCages)))
+	}
+	return fmt.Sprintf("catalog: no UniFi switch model has room for %d copper and %d cage ports each on its own kind of slot; the nearest, %s (%s), would show %s. "+
+		"Show a subset of the switch's ports that a model fits, or accept the mismatch with personas.switch.allow_medium_mismatch: true",
+		e.Access, e.Cages, e.Model, e.Code, strings.Join(what, " and "))
+}
+
+func portList(p []string) string {
+	const max = 16
+	if len(p) <= max {
+		return strings.Join(p, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(p[:max], ", "), len(p)-max)
+}
+
 // ChooseSwitchFP is ChooseSwitch with a fingerprint that also knows about PoE.
 func ChooseSwitchFP(fp Fingerprint, layout []model.PortSpec, realModel string) (SwitchChoice, error) {
+	return ChooseSwitchOpt(fp, layout, realModel, Options{})
+}
+
+// ChooseSwitchOpt is ChooseSwitchFP with the operator's options.
+func ChooseSwitchOpt(fp Fingerprint, layout []model.PortSpec, realModel string, opt Options) (SwitchChoice, error) {
 	if fp.Access+fp.Cages == 0 {
 		return SwitchChoice{}, fmt.Errorf("catalog: the switch reported no physical front-panel ports on stack member 1")
 	}
@@ -143,6 +193,7 @@ func ChooseSwitchFP(fp Fingerprint, layout []model.PortSpec, realModel string) (
 		}
 	}
 	pinned := best != nil
+	var nearest *cand // best by the same score among models that would mix media
 	for _, c := range candidates() {
 		if pinned {
 			break
@@ -177,9 +228,32 @@ func ChooseSwitchFP(fp Fingerprint, layout []model.PortSpec, realModel string) (
 		if c.display == c.code {
 			c.score += 5 // the database gives no product name: a person could not tell what it is
 		}
-		if best == nil || c.score < best.score || (c.score == best.score && c.code < best.code) {
-			best = &c
+		slot := &best
+		if !opt.AllowMediumMismatch && (len(c.copper) < fp.Access || len(c.cage) < fp.Cages) {
+			slot = &nearest
 		}
+		if *slot == nil || c.score < (*slot).score || (c.score == (*slot).score && c.code < (*slot).code) {
+			*slot = &c
+		}
+	}
+	if best == nil && nearest != nil {
+		e := &MediumMismatchError{Access: fp.Access, Cages: fp.Cages, Model: nearest.display, Code: nearest.code}
+		if n := ProductNameFor(nearest.code); e.Model == e.Code && n != "" {
+			e.Model = n
+		}
+		isCopper := map[int]bool{}
+		for _, i := range nearest.copper {
+			isCopper[i] = true
+		}
+		for _, p := range assignPorts(layout, nearest.copper, nearest.cage) {
+			switch {
+			case p.Uplink && isCopper[p.Idx]:
+				e.CagesAsCopper = append(e.CagesAsCopper, p.Native)
+			case !p.Uplink && !isCopper[p.Idx]:
+				e.CopperAsCages = append(e.CopperAsCages, p.Native)
+			}
+		}
+		return SwitchChoice{}, e
 	}
 	if best == nil {
 		return SwitchChoice{}, fmt.Errorf("catalog: no UniFi switch model has %d copper and %d cage ports; this switch is larger than anything the controller's hardware database lists", fp.Access, fp.Cages)

@@ -126,6 +126,13 @@ type SwitchPersona struct {
 	// ManagementVLANs (production) are VLANs the service never creates, deletes or
 	// puts a port on, besides VLAN 1.
 	ManagementVLANs []int `yaml:"management_vlans"`
+	// AllowMediumMismatch accepts a persona chosen by capability (the switch has
+	// no usable row in the pairing table) that shows some ports as the other
+	// medium: cages on copper positions or the reverse, with speeds, types and
+	// PoE that are not the real ones. Without it such a switch is refused and
+	// the message names the ports (issue #6). Rows of the pairing table are
+	// not affected either way.
+	AllowMediumMismatch bool `yaml:"allow_medium_mismatch"`
 	// PoECaps overrides poe_caps on the persona's PoE ports (lab experiment: which
 	// value makes the controller offer PoE++ / PoE+++; 0 keeps the profile's value).
 	PoECaps int `yaml:"poe_caps"`
