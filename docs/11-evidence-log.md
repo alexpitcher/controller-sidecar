@@ -1418,3 +1418,18 @@ Reported by the rr test session, identifiers removed. Build `controller-sidecar 
 | Alarms, clients | **PASS** | No alarm at +0.5 or +5.5 min; the four real devices unchanged; the re-attributed client still on its port, the other 11 wired clients unchanged. |
 
 Not observed: the web UI, history, anything beyond 5.5 minutes on this build, and how the switch's agent takes the faster poll over hours. The poll period (about 21.8 s) is close to the inform period (about 22 s), so over a longer time some informs can still carry unchanged counters and read 0.0; none did in these four minutes.
+
+
+### 2026-12-10: 1820-8G persona on `c13e612`: the controller keeps `system-stats` with the uptime alone and adds nothing
+
+Reported by the rr test session, identifiers removed. Build `controller-sidecar 0.3.0-alpha.1+c13e612`, binary only, same config, state directory kept, restarted 12:15:39Z after the maintainer's yes there. Controller: UniFi Network 11.1.65. **One look only, 20 s after the start**; the looks at +2 and +10 minutes were not taken.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Start | **PASS** | Restored from the state store, CONNECTED in under 1 s, no re-adoption. Commands: `noop` 1, `setparam` 1. The controller showed the persona as provisioning for about 15 s, then online. |
+| The previous build's closing report (`d0d39e4`) | noted | Ran 29 min 24 s, CONNECTED 29 min 23 s continuous; replies `noop` 92, `setparam` 1; 0 poll failures. |
+| `system-stats` in the controller's record | **PASS** | One key, `uptime`, a string holding a number. It equals the top-level `uptime` (int) and matches the switch's own sysUpTime read separately 30 s later: about 217 days, so the switch's uptime and not the service's. |
+| Keys added by the controller | **PASS** | None: no `cpu`, `mem` or temperature key in `system-stats` or at top level. `sys_stats` is an empty object. |
+| The rest | **PASS** | Port rates non-zero on the linked ports; LLDP 2 rows; placeholder address only; the re-attributed client in place; no event about the persona; critical list empty; 0 poll and inform failures. |
+
+Not observed: whether the web UI's system health panel draws the uptime; anything after 20 s on this build.
