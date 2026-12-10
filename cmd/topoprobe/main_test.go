@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,8 +67,8 @@ func TestVariantsChangeOnlyWhatTheySay(t *testing.T) {
 	}
 
 	for name := range variants {
-		if name == "baseline" {
-			continue
+		if name == "baseline" || strings.HasPrefix(name, vsVariants) {
+			continue // the vswitch variants are in TestHypervisorScenes
 		}
 		set(name)
 		gw := payload(t, "uxg", 4, p.gateway(time.Time{}))
@@ -199,5 +200,174 @@ func TestIPPrefix(t *testing.T) {
 	}
 	if err := setPrefix("10.20.30."); err != nil || swIP != "10.20.30.22" || apIP != "10.20.30.24" {
 		t.Fatalf("%v %s %s", err, swIP, apIP)
+	}
+}
+
+func lldpFor(m map[string]any, chassis string) map[string]any {
+	list, _ := m["lldp_table"].([]any)
+	for _, r := range list {
+		if r := r.(map[string]any); r["chassis_id"] == chassis {
+			return r
+		}
+	}
+	return nil
+}
+
+// The hypervisor scenes (issue #5): what reaches the controller in each.
+func TestHypervisorScenes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "variant")
+	mk := func(args ...string) *probe {
+		t.Helper()
+		p := &probe{file: file, gwPort: 2, swPort: 25, gwPorts: 4, swPorts: 28, swPortName: "QSFP28 1"}
+		mode, host := "none", "client"
+		if len(args) > 0 {
+			mode = args[0]
+		}
+		if len(args) > 1 {
+			host = args[1]
+		}
+		if err := p.setHypervisor(mode, 2, 3, "USL48B", host, 48, ""); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	sw := func(p *probe) map[string]any { return payload(t, "usw", 28, p.sw(time.Time{})) }
+	vs := func(p *probe) map[string]any { return payload(t, "usw", 52, p.vswitch(time.Time{})) }
+	behind := []string{hostMAC, guestMAC(1), guestMAC(2), guestMAC(3)}
+	writeFile(file, "baseline")
+	none := sw(mk())
+
+	// Flat, the issue as reported: everything on the switch persona's port, no neighbour.
+	flat := sw(mk("flat"))
+	if got := macs(portRow(t, flat, 2)["mac_table"]); !reflect.DeepEqual(got, behind) {
+		t.Fatalf("flat: port 2 clients %v", got)
+	}
+	if len(flat["lldp_table"].([]any)) != 1 {
+		t.Fatal("flat: the switch must report no neighbour on the hypervisor's port")
+	}
+
+	// The virtual switch, host as a client: the port holds the persona only,
+	// and the persona holds the host and the guests one per port.
+	p := mk("vswitch")
+	base := sw(p)
+	if got := macs(portRow(t, base, 2)["mac_table"]); !reflect.DeepEqual(got, []string{vsMAC}) {
+		t.Fatalf("vswitch: port 2 clients %v", got)
+	}
+	if r := lldpFor(base, vsMAC); r == nil || r["local_port_idx"] != float64(2) || r["port_id"] != "Port 48" {
+		t.Fatalf("vswitch: the switch must name the virtual switch on port 2: %v", r)
+	}
+	v := vs(p)
+	for i, mac := range behind {
+		if got := macs(portRow(t, v, i+1)["mac_table"]); !reflect.DeepEqual(got, []string{mac}) {
+			t.Fatalf("vswitch port %d: %v", i+1, got)
+		}
+	}
+	up := portRow(t, v, 48)
+	if _, has := up["mac_table"]; has || up["is_uplink"] != true || portRow(t, v, 1)["is_uplink"] != false {
+		t.Fatalf("only port 48 is the virtual switch's uplink, with no clients: %v", up)
+	}
+	if r := lldpFor(v, swMAC); r == nil || r["port_id"] != "Port 2" || r["local_port_idx"] != float64(48) || r["local_port_name"] != "Port 48" {
+		t.Fatalf("the virtual switch must name the switch persona's port 2 from its port 48: %v", r)
+	}
+	if got := macs(v["if_table"]); !reflect.DeepEqual(got, []string{vsMAC}) {
+		t.Fatalf("if_table %v", got)
+	}
+
+	// Where the host's MAC goes.
+	iface := vs(mk("vswitch", "interface"))
+	if got := macs(iface["if_table"]); !reflect.DeepEqual(got, []string{vsMAC, hostMAC}) {
+		t.Fatalf("interface: if_table %v", got)
+	}
+	if got := macs(portRow(t, iface, 1)["mac_table"]); !reflect.DeepEqual(got, []string{guestMAC(1)}) {
+		t.Fatalf("interface: the host must not be a client: %v", got)
+	}
+	id := mk("vswitch", "identity")
+	if got := macs(vs(id)["if_table"]); !reflect.DeepEqual(got, []string{hostMAC}) {
+		t.Fatalf("identity: if_table %v", got)
+	}
+	if got := macs(portRow(t, sw(id), 2)["mac_table"]); !reflect.DeepEqual(got, []string{hostMAC}) {
+		t.Fatalf("identity: port 2 clients %v", got)
+	}
+
+	// Each variant changes the one input it names, and nothing without the scene.
+	checks := map[string]func(s, v map[string]any){
+		"vswitch-guests-upstream": func(s, _ map[string]any) {
+			if got := macs(portRow(t, s, 2)["mac_table"]); !reflect.DeepEqual(got, append([]string{vsMAC}, behind...)) {
+				t.Errorf("port 2 clients %v", got)
+			}
+		},
+		"vswitch-stray-upstream": func(s, _ map[string]any) {
+			if got := macs(portRow(t, s, 2)["mac_table"]); !reflect.DeepEqual(got, []string{vsMAC, strayMAC}) {
+				t.Errorf("port 2 clients %v", got)
+			}
+		},
+		"vswitch-no-upstream-lldp": func(s, _ map[string]any) {
+			if lldpFor(s, vsMAC) != nil {
+				t.Error("the switch must not name the virtual switch")
+			}
+		},
+		"vswitch-port-is-uplink": func(s, _ map[string]any) {
+			r := portRow(t, s, 2)
+			if _, has := r["mac_table"]; has || r["is_uplink"] != true || lldpFor(s, vsMAC) == nil {
+				t.Errorf("port 2: %v", r)
+			}
+		},
+		"vswitch-guest-names": func(_, v map[string]any) {
+			host := portRow(t, v, 1)["mac_table"].([]any)[0].(map[string]any)
+			guest := portRow(t, v, 2)["mac_table"].([]any)[0].(map[string]any)
+			if _, has := host["hostname"]; has || guest["hostname"] != "guest-01" {
+				t.Errorf("only the guests are named: %v %v", host, guest)
+			}
+		},
+		"vswitch-shared-port": func(_, v map[string]any) {
+			if got := macs(portRow(t, v, 1)["mac_table"]); !reflect.DeepEqual(got, behind) {
+				t.Errorf("virtual switch port 1 clients %v", got)
+			}
+			if _, has := portRow(t, v, 2)["mac_table"]; has {
+				t.Error("no clients on the other ports")
+			}
+		},
+	}
+	for name := range variants {
+		if !strings.HasPrefix(name, vsVariants) {
+			continue
+		}
+		check, ok := checks[name]
+		if !ok {
+			t.Errorf("%s has no check", name)
+			continue
+		}
+		writeFile(file, name)
+		s, v2 := sw(p), vs(p)
+		onlyVS := name == "vswitch-shared-port" || name == "vswitch-guest-names"
+		if reflect.DeepEqual(s, base) != onlyVS || reflect.DeepEqual(v2, v) == onlyVS {
+			t.Errorf("%s must change one device's inform only", name)
+		}
+		check(s, v2)
+		if !reflect.DeepEqual(sw(mk()), none) || !reflect.DeepEqual(sw(mk("flat")), flat) {
+			t.Errorf("%s must do nothing without -hypervisor vswitch", name)
+		}
+	}
+}
+
+func TestHypervisorFlagsRefused(t *testing.T) {
+	for name, set := range map[string]func(p *probe) error{
+		"mode":           func(p *probe) error { return p.setHypervisor("bridge", 2, 3, "USL48B", "client", 48, "") },
+		"uplink port":    func(p *probe) error { return p.setHypervisor("flat", 25, 3, "USL48B", "client", 48, "") },
+		"ap port":        func(p *probe) error { return p.setHypervisor("flat", apPort, 3, "USL48B", "client", 48, "") },
+		"too many":       func(p *probe) error { return p.setHypervisor("flat", 2, 64, "USL48B", "client", 48, "") },
+		"not a switch":   func(p *probe) error { return p.setHypervisor("vswitch", 2, 3, "UAPA697", "client", 48, "") },
+		"does not fit":   func(p *probe) error { return p.setHypervisor("vswitch", 2, 4, "USMINI", "client", 5, "") },
+		"uplink missing": func(p *probe) error { return p.setHypervisor("vswitch", 2, 3, "USMINI", "client", 6, "") },
+		"host":           func(p *probe) error { return p.setHypervisor("vswitch", 2, 3, "USL48B", "spoof", 48, "") },
+	} {
+		p := &probe{swPort: 25, swPorts: 28, withAP: true}
+		if set(p) == nil || p.hypervisor != "" {
+			t.Errorf("%s must be refused", name)
+		}
+	}
+	p := &probe{swPort: 25, swPorts: 28}
+	if err := p.setHypervisor("vswitch", 2, 4, "USMINI", "interface", 5, ""); err != nil || p.vsPorts != 5 || p.vsUplinkNm != "Port 5" {
+		t.Fatalf("four guests fit a five-port model when the host is not a client: %v %+v", err, p)
 	}
 }

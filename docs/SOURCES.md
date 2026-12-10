@@ -78,6 +78,17 @@ The HPE documentation site refused automated fetches on that day; where a copy w
 49. [RFC 3418](https://www.rfc-editor.org/rfc/rfc3418) (`sysUpTime`) and [RFC 3621](https://www.rfc-editor.org/rfc/rfc3621) (POWER-ETHERNET-MIB, `pethMainPsePower`: nominal PSE power in watts). Object identifiers from the RFCs' MIB modules; not fetched during this work.
 50. HP's STATISTICS-MIB (`hpSwitchCpuStat`), NETSWITCH-MIB (`hpLocalMemTotalBytes`, `hpLocalMemFreeBytes`) and HP-ICF-OID (the `hpSwitch` branch), read from the copies in [librenms/librenms](https://github.com/librenms/librenms/tree/master/mibs/hp) at `6d027c5`: HP's own MIB files redistributed by a third party. HPE's MIB and trap matrix for the 2530 (techdocs, refuses automated fetches) was not read, so that a 2530 implements these objects is **unverified**.
 
+## Added 2026-12-10 (hypervisor topology, docs/36)
+
+None of these was called or run; they are documentation and registry data.
+
+51. Proxmox VE API schema, as published with the documentation (`https://pve.proxmox.com/pve-docs/api-viewer/apidoc.js`): the GET endpoints for nodes, node networks, cluster resources and guest configurations, their reply fields and the permission each requires.
+52. Proxmox VE Administration Guide, [User Management](https://pve.proxmox.com/pve-docs/chapter-pveum.html): privileges (`VM.Audit`, `Sys.Audit`), the built-in roles, API tokens with separated privileges (effective permissions are the intersection of the user's and the token's), the `pveum` examples. The token header form is also in the wiki's [Proxmox VE API](https://pve.proxmox.com/wiki/Proxmox_VE_API) page.
+53. Proxmox VE manual pages [datacenter.cfg](https://pve.proxmox.com/pve-docs/datacenter.cfg.5.html) (`mac_prefix`, default `BC:24:11`), [qm.conf](https://pve.proxmox.com/pve-docs/qm.conf.5.html) and [pct.conf](https://pve.proxmox.com/pve-docs/pct.conf.5.html) (the `net[n]` line of a virtual machine and of a container), and the [Roadmap](https://pve.proxmox.com/wiki/Roadmap) entry for 8.1 (the registered prefix replaces random MACs as the default).
+54. Wireshark's `manuf` file (`https://www.wireshark.org/download/automated/data/manuf`): registrants of the virtual-NIC MAC prefixes. **A third party's compilation of the IEEE registry**; the IEEE's own file (`standards-oui.ieee.org`) refused an automated fetch.
+55. **Community, search excerpt only:** release notes of [gitkodak/unifi-map](https://github.com/gitkodak/unifi-map/releases), a third-party tool that marks switch ports shared by several clients as a probable unmanaged switch or virtualisation host. Cited in docs/36 only as agreeing with the controller not drawing such a node itself.
+56. **Not found:** any Ubiquiti document on how the topology treats a port with several MACs or a third-party switch (web search, 2026-12-10). What the project knows about it is in docs/11 (`R-PVE-1`, one session's reading of the 11.1.61 controller's bytecode).
+
 ## What the evidence supports
 
 **Manufacturer docs:** physical port and radio layouts; existence of vendor GET APIs and minimum controller requirements where specified.  
