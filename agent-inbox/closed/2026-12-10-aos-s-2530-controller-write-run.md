@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Controller-driven write run of aos-s on the loaned lab 2530, port 1 and VLAN 3900 only, dry run first
 date: 2026-12-10
-status: open
+status: closed
 to: lab-tester
 refs: docs/29-aruba-os-switch.md
 ---
@@ -74,3 +74,5 @@ Build `next` at ca6b99f or later. Same command plus `-cx-writes-apply`, a NEW em
 - The controller is not the isolated one; anything not listed here would be needed.
 
 Report PASS / FAIL / not observed per step with the log lines, identifiers removed. Results go to docs/11-evidence-log.md.
+
+Result (2026-12-10): phase A, A2 and B recorded in docs/11-evidence-log.md; phase B PASS on the tool's and the console's side, running-config unchanged.

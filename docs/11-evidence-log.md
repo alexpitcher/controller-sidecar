@@ -1629,7 +1629,7 @@ Other findings: the line saying CPU is not reported for a chassis was printed ag
 
 ### 2026-12-10: `aos-s` controller-driven run on the lab J9854A, phase B (applying): **PASS, eight writes, all port 1 or VLAN 3900, each read back**
 
-Run by the lab test session on the lab owner's word, at the lab's start time 15:45:00Z; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+4b46ad0`, `lab -live-switch aos-s -cx-writes -cx-vlans -cx-writes-apply`, manager account, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh on the isolated controller. Service stopped 15:59:00Z. 8 `APPLIED`, 0 `FAILED`, 0 `reconciling`, no `ignored`, `already set` or `DRIFT` line; 15 audit lines; two logins and two logouts. **Not yet observed: the lab's console reads after each action and its running-config comparison.**
+Run by the lab test session on the lab owner's word, at the lab's start time 15:45:00Z; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+4b46ad0`, `lab -live-switch aos-s -cx-writes -cx-vlans -cx-writes-apply`, manager account, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh on the isolated controller. Service stopped 15:59:00Z. 8 `APPLIED`, 0 `FAILED`, 0 `reconciling`, no `ignored`, `already set` or `DRIFT` line; 15 audit lines; two logins and two logouts. The lab's console reads agree at every action (table below). **Not yet observed: the switch's log lines for the account's sessions.**
 
 | # | Change in UniFi | Verdict | Log line |
 |---|---|---|---|
@@ -1645,3 +1645,18 @@ Run by the lab test session on the lab owner's word, at the lab's start time 15:
 The write followed the change in UniFi by 1 to 18 s (it arrives with the persona's next inform). The name removed in UniFi, which the controller sends as its default "Port 1", was written as an empty name, as intended. Afterwards: the port override reset, the persona forgotten, the test network gone from UniFi. The controller's record before the stop: memory 43.6 %, uptime right, PoE budget 195 W, CPU 20 % at the one read taken.
 
 One deviation from the request: the actions ran on a fixed timetable, so the console reads fell between actions by time rather than each being seen before the next action.
+
+Console side, the lab's own timed reads (show commands only):
+
+| Read (UTC) | On the switch | After action |
+|---|---|---|
+| 15:28:02 | port 1 down, no name, PoE on, untagged in VLAN 1 only; only VLAN 1 exists | before |
+| 15:48:50 | name `sidecar-ui` | 1 |
+| 15:50:20 | name empty (not "Port 1"), PoE off | 2 |
+| 15:51:50 | PoE on | 3 |
+| 15:53:20 | VLANs 1 and 3900 | 4 |
+| 15:54:50 | port 1 untagged in 3900 only | 5 |
+| 15:56:20 | port 1 untagged in VLAN 1 only | 6 |
+| 15:57:50 | only VLAN 1 | 7 |
+| 15:59:51 | as before the run | end |
+| 16:00:01 | running-config before against after: no difference | end |
