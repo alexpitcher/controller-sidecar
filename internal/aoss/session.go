@@ -249,6 +249,12 @@ func (s *Session) login(ctx context.Context) error {
 		// server refuses sign-in with 405 and says it is read only
 		return fmt.Errorf("aoss: login: HTTP 405: the switch said %q. A switch managed by Aruba Central puts its REST server in read-only mode and accepts no sign-in, so this connector cannot read it until Central management of that switch is suspended (support mode) or removed", replyText(b))
 	}
+	if resp.StatusCode == http.StatusUnauthorized && strings.Contains(strings.ToLower(string(b)), "configure the manager credentials") {
+		// reported by the lab for the same 5406R while it was still in its
+		// management system and until it was removed and reloaded: every
+		// request, /rest/version included, got this 401
+		return fmt.Errorf("aoss: login: HTTP 401: the switch said %q. This is not a wrong password: the switch's REST server refuses every request in this state, which was reported for a switch under an Aruba management system (Aruba Central) until it was removed from it and reloaded. This connector cannot read the switch until then; also check that a manager password is set on the switch", replyText(b))
+	}
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("aoss: login: HTTP %d (wrong user or password, web management or the REST interface off, or the switch's five REST sessions are all in use; they expire after the idle timeout, 10 minutes by default)", resp.StatusCode)
 	}

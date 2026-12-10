@@ -735,3 +735,30 @@ func TestLoginRefusedByACentralManagedSwitchSaysSo(t *testing.T) {
 		t.Error("the password is in the error")
 	}
 }
+
+// Reported by the lab for the same 5406R, not seen by this client: until the
+// switch was removed from its management system and reloaded, every request
+// got 401 with this text. The error says it is not a wrong password.
+func TestLoginRefusedWithManagerCredentialsTextSaysSo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte("Configure the manager credentials and login session to access the switch."))
+	}))
+	defer srv.Close()
+	s, err := NewSession(Options{BaseURL: srv.URL, Version: "v4", Username: fakeUser, Password: fakePass})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = NewReader(s).Identify(t.Context())
+	if err == nil {
+		t.Fatal("a refused sign-in returned an identity")
+	}
+	for _, want := range []string{"HTTP 401", "Configure the manager credentials", "not a wrong password", "reloaded"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), fakePass) {
+		t.Error("the password is in the error")
+	}
+}
