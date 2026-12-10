@@ -110,7 +110,10 @@ type portStats struct {
 // poeStats is GET ports/<id>/poe/stats (A).
 type poeStats struct {
 	ActualWatts *float64 `json:"actual_power_in_watts"`
-	Volts       *float64 `json:"port_voltage_in_volts"`
+	// DrawnWatts is the finer figure a 5406R zl2 (KB.16.11) gives beside the
+	// whole-watt one (6.7 against 6; the console said 6.7-6.8 W).
+	DrawnWatts *float64 `json:"actual_power_drawn_in_watts"`
+	Volts      *float64 `json:"port_voltage_in_volts"`
 }
 
 // macTableReply is GET mac-table (A: the element name, mac_address, port_id;

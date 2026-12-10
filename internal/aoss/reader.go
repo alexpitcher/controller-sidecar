@@ -263,6 +263,10 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return model.SwitchSnapshot{}, err
 	}
+	// The SNMP values are read before this poll's REST requests: the CPU
+	// figure should not include the work of the poll that reads it.
+	var health model.SwitchSnapshot
+	healthNotes := r.SNMP.Apply(ctx, &health)
 	r.mu.Lock()
 	layout := r.layout
 	r.mu.Unlock()
@@ -368,6 +372,9 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 					}
 				} else {
 					poe.DrawnWatts, poe.Volts = optF(ps.ActualWatts), optF(ps.Volts)
+					if ps.DrawnWatts != nil {
+						poe.DrawnWatts = optF(ps.DrawnWatts)
+					}
 				}
 			}
 			port.PoE = poe
@@ -402,7 +409,8 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 			snap.ChassisMAC = mac
 		}
 	}
-	notes = append(notes, r.SNMP.Apply(ctx, &snap)...)
+	snap.UptimeSec, snap.CPUPct, snap.MemPct, snap.PoEBudgetW = health.UptimeSec, health.CPUPct, health.MemPct, health.PoEBudgetW
+	notes = append(notes, healthNotes...)
 	notes = append(notes, r.vlans(ctx, &snap)...)
 	notes = append(notes, r.transceivers(ctx, &snap)...)
 	if ctx.Err() != nil {

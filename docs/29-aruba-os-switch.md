@@ -12,7 +12,7 @@ One switch, in a lab, on one firmware. Everything else in this document comes fr
 | The same switch, could not be shown | A port delivering PoE to a device, a wired client on an access port, a transceiver, a trunk group, half duplex: the unit had none. |
 | Aruba 2530-24G (J9776A), 2530-24G-PoE+ (J9773A) | **Not run.** A pairing row from HPE's data sheet exists for each. The same connector and firmware family as the J9854A, so they are expected to behave alike, and nobody has seen it. |
 | Other 2530 models (J9772A, J9774A, J9775A, J9777A to J9783A, J9853A, J9855A, J9856A, JL070A) | **Not run.** Some have pairing rows from the maintainer's table; none was written for this connector. |
-| Aruba 5406R zl2 (J9850A) and other 5400R zl2 chassis | **Probe run on one lab J9850A (KB.16.11.0015), read-only, 2026-12-10; adoption not run yet.** Layout, port state, the line cards' own part numbers, the MAC table, LLDP and the SNMP values were read; PoE was **not** read by that build (fixed since, the fix not yet run on the switch). A whole chassis cannot be one persona; one line card at a time can. See "Modular chassis" and docs/11. |
+| Aruba 5406R zl2 (J9850A) and other 5400R zl2 chassis | **Probe run on one lab J9850A (KB.16.11.0015), read-only, 2026-12-10; adoption not run yet.** Layout, port state, PoE (after a fix found by the first probe), the line cards' own part numbers, the MAC table, LLDP and the SNMP values were read and agree with the console, except the CPU figure, which read high. A whole chassis cannot be one persona; one line card at a time can. See "Modular chassis" and docs/11. |
 | 5400 zl (K firmware), 2540, 2920, 2930F, 2930M, 3810 | **Not run.** HPE's REST guide lists all but the 5400 zl. No pairing rows were written for this connector. |
 | Stacks | Not supported: refused at start. |
 
@@ -109,6 +109,8 @@ Read only: the client can send GET and GETBULK and nothing else. The community i
 | CPU | `hpSwitchCpuStat.0` (percent) | HP STATISTICS-MIB |
 | Memory | used = total - free over the rows of `hpLocalMemTotalBytes` and `hpLocalMemFreeBytes` | HP NETSWITCH-MIB |
 | PoE budget | sum of `pethMainPsePower` (watts) | RFC 3621 |
+
+**The CPU figure is in doubt.** The MIB says only "The CPU utilization in percent(%)": no averaging window. On both lab units the value read by a probe was well above the console's (2530: 32, 7, 21 % against 0-2 %; 5406R: up to 80 % against a one-minute 4 %). The likely cause is that the object is a short sample and the probe reads it just after its own sign-in and REST requests. The reader therefore reads the SNMP values first in each poll, before its REST requests; whether that is enough, in a service that polls every 30 s, is not yet observed. HP's MIB files in the cited copy hold no averaged CPU object for these switches. If a lab read of the object alone does not match the console, the connector will stop reporting CPU rather than show a wrong one.
 
 ## Modular chassis (5400 zl, 5400R zl2)
 

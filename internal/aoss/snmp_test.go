@@ -1,6 +1,7 @@
 package aoss
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -74,5 +75,36 @@ func TestSNMPSilentAgentIsOneNoteAndNoValues(t *testing.T) {
 	var none *Health
 	if n := none.Apply(t.Context(), &snap); n != nil {
 		t.Fatalf("off must read nothing: %v", n)
+	}
+}
+
+// The CPU figure is read before the poll's own REST requests, so it is not
+// the load of the poll that reads it; and the finer PoE draw is preferred.
+func TestSNMPIsReadBeforeThePollsRESTRequests(t *testing.T) {
+	const cpu = "1.3.6.1.4.1.11.2.14.11.5.1.9.6.1.0"
+	a := snmptest.New(t, "synthetic-ro")
+	a.Int(cpu, 7)
+	f := newFake(t)
+	r := f.reader(t)
+	defer r.Close(t.Context())
+	r.SNMP = health(t, a)
+	if _, err := r.Identify(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	inner := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		a.Int(cpu, 99) // what the object would say once the poll's work has begun
+		inner.ServeHTTP(w, req)
+	})
+	f.set(t, "ports/1/poe/stats", func(m map[string]any) { m["actual_power_drawn_in_watts"] = 6.7 })
+	snap, err := r.Fetch(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := snap.Ports[0].PoE.DrawnWatts.Get(); w != 6.7 {
+		t.Errorf("drawn watts %v, want the finer figure 6.7", w)
+	}
+	if v, ok := snap.CPUPct.Get(); !ok || v != 7 {
+		t.Fatalf("CPU %v %v, want the value from before the REST requests", v, ok)
 	}
 }
