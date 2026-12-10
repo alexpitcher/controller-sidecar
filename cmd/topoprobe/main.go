@@ -29,6 +29,18 @@
 //	                        switch does; both: both). The "ip" key in those rows is a
 //	                        guess: no inform table is known to give a client an address.
 //
+// Since issue #5 it can also put a hypervisor on one of the switch persona's
+// ports (docs/36), again fixed for a run:
+//
+//	-hypervisor flat        the host and its guests are wired clients of that port:
+//	                        what the service reports today (the issue's "Actual")
+//	-hypervisor vswitch     a further switch persona stands for the hypervisor's virtual
+//	                        switch: it reports the guests, one per port, and names the
+//	                        switch persona's port as its uplink. The vswitch-* variants
+//	                        change one input of that scene each
+//	-vswitch-host           where the host's own MAC goes: a client of the virtual switch,
+//	                        a second interface of it, or its identity
+//
 // All identifiers are locally administered or documentation values: the "real"
 // MACs here stand for real ones and belong to no device.
 package main
@@ -64,10 +76,17 @@ const (
 	apMAC     = "02:ab:78:00:00:04" // -with-ap: the access point persona (virtual identity)
 	realAPMAC = "02:ab:78:00:00:98" // stands for the real access point's MAC
 	apPort    = 1                   // the switch persona port the access point is on
+
+	vsMAC      = "02:ab:78:00:00:05" // -hypervisor vswitch: the virtual switch persona (virtual identity)
+	hostMAC    = "02:ab:78:00:00:97" // stands for the hypervisor host's own MAC
+	strayMAC   = "02:ab:78:00:01:fe" // stands for a MAC on the hypervisor's port that the hypervisor does not list
+	guestMACs  = "02:ab:78:00:01:"   // the guests: 01, 02, ...
+	maxGuests  = 63                  // with the host: the service's cap on one port's MAC table (render.MaxMACsPerPort)
+	vsVariants = "vswitch-"          // variants that need -hypervisor vswitch
 )
 
 // The addresses the synthetic devices report; -ip-prefix replaces "192.0.2.".
-var gwIP, swIP, edgeIP, apIP = "192.0.2.21", "192.0.2.22", "192.0.2.23", "192.0.2.24"
+var gwIP, swIP, edgeIP, apIP, vsIP = "192.0.2.21", "192.0.2.22", "192.0.2.23", "192.0.2.24", "192.0.2.25"
 
 // setPrefix accepts the first three octets of a private or documentation /24.
 func setPrefix(prefix string) error {
@@ -75,22 +94,28 @@ func setPrefix(prefix string) error {
 	if ip == nil || !strings.HasSuffix(prefix, ".") || !(ip.IsPrivate() || prefix == "192.0.2.") {
 		return fmt.Errorf("-ip-prefix %q must be the first three octets of a private /24, like \"10.0.0.\"", prefix)
 	}
-	gwIP, swIP, edgeIP, apIP = prefix+"21", prefix+"22", prefix+"23", prefix+"24"
+	gwIP, swIP, edgeIP, apIP, vsIP = prefix+"21", prefix+"22", prefix+"23", prefix+"24", prefix+"25"
 	return nil
 }
 
 // variants: what each one adds. All but gw-control change only the switch
 // persona's inform, which is all the service controls on a real network.
 var variants = map[string]string{
-	"baseline":          "production-like: expect the edge with uplinkPortNumber 0",
-	"lldp-port-id":      "the uplink lldp_table row carries port_id \"Port <n>\" (1c3f2f4, failed on the home bed)",
-	"lldp-row-keys":     "the uplink lldp_table row also carries uplink_remote_port, remote_port_idx and port_idx = <n>",
-	"uplink-object":     "the switch sends an uplink object with uplink_mac and uplink_remote_port (D-085 variant c)",
-	"last-uplink":       "the switch sends a last_uplink object with uplink_mac and uplink_remote_port",
-	"top-level":         "the switch sends top-level uplink_mac and uplink_remote_port",
-	"ethernet-real-mac": "the switch's ethernet_table lists the real chassis MAC as a second interface",
-	"if-table-real-mac": "the switch's if_table lists the real chassis MAC as a second interface (with -with-ap the access point's does the same); nothing with -identity real",
-	"gw-control":        "POSITIVE CONTROL, not available on a real network: the gateway's lldp_table names the persona's MAC; expect the port number",
+	"baseline":                 "production-like: expect the edge with uplinkPortNumber 0",
+	"lldp-port-id":             "the uplink lldp_table row carries port_id \"Port <n>\" (1c3f2f4, failed on the home bed)",
+	"lldp-row-keys":            "the uplink lldp_table row also carries uplink_remote_port, remote_port_idx and port_idx = <n>",
+	"uplink-object":            "the switch sends an uplink object with uplink_mac and uplink_remote_port (D-085 variant c)",
+	"last-uplink":              "the switch sends a last_uplink object with uplink_mac and uplink_remote_port",
+	"top-level":                "the switch sends top-level uplink_mac and uplink_remote_port",
+	"ethernet-real-mac":        "the switch's ethernet_table lists the real chassis MAC as a second interface",
+	"if-table-real-mac":        "the switch's if_table lists the real chassis MAC as a second interface (with -with-ap the access point's does the same); nothing with -identity real",
+	"vswitch-guests-upstream":  "the switch persona's port lists the host and the guests beside the virtual switch, as the real switch learns them",
+	"vswitch-stray-upstream":   "the switch persona's port lists, beside the virtual switch, one MAC the virtual switch does not report",
+	"vswitch-no-upstream-lldp": "the switch persona sends no lldp_table row for the virtual switch: the edge rests on the virtual switch's own report",
+	"vswitch-port-is-uplink":   "the switch persona flags the hypervisor's port as an uplink and sends no mac_table for it",
+	"vswitch-shared-port":      "the virtual switch reports the host and every guest on one port",
+	"vswitch-guest-names":      "the virtual switch's rows for the guests carry a hostname (guest-01, ...); the key is a guess the controller kept once (docs/11, 2026-12-09)",
+	"gw-control":               "POSITIVE CONTROL, not available on a real network: the gateway's lldp_table names the persona's MAC; expect the port number",
 }
 
 type probe struct {
@@ -103,6 +128,14 @@ type probe struct {
 	realIdentity bool   // -identity real
 	withAP       bool   // -with-ap
 	clientRecord string // -client-record: "", gateway, edge, both
+
+	hypervisor string // -hypervisor: "", flat, vswitch
+	hvPort     int    // the switch persona port the hypervisor is on
+	guests     int
+	vsHost     string // -vswitch-host: client, interface, identity
+	vsPorts    int
+	vsUplink   int
+	vsUplinkNm string
 
 	mu      sync.Mutex
 	current string
@@ -160,6 +193,171 @@ func (p *probe) apID() string {
 }
 
 func (p *probe) edgePort() int { return p.gwPort + 1 }
+
+// vsID is the virtual switch persona's identity: virtual, or the host's MAC.
+func (p *probe) vsID() string {
+	if p.vsHost == "identity" {
+		return hostMAC
+	}
+	return vsMAC
+}
+
+func guestMAC(i int) string { return fmt.Sprintf("%s%02x", guestMACs, i) }
+
+func client(mac string) map[string]any {
+	return map[string]any{"mac": mac, "vlan": 1, "static": false}
+}
+
+// behindPort is what the real switch learns on the hypervisor's port: the
+// host's own MAC and every guest's.
+func (p *probe) behindPort() []map[string]any {
+	rows := []map[string]any{client(hostMAC)}
+	for i := 1; i <= p.guests; i++ {
+		rows = append(rows, client(guestMAC(i)))
+	}
+	return rows
+}
+
+// setHypervisor checks and takes the hypervisor flags.
+func (p *probe) setHypervisor(mode string, port, guests int, model, host string, uplink int, uplinkName string) error {
+	switch mode {
+	case "none":
+		return nil
+	case "flat", "vswitch":
+	default:
+		return fmt.Errorf("-hypervisor %q must be none, flat or vswitch", mode)
+	}
+	if port < 1 || port > p.swPorts || port == p.swPort || (p.withAP && port == apPort) {
+		return fmt.Errorf("-hypervisor-port %d must be a port of the switch persona that is neither its uplink nor the access point's", port)
+	}
+	if guests < 1 || guests > maxGuests {
+		return fmt.Errorf("-guests %d must be 1 to %d", guests, maxGuests)
+	}
+	if mode == "vswitch" {
+		vs, ok := emu.Profile(model)
+		if !ok || vs.Type != "usw" {
+			return fmt.Errorf("-vswitch-model %q is not a known switch model", model)
+		}
+		need := guests
+		switch host {
+		case "client":
+			need++
+		case "interface", "identity":
+		default:
+			return fmt.Errorf("-vswitch-host %q must be client, interface or identity", host)
+		}
+		if uplink < 1 || uplink > len(vs.Ports) || need > len(vs.Ports)-1 {
+			return fmt.Errorf("%s has %d ports: the uplink must be one of them and the other %d must hold %d clients", model, len(vs.Ports), len(vs.Ports)-1, need)
+		}
+		if uplinkName == "" {
+			uplinkName = "Port " + strconv.Itoa(uplink)
+		}
+		p.vsHost, p.vsPorts, p.vsUplink, p.vsUplinkNm = host, len(vs.Ports), uplink, uplinkName
+	}
+	p.hypervisor, p.hvPort, p.guests = mode, port, guests
+	return nil
+}
+
+// hypervisorPort fills the switch persona's row for the hypervisor's port and
+// returns the lldp_table row the switch persona adds for the virtual switch.
+func (p *probe) hypervisorPort(v string, r map[string]any) map[string]any {
+	r["up"], r["speed"], r["full_duplex"] = true, 1000, true
+	if p.hypervisor == "flat" {
+		r["mac_table"] = p.behindPort()
+		return nil
+	}
+	// As for an access point persona (telemetry.join_ap_to_switch): the port
+	// holds the downstream persona's MAC in place of what is behind it.
+	list := []map[string]any{client(p.vsID())}
+	switch v {
+	case "vswitch-guests-upstream":
+		for _, c := range p.behindPort() {
+			if c["mac"] != p.vsID() {
+				list = append(list, c)
+			}
+		}
+	case "vswitch-stray-upstream":
+		list = append(list, client(strayMAC))
+	}
+	if v == "vswitch-port-is-uplink" {
+		r["is_uplink"] = true
+	} else {
+		r["mac_table"] = list
+	}
+	if v == "vswitch-no-upstream-lldp" {
+		return nil
+	}
+	return map[string]any{
+		"chassis_id": p.vsID(), "port_id": "Port " + strconv.Itoa(p.vsUplink), "chassis_name": "topoprobe-vswitch",
+		"local_port_idx": p.hvPort, "local_port_name": "Port " + strconv.Itoa(p.hvPort), "is_wired": true,
+	}
+}
+
+// vswitch is the persona standing for the hypervisor's virtual switch. Its
+// uplink is the switch persona's port, declared the way the access point
+// persona declares its own (an if_table row and an lldp_table row). The host,
+// unless it is the persona itself, and the guests are its wired clients.
+func (p *probe) vswitch(time.Time) inform.Telemetry {
+	v := p.variant("vswitch")
+	var members []map[string]any
+	if p.vsHost == "client" {
+		members = append(members, client(hostMAC))
+	}
+	for i := 1; i <= p.guests; i++ {
+		c := client(guestMAC(i))
+		if v == "vswitch-guest-names" {
+			c["hostname"] = fmt.Sprintf("guest-%02d", i)
+		}
+		members = append(members, c)
+	}
+	first := 1
+	if p.vsUplink == 1 {
+		first = 2
+	}
+	onPort := map[int][]map[string]any{}
+	next := first
+	for _, m := range members {
+		if v == "vswitch-shared-port" {
+			onPort[first] = append(onPort[first], m)
+			continue
+		}
+		if next == p.vsUplink {
+			next++
+		}
+		onPort[next] = []map[string]any{m}
+		next++
+	}
+	ports := make([]map[string]any, 0, p.vsPorts)
+	for i := 1; i <= p.vsPorts; i++ {
+		up := i == p.vsUplink || onPort[i] != nil
+		r := map[string]any{"port_idx": i, "is_uplink": i == p.vsUplink, "up": up}
+		if up {
+			r["speed"], r["full_duplex"] = 1000, true
+		}
+		if onPort[i] != nil {
+			r["mac_table"] = onPort[i]
+		}
+		ports = append(ports, r)
+	}
+	nic := func(name, mac string) map[string]any {
+		return map[string]any{"name": name, "mac": mac, "up": true, "num_port": 1, "full_duplex": true, "speed": 1000, "max_speed": 1000}
+	}
+	eth0 := nic("eth0", p.vsID())
+	eth0["ip"] = vsIP
+	ift := []map[string]any{eth0}
+	if p.vsHost == "interface" {
+		ift = append(ift, nic("eth1", hostMAC))
+	}
+	return inform.Telemetry{
+		System: health(),
+		Ports:  ports,
+		LLDP: []map[string]any{{
+			"chassis_id": p.swID(), "chassis_id_subtype": "mac", "port_id": "Port " + strconv.Itoa(p.hvPort),
+			"chassis_name": "topoprobe-switch", "local_port_idx": p.vsUplink, "local_port_name": p.vsUplinkNm, "is_wired": true,
+		}},
+		Extra: map[string]any{"if_table": ift},
+	}
+}
 
 // clients are the real devices as an upstream device sees them: wired clients
 // with the addresses the personas report. "ip" and "hostname" are guesses.
@@ -297,6 +495,7 @@ func (p *probe) sw(time.Time) inform.Telemetry {
 	// the model profile's own default uplink (port 1) made the controller pick
 	// that port and treat the gateway as a downlink (lab run of 6f22879).
 	ports := make([]map[string]any, 0, p.swPorts)
+	var hvRow map[string]any
 	for i := 1; i <= p.swPorts; i++ {
 		r := map[string]any{"port_idx": i, "is_uplink": i == p.swPort, "up": i == p.swPort}
 		if i == p.swPort {
@@ -308,9 +507,15 @@ func (p *probe) sw(time.Time) inform.Telemetry {
 			r["up"], r["speed"], r["full_duplex"] = true, 1000, true
 			r["mac_table"] = []map[string]any{{"mac": p.apID(), "vlan": 1, "static": false}}
 		}
+		if p.hypervisor != "" && i == p.hvPort {
+			hvRow = p.hypervisorPort(v, r)
+		}
 		ports = append(ports, r)
 	}
 	lldp := []map[string]any{row}
+	if hvRow != nil {
+		lldp = append(lldp, hvRow)
+	}
 	if p.withAP {
 		lldp = append(lldp, map[string]any{
 			"chassis_id": p.apID(), "port_id": p.apID(), "chassis_name": "real-ap",
@@ -353,7 +558,14 @@ func run(args []string) error {
 	withAP := fs.Bool("with-ap", false, "add an access point persona on the switch persona's port 1")
 	apModel := fs.String("ap-model", "UAPA697", "access point model code, with -with-ap")
 	clientRecord := fs.String("client-record", "none", "who reports the real MACs as wired clients with the personas' addresses: none, gateway, edge (a third synthetic switch) or both")
-	ipPrefix := fs.String("ip-prefix", "192.0.2.", "first three octets of the addresses the synthetic devices report (hosts .21 to .24); a /24 of the isolated controller's own network makes the client-record scene closer to a real one. Use addresses nothing else has")
+	ipPrefix := fs.String("ip-prefix", "192.0.2.", "first three octets of the addresses the synthetic devices report (hosts .21 to .25); a /24 of the isolated controller's own network makes the client-record scene closer to a real one. Use addresses nothing else has")
+	hypervisor := fs.String("hypervisor", "none", "a hypervisor on a port of the switch persona: none, flat (the host and its guests are clients of that port) or vswitch (a further switch persona holds them)")
+	hvPort := fs.Int("hypervisor-port", 2, "the switch persona port the hypervisor is on; one the controller names \"Port <n>\"")
+	guests := fs.Int("guests", 3, "how many guests the hypervisor has")
+	vsModel := fs.String("vswitch-model", "USL48B", "model code of the virtual switch persona, with -hypervisor vswitch")
+	vsUplink := fs.Int("vswitch-uplink-port", 48, "the virtual switch persona's uplink port")
+	vsUplinkName := fs.String("vswitch-uplink-name", "", "the controller's name for -vswitch-uplink-port (default \"Port <n>\")")
+	vsHost := fs.String("vswitch-host", "client", "where the host's own MAC goes, with -hypervisor vswitch: client (a client of the virtual switch), interface (a second if_table row of it) or identity (its identity)")
 	interval := fs.Duration("interval", 5*time.Second, "inform interval")
 	list := fs.Bool("list", false, "print the variants and exit")
 	if err := fs.Parse(args); err != nil {
@@ -366,7 +578,7 @@ func run(args []string) error {
 		}
 		sort.Strings(names)
 		for _, n := range names {
-			fmt.Printf("%-18s %s\n", n, variants[n])
+			fmt.Printf("%-24s %s\n", n, variants[n])
 		}
 		return nil
 	}
@@ -414,6 +626,9 @@ func run(args []string) error {
 	if p.withAP && (*swPort == apPort || len(sw.Ports) < apPort) {
 		return fmt.Errorf("-with-ap puts the access point on switch port %d, which must not be the uplink", apPort)
 	}
+	if err := p.setHypervisor(*hypervisor, *hvPort, *guests, *vsModel, *vsHost, *vsUplink, *vsUplinkName); err != nil {
+		return err
+	}
 	type dev struct {
 		spec emu.DeviceSpec
 		tel  provider
@@ -431,6 +646,9 @@ func run(args []string) error {
 	if p.on("edge") {
 		devs = append(devs, dev{emu.DeviceSpec{MAC: edgeMAC, Model: *swModel, IP: edgeIP, Name: "topoprobe-edge"}, p.edge})
 	}
+	if p.hypervisor == "vswitch" {
+		devs = append(devs, dev{emu.DeviceSpec{MAC: p.vsID(), Model: *vsModel, IP: vsIP, Name: "topoprobe-vswitch"}, p.vswitch})
+	}
 	e := emu.New(*informURL, emu.WithInformInterval(*interval))
 	for _, d := range devs {
 		if err := e.Add(d.spec); err != nil {
@@ -441,7 +659,7 @@ func run(args []string) error {
 		}
 		log.Printf("topoprobe: SYNTHETIC %s %s (%s, %s)", d.spec.Name, d.spec.MAC, d.spec.Model, d.spec.IP)
 	}
-	log.Printf("topoprobe: identity %s, client record %s", *identity, *clientRecord)
+	log.Printf("topoprobe: identity %s, client record %s, hypervisor %s", *identity, *clientRecord, *hypervisor)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Printf("topoprobe: gateway port %d, switch port %d, informing %s; adopt every device listed, then write a variant name to %s",
