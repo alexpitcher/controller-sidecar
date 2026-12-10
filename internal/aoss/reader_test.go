@@ -709,3 +709,29 @@ func TestAResourceAnswered400IsAskedOnceAndLeftUnknown(t *testing.T) {
 		t.Fatalf("vlans-ports asked %d times, %d logins", f.gets["vlans-ports"], f.methods[http.MethodPost])
 	}
 }
+
+// Seen on a lab 5406R: a switch managed by Aruba Central answers the sign-in
+// with 405. The error says what that is and what to do, and carries no password.
+func TestLoginRefusedByACentralManagedSwitchSaysSo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_, _ = w.Write([]byte("REST server is in read only mode since device is managed by Aruba Central"))
+	}))
+	defer srv.Close()
+	s, err := NewSession(Options{BaseURL: srv.URL, Version: "v4", Username: fakeUser, Password: fakePass})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = NewReader(s).Identify(t.Context())
+	if err == nil {
+		t.Fatal("a refused sign-in returned an identity")
+	}
+	for _, want := range []string{"HTTP 405", "managed by Aruba Central", "support mode"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), fakePass) {
+		t.Error("the password is in the error")
+	}
+}
