@@ -261,6 +261,18 @@ func (r *Reader) findProduct(ctx context.Context, sysDescr string) (Product, err
 	return Product{}, fmt.Errorf("hp1910: the device does not report its product number over SNMP; set settings.model to one of %s", strings.Join(Products(), ", "))
 }
 
+// ownLabel is a port's ifAlias when somebody set one. A Comware switch
+// answers "<interface name> Interface" for a port nobody has labelled (seen in
+// the SNMP walk the owner of a real 1910-24G sent); that is the switch's default, not a
+// label, and is reported as no description.
+func ownLabel(alias string, ref portRef) string {
+	alias = strings.TrimSpace(alias)
+	if alias == ref.spec.NativeID+" Interface" || (ref.descr != "" && alias == ref.descr+" Interface") {
+		return ""
+	}
+	return alias
+}
+
 // Fetch reads one observation against the layout found by Identify (which it
 // calls first if nobody has). Any table that cannot be read fails the poll; an
 // object the agent does not have is left unavailable.
@@ -342,7 +354,7 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	}
 	for _, ref := range ports {
 		i := ref.ifIndex
-		p := model.Port{NativeID: ref.spec.NativeID, Kind: ref.spec.Kind, Description: cols["alias"].text(i), Autoneg: autoneg[i], NativeVLAN: pvidOf[i], PoE: poe[i]}
+		p := model.Port{NativeID: ref.spec.NativeID, Kind: ref.spec.Kind, Description: ownLabel(cols["alias"].text(i), ref), Autoneg: autoneg[i], NativeVLAN: pvidOf[i], PoE: poe[i]}
 		if n, ok := cols["admin"].num(i).Get(); ok && (n == 1 || n == 2) {
 			p.AdminUp = model.Some(n == 1)
 		}

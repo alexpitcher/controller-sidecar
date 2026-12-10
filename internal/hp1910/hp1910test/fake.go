@@ -219,3 +219,106 @@ func New1820(t testing.TB) *Fake {
 	}
 	return f
 }
+
+// NewV1910 is a fake shaped like a real HPE V1910-24G (JE006A, software 5.20
+// Release 1519P06) as its owner's SNMP walk of 2026-12-09 showed it.
+// The shape is the switch's; every value is made up. What differs from New:
+//   - the 28 ports are ifIndex 1 to 28 and typed gigabitEthernet(117), with
+//     NULL0 (type 1) and Vlan-interface1 (type 136) after them;
+//   - the bridge port number of a port equals its ifIndex;
+//   - the product number stands alone in entPhysicalModelName, on two rows;
+//   - an unlabelled port's ifAlias is "<name> Interface";
+//   - a port without link answers ifHighSpeed 0, ifSpeed 1000000000 and
+//     duplex unknown(1);
+//   - dot1qVlanFdbId rows carry a non-zero time mark, and the FDB id equals
+//     the VLAN id;
+//   - the LLDP local port table lists only ports with link, numbered by
+//     bridge port, some with a MAC address as their port id.
+//
+// Ports 20, 22 (100 Mbit/s) and 24 have link; port 14 is in VLAN 10.
+func NewV1910(t testing.TB) *Fake {
+	t.Helper()
+	p, _ := hp1910.LookupProduct("JE006A")
+	f := &Fake{Agent: snmptest.New(t, Community), product: p, base: 1, ifxByName: map[string]int{}}
+	a := f.Agent
+	a.Str("1.3.6.1.2.1.1.1.0", "HPE V1910-24G Switch Software Version 5.20, Release 1519P06\r\nCopyright(c) 2010-2018 Hewlett Packard Enterprise Development, L.P.")
+	a.Ticks("1.3.6.1.2.1.1.3.0", 8640000)
+	a.Str("1.3.6.1.2.1.1.5.0", "switch-1")
+	a.Str("1.3.6.1.2.1.47.1.1.1.1.2.1", "HPE V1910-24G Switch Software Version Release 1519P06")
+	a.Str("1.3.6.1.2.1.47.1.1.1.1.13.1", "JE006A")
+	a.Str("1.3.6.1.2.1.47.1.1.1.1.2.2", "CONTAINER LEVEL1")
+	a.Str("1.3.6.1.2.1.47.1.1.1.1.13.2", "")
+	a.Str("1.3.6.1.2.1.47.1.1.1.1.2.8", "MODULE LEVEL1")
+	a.Str("1.3.6.1.2.1.47.1.1.1.1.13.8", "JE006A")
+	link := map[int]uint64{20: 1000, 22: 100, 24: 1000} // ifIndex to Mbit/s
+	row := func(x int, name string, typ int64, up bool) {
+		oper := int64(2)
+		if up {
+			oper = 1
+		}
+		a.Str(fmt.Sprintf("1.3.6.1.2.1.2.2.1.2.%d", x), name)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.2.2.1.3.%d", x), typ)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.2.2.1.7.%d", x), 1)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.2.2.1.8.%d", x), oper)
+		a.Str(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.1.%d", x), name)
+		a.Str(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.18.%d", x), name+" Interface")
+	}
+	for x := 1; x <= 28; x++ {
+		name := fmt.Sprintf("GigabitEthernet1/0/%d", x)
+		f.ifxByName[name] = x
+		speed, up := link[x]
+		row(x, name, 117, up)
+		var in, out uint64
+		duplex := int64(1)
+		if up {
+			in, out, duplex = 5_000_000_000+uint64(x), 6_000_000_000+uint64(x), 3
+		}
+		a.Gauge(fmt.Sprintf("1.3.6.1.2.1.2.2.1.5.%d", x), map[bool]uint64{true: speed * 1_000_000, false: 1_000_000_000}[up])
+		a.Gauge(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.15.%d", x), speed) // 0 without link
+		a.Counter32(fmt.Sprintf("1.3.6.1.2.1.2.2.1.10.%d", x), in&0xffffffff)
+		a.Counter32(fmt.Sprintf("1.3.6.1.2.1.2.2.1.14.%d", x), 0)
+		a.Counter64(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.6.%d", x), in)
+		a.Counter64(fmt.Sprintf("1.3.6.1.2.1.31.1.1.1.10.%d", x), out)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.10.7.2.1.19.%d", x), duplex)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.26.5.1.1.1.%d.1", x), 1)
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.17.1.4.1.2.%d", x), int64(x))
+		pvid := uint64(1)
+		if x == 14 {
+			pvid = 10
+		}
+		a.Gauge(fmt.Sprintf("1.3.6.1.2.1.17.7.1.4.5.1.1.%d", x), pvid)
+	}
+	row(29, "NULL0", 1, true)
+	row(30, "Vlan-interface1", 136, true)
+	// the VLAN to FDB id map, with the time marks a real agent puts in the index
+	for mark, vlan := range map[int]uint64{1010: 1, 1027: 10, 1028: 20} {
+		a.Gauge(fmt.Sprintf("1.3.6.1.2.1.17.7.1.4.2.1.3.%d.%d", mark, vlan), vlan)
+	}
+	// learned addresses: one behind port 22, two behind port 24 (one of them in VLAN 20)
+	for _, e := range []struct{ fdb, mac, port int }{{1, 1, 22}, {1, 2, 24}, {20, 3, 24}} {
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.17.7.1.2.2.1.2.%d.2.0.0.0.0.%d", e.fdb, e.mac), int64(e.port))
+		a.Int(fmt.Sprintf("1.3.6.1.2.1.17.7.1.2.2.1.3.%d.2.0.0.0.0.%d", e.fdb, e.mac), 3)
+	}
+	// LLDP local ports: only those with link; 20 and 24 give a MAC address as
+	// their port id (subtype 3), 22 its interface name (subtype 5)
+	for x := range link {
+		name := fmt.Sprintf("GigabitEthernet1/0/%d", x)
+		if x == 22 {
+			a.Int(fmt.Sprintf("1.0.8802.1.1.2.1.3.7.1.2.%d", x), 5)
+			a.Str(fmt.Sprintf("1.0.8802.1.1.2.1.3.7.1.3.%d", x), name)
+		} else {
+			a.Int(fmt.Sprintf("1.0.8802.1.1.2.1.3.7.1.2.%d", x), 3)
+			a.Bytes(fmt.Sprintf("1.0.8802.1.1.2.1.3.7.1.3.%d", x), []byte{2, 0, 0, 0, 0, byte(x)})
+		}
+		a.Str(fmt.Sprintf("1.0.8802.1.1.2.1.3.7.1.4.%d", x), name+" Interface")
+	}
+	// One neighbour, on local port 20. The owner's walk of the neighbour table
+	// has not been seen: this row is built from the MIB, numbered by bridge port
+	// as the owner's summary said the real rows are.
+	a.Int("1.0.8802.1.1.2.1.4.1.1.4.900.20.1", 4)
+	a.Bytes("1.0.8802.1.1.2.1.4.1.1.5.900.20.1", []byte{2, 0, 0, 0, 0, 0x41})
+	a.Int("1.0.8802.1.1.2.1.4.1.1.6.900.20.1", 5)
+	a.Str("1.0.8802.1.1.2.1.4.1.1.7.900.20.1", "eth0")
+	a.Str("1.0.8802.1.1.2.1.4.1.1.9.900.20.1", "neighbour-1")
+	return f
+}

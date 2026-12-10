@@ -3,6 +3,9 @@ package hp1910_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,8 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910"
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910/hp1910test"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
+	"github.com/alexpitcher/controller-sidecar/internal/snmpv2c"
+	"github.com/alexpitcher/controller-sidecar/internal/snmpv2c/snmptest"
 )
 
 func TestReaderPassesTheConnectorSuite(t *testing.T) {
@@ -439,4 +444,125 @@ func TestThroughputRecoversAfterFailedPollsAndCounterReset(t *testing.T) {
 	now = now.Add(60 * time.Second)
 	f.Counter64(rxPort1, 500+1_200)
 	rx(20, true, "poll after the reset")
+}
+
+// The shape of a real V1910-24G, as its owner's walk showed it: the
+// reader finds the model and the 28 ports in order, takes the switch's default
+// port description for no label, gives a port without link no speed or
+// duplex, reads the VLAN map despite its time marks, and places a neighbour by
+// bridge port when the local port table names the port by a MAC address.
+func TestReadsTheShapeOfARealV1910(t *testing.T) {
+	f := hp1910test.NewV1910(t)
+	r := f.Reader(t)
+	r.Clients = true
+	ctx := context.Background()
+	id, err := r.Identify(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.SKU != "JE006A" || id.PoE == nil || *id.PoE || len(id.Layout) != 28 {
+		t.Fatalf("identity: sku %q poe %v, %d ports", id.SKU, id.PoE, len(id.Layout))
+	}
+	snap, err := r.Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notes := r.Partial(); len(notes) != 0 {
+		t.Errorf("partial: %v", notes)
+	}
+	for i, p := range snap.Ports {
+		want, kind := fmt.Sprintf("GigabitEthernet1/0/%d", i+1), model.KindAccess
+		if i >= 24 {
+			kind = model.KindUplink
+		}
+		if p.NativeID != want || p.Kind != kind {
+			t.Errorf("port %d is %s (%s), want %s (%s)", i+1, p.NativeID, p.Kind, want, kind)
+		}
+		if p.Description != "" {
+			t.Errorf("%s: the default description %q was taken for a label", p.NativeID, p.Description)
+		}
+		if p.PoE != nil {
+			t.Errorf("%s: PoE on a model without it", p.NativeID)
+		}
+	}
+	down, up, slow := snap.Ports[0], snap.Ports[19], snap.Ports[21]
+	if l, ok := down.LinkUp.Get(); !ok || l || down.SpeedMbps.Known() || down.FullDuplex.Known() {
+		t.Errorf("a port without link: link %v, speed %v, duplex %v", down.LinkUp, down.SpeedMbps, down.FullDuplex)
+	}
+	if v, _ := up.SpeedMbps.Get(); v != 1000 {
+		t.Errorf("port 20 speed %v", up.SpeedMbps)
+	}
+	if d, ok := up.FullDuplex.Get(); !ok || !d {
+		t.Errorf("port 20 duplex %v", up.FullDuplex)
+	}
+	if v, _ := slow.SpeedMbps.Get(); v != 100 {
+		t.Errorf("port 22 speed %v", slow.SpeedMbps)
+	}
+	if v, _ := up.RxBytes.Get(); v != 5_000_000_020 {
+		t.Errorf("port 20 rx %v: the 64-bit counter was not used", up.RxBytes)
+	}
+	if snap.Ports[13].NativeVLAN != 10 || snap.Ports[0].NativeVLAN != 1 {
+		t.Errorf("VLANs: port 14 %d, port 1 %d", snap.Ports[13].NativeVLAN, snap.Ports[0].NativeVLAN)
+	}
+	if !snap.MACsKnown || len(snap.MACs) != 3 {
+		t.Fatalf("MAC table known %v: %+v", snap.MACsKnown, snap.MACs)
+	}
+	if m := snap.MACs[2]; m.Port != "GigabitEthernet1/0/24" || m.VLAN != 20 || m.MAC != "02:00:00:00:00:03" {
+		t.Errorf("the VLAN 20 address: %+v", m)
+	}
+	if !snap.NeighborsKnown || len(snap.Neighbors) != 1 || snap.Neighbors[0].Port != "GigabitEthernet1/0/20" || snap.Neighbors[0].Name != "neighbour-1" {
+		t.Errorf("neighbours: %+v", snap.Neighbors)
+	}
+	if f.NonReadPDUs() != 0 {
+		t.Fatal("something other than a read reached the switch")
+	}
+}
+
+// A walk somebody took of a real switch can be replayed through the reader:
+// set HP1910_WALK_DIR to a directory of snmpwalk -On files (one or more
+// objects per file). Skipped otherwise; no such walk is in the repository.
+func TestReplayOfAWalk(t *testing.T) {
+	dir := os.Getenv("HP1910_WALK_DIR")
+	if dir == "" {
+		t.Skip("HP1910_WALK_DIR is not set")
+	}
+	a := snmptest.New(t, hp1910test.Community)
+	files, _ := filepath.Glob(filepath.Join(dir, "*.txt"))
+	for _, name := range files {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.LoadWalk(string(b)); err != nil {
+			t.Fatalf("%s: %v", filepath.Base(name), err)
+		}
+	}
+	c, err := snmpv2c.Dial(snmpv2c.Options{Address: a.Addr(), Community: hp1910test.Community, Timeout: time.Second, Retries: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	r := &hp1910.Reader{C: c, Clients: true}
+	id, err := r.Identify(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := r.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, labelled := 0, 0
+	for _, p := range snap.Ports {
+		if l, _ := p.LinkUp.Get(); l {
+			up++
+		}
+		if p.Description != "" {
+			labelled++
+		}
+	}
+	t.Logf("%s, %d ports (%d with link, %d labelled); MAC table known %v, %d addresses; neighbours known %v, %d; notes %v",
+		id.SKU, len(snap.Ports), up, labelled, snap.MACsKnown, len(snap.MACs), snap.NeighborsKnown, len(snap.Neighbors), r.Partial())
+	if a.NonReadPDUs() != 0 {
+		t.Fatal("something other than a read was sent")
+	}
 }
