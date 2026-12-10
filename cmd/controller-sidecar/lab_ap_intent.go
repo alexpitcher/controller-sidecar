@@ -73,6 +73,8 @@ type apWorker struct {
 	// ensureOK, when set, limits which SSIDs the once-per-start check may create in Mist
 	// (production: only hpen-test-*, so the real household SSIDs are not copied over).
 	ensureOK func(ssid string) bool
+	// binding: see adoption_binding.go
+	binding *adoptionBinding
 	// deleteRemoved: a WLAN removed in UniFi is deleted in Mist (production) instead of switched off.
 	deleteRemoved bool
 	ensured       bool // the once-per-start check that every WLAN UniFi holds exists in Mist
@@ -175,6 +177,29 @@ func (w *apWorker) enqueue(text string) {
 	}
 }
 
+// sameAdoption: as for the switch worker. The remembered Wi-Fi networks, radio
+// settings and LED state are dropped, so the next configuration is a baseline
+// and no network is removed or switched off because a re-adopted persona does
+// not list it yet. The list of blocked clients stays: it mirrors Mist.
+func (w *apWorker) sameAdoption() bool {
+	ok, reset := w.binding.check()
+	if !ok {
+		w.bump("ignored")
+		w.logf("ap managed mode: ignored a controller message: the persona is not adopted")
+		return false
+	}
+	if reset {
+		w.mu.Lock()
+		w.prev, w.ledEnabled = nil, nil
+		w.mu.Unlock()
+		if w.path != "" {
+			os.Remove(w.path)
+		}
+		w.logf(newAdoptionNotice, "access point")
+	}
+	return true
+}
+
 func (w *apWorker) run(ctx context.Context) {
 	every := w.retry
 	if every <= 0 {
@@ -190,9 +215,13 @@ func (w *apWorker) run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case text := <-w.ch:
-			w.handle(ctx, text)
+			if w.sameAdoption() {
+				w.handle(ctx, text)
+			}
 		case act := <-w.actCh:
-			w.handleAction(ctx, act)
+			if w.sameAdoption() {
+				w.handleAction(ctx, act)
+			}
 		case <-tick.C:
 			w.retryWaiting(ctx)
 		case <-dupTick.C:

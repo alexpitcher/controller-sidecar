@@ -43,5 +43,6 @@ Edits to upstream files are marked `controller-sidecar` in comments. New files a
 | bb2ac27 | Log redaction (`mgmt_cfg`, error bodies), owned inform HTTP client (no redirects/proxies, timeouts), exact-URL set-adopt policy (`WithAllowedInformURLs` replaces `WithAllowedInformHosts`) | `emu/redact.go` (new); edits in `emu/loop.go`, `emu/device.go`, `emu/commands.go`, `emu/emu.go` |
 | 1dda2eb | Recorder hook: `WithRecorder`, record each payload, controller reply and HTTP-status event; `Session.LastPayload()` | `emu/record.go` (new); small edits in `emu/device.go`, `emu/loop.go`, `emu/emu.go`, `inform/session.go` |
 | (this commit) | Reachability tracking: `Emu.Reachability`, UNREACHABLE after 3 failed informs, recovery on next valid answer | `emu/loop.go` (`informOnce` result tracking, `noteResult`), `emu/emu.go`, `emu/device.go` (two fields) |
+| (issue #3) | `Emu.AdoptionID`: a digest of the device's MAC and adoption key, empty while unadopted, so a caller can tell one adoption from the next without seeing the key | `emu/sink.go` |
 
 Upstream behaviour is unchanged unless one of these features is used: with no telemetry attached, no URL policy and no command inspection, the forked packages behave as upstream (upstream's own tests still pass, plus `TestWithoutTelemetryUpstreamDefaultsUnchanged`).

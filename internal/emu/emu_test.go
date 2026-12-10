@@ -137,6 +137,9 @@ func TestWaitState(t *testing.T) {
 		if err := e.WaitState(waitCtx(t, 2*time.Second), spec.MAC, StatePending); err != nil {
 			t.Errorf("%s pending: %v", spec.Model, err)
 		}
+		if id := e.AdoptionID(spec.MAC); id != "" {
+			t.Errorf("%s: a pending device has no adoption id, got %q", spec.Model, id)
+		}
 	}
 
 	fc.adoptCalled.Store(true)
@@ -144,6 +147,18 @@ func TestWaitState(t *testing.T) {
 		if err := e.WaitState(waitCtx(t, 2*time.Second), spec.MAC, StateConnected); err != nil {
 			t.Errorf("%s connected: %v", spec.Model, err)
 		}
+	}
+	// controller-sidecar: an adopted device has an adoption id that is not its key
+	seen := map[string]bool{}
+	for _, spec := range specs {
+		id := e.AdoptionID(spec.MAC)
+		if len(id) != 16 || seen[id] {
+			t.Errorf("%s: adoption id %q", spec.Model, id)
+		}
+		seen[id] = true
+	}
+	if e.AdoptionID("02:00:00:00:00:fe") != "" {
+		t.Error("an unknown device has no adoption id")
 	}
 
 	// An unreachable state must time out and name the device's last state.

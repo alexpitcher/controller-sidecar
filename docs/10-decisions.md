@@ -131,3 +131,6 @@ After way B passed on his network (docs/11), the owner decided, through the coor
 - Way B's settings stay until way A has evidence from the home network. The default and the migration of existing installs are proposed after that, for his decision.
 - This changes what existing installs with real addresses show after an upgrade: a placeholder, until they opt in to one of the two ways or set `real_address: always`.
 
+## D-128: managed mode's memory of the controller is tied to one adoption (2026-12-10)
+The home test of way A stopped at its pre-check: the install is managed (docs/11). Owner, through the coordinating session: lab first; test forget and re-adopt in managed mode on lab gear, then write the home procedure. The trace (docs/34, "Managed mode and a change of identity") found that the remembered controller state is kept per state directory (three switch files, one access point file), so a re-adopted persona's defaults were read as removals and written to the real device, up to a Wi-Fi network deleted in Mist. Fix: `adoptionBinding` and `emu.AdoptionID`; another adoption means a new baseline and no write. Chosen over holding writes until the operator confirms: it needs no new operator step, and a baseline is what a first start already does. Cost: an upgrade takes a new baseline once. Not observed on a device.
+

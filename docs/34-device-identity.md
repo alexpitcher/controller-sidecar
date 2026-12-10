@@ -1,6 +1,6 @@
 # One controller record per real device (issues #1 and #3)
 
-Status: **way B observed on a production controller once** (home bed, 11.1.61, 2026-12-09, `docs/11-evidence-log.md`): with the real MAC declared as a second interface, the client record for the real device went after about five minutes, the upstream port number appeared, and both personas reported their real addresses for 10 minutes each without `CLIENT_IP_CONFLICT`. Way A has run with synthetic devices only. Not observed: more than 10 minutes, and a persona reporting the real address before the client record has gone.
+Status: **way B observed on a production controller once** (home bed, 11.1.61, 2026-12-09, `docs/11-evidence-log.md`): with the real MAC declared as a second interface, the client record for the real device went after about five minutes, the upstream port number appeared, and both personas reported their real addresses for 10 minutes each without `CLIENT_IP_CONFLICT`. Way A has run with synthetic devices only. Not observed: more than 10 minutes, and a persona reporting the real address before the client record has gone. Way B's effect was still in place about 16.5 hours later on the home bed, on the old release, with no alarm (docs/11, 2026-12-10).
 
 ## The problem
 
@@ -77,6 +77,46 @@ Attaching the real MAC to the persona is not enough by itself: the controller's 
 **Why time and not a condition.** The right condition is "the controller no longer lists the real MAC as a client", and the service cannot see that: it speaks the inform protocol, and the controller API is configured only in production installs that chose to give a key. Fifteen minutes is about three times the longest wait observed. It rests on two observations on one controller version; if the controller's ageing is longer elsewhere, the alarm can still appear, and the setting is there to raise. Reading the client list when an API key is configured would be the better gate and is not built.
 
 Not observed on any controller: the gate itself.
+
+## Managed mode and a change of identity
+
+The home test of way A stopped because the install is in managed mode (docs/11, 2026-12-10). This is what the code does when a persona is forgotten and adopted again, under the same MAC or another. Traced at `0c9f78d`; line numbers are of the commit that added this section. Read from the code; **not observed** on a device.
+
+**How managed mode decides what to write.** It keeps the controller's last wanted state and writes the difference to the next one. The first state it sees is a baseline: nothing is written for it.
+
+**Where the last wanted state is kept, and what it is keyed by:**
+
+| State | Kept in | Keyed by |
+|---|---|---|
+| Switch port overrides (`setstate`) | Memory (`intentWorker.prev`), restored at start from the adoption state file (`lab.go:853`, `lab_intent.go:96`) | The persona's MAC (`internal/statestore/statestore.go:57`) |
+| Switch port names and PoE (`system_cfg` lines) | `cfg-managed-state.json` (`lab.go:564`, `lab_intent.go:401`) | Nothing: one file per state directory |
+| Switch VLANs and port membership | `vlan-managed-state.json` (`lab.go:543`, `lab_vlan_intent.go:67`) | Nothing |
+| Switch forced speed and duplex | `link-managed-state.json` (`lab.go:553`, `lab_link_intent.go:54`) | Nothing |
+| Access point radios, Wi-Fi networks, LED | `ap-managed-state.json` (`lab.go:589`, `lab_ap_intent.go:99`) | The persona's model only |
+
+**What a re-adopted persona caused before the fix.** It comes back with the controller's defaults: no port overrides, default radios, and whichever Wi-Fi networks the site gives it.
+
+- Switch, another MAC: the port overrides in memory start empty (keyed by MAC), so that path takes a baseline. The three files do not: the remembered names, PoE settings, VLAN memberships and forced speeds are compared with the defaults (`lab_intent.go:285`, `lab_vlan_intent.go:128`, `lab_link_intent.go:110`), and the difference is **written to the real switch**: ports renamed back, PoE restored, ports moved off their VLANs. On the home install that includes a trunk port.
+- Switch, same MAC, service running through the forget: the same, and the in-memory port overrides too if the controller sends an empty list (`lab_intent.go:258`; a `setstate` without the key is ignored, an empty list is "all removed").
+- Access point: the remembered state is compared with the new device's (`lab_ap_intent.go:302`). Radio settings that differ are **written to the access point through Mist**. A Wi-Fi network the new device does not list is a removal: in production that is a **delete in Mist** (`lab_ap_intent.go:481`, `lab.go:601`).
+- The handed-over networks (`takeover_ssids`) had one protection: the first configuration after a start never removes or switches off one of them (`lab_ap_intent.go:342`, `lab.go:602`). It covers a restart, which the identity change is. It does **not** cover a forget and re-adopt while the service keeps running, nor any network that is not handed over (the `hpen-test-*` ones).
+
+So a write followed from the re-adoption alone. That is a defect, independent of which way issue #3 goes: any forget and re-adopt of a managed persona had it.
+
+**The fix** (`cmd/controller-sidecar/adoption_binding.go`). What managed mode remembers is tied to one adoption of the persona. `emu.AdoptionID` is a digest of the persona's MAC and the adoption key; the controller issues a new key at every adoption (`internal/inform/session.go:376`: the key is taken only while the device is on the default key). Before a worker acts on anything the controller sent, it compares the current adoption with the one recorded in the state directory (`managed-adoption-switch.json`, `managed-adoption-ap.json`):
+
+- the same: as before, including applying changes made while the service was down;
+- another one, or none recorded: everything remembered of the controller's wishes is dropped (`lab_intent.go:230`, `lab_ap_intent.go:184`), the next configuration is a baseline, **nothing is written**, and the log says so once. Settings the controller no longer holds are not removed from the device. The values saved for undoing the service's own earlier changes are kept: they describe the device, not the controller;
+- not adopted: what the controller sends is not acted on.
+
+Consequences to know:
+
+- The first start of this version on an existing managed install finds no record and takes a new baseline. Changes made in UniFi while the service was stopped for the upgrade are not applied; make them again.
+- After a re-adoption the controller and the device disagree until the operator puts the settings back in UniFi. Each one put back is a change, and is written if it is within the write scope. One that already matches the device is written again with the same value.
+- On a new baseline the access point worker still brings a handed-over network that UniFi holds to Mist (`lab_ap_intent.go:328`): for a network that already exists this sets the values UniFi holds. That is its behaviour at any first start and is unchanged.
+- A lab-owned switch or access point (`lab_owned`) is made to mirror the controller at each start by design; that is unchanged, and is why a lab run on lab-owned gear does not exercise exactly the production path. The unit tests do (`adoption_binding_test.go`).
+
+Assumption to check in the lab: that the controller issues a different key when the same MAC is adopted again.
 
 ## Migration and rollback for way A (outline, not built)
 
