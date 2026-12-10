@@ -69,14 +69,18 @@ func TestLabMetricsAndHealth(t *testing.T) {
 	metricsURL := scrapeURL(t, out, "metrics")
 	healthURL := scrapeURL(t, out, "healthz")
 
-	// wait until both devices are adopted and the switch has been polled
+	// wait until both devices are adopted and the switch has been polled. The
+	// poll counter's line is there from the start (with 0), so it is the
+	// snapshot's line, present only once a poll has succeeded, that is waited for:
+	// waiting for the counter's name let the checks run before the first poll
+	// on a loaded machine ("no observation yet").
 	var body string
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		_, body = fetch(t, metricsURL)
 		if strings.Contains(body, `sidecar_device_state{device="switch",state="CONNECTED"} 1`) &&
 			strings.Contains(body, `sidecar_device_state{device="ap",state="CONNECTED"} 1`) &&
-			strings.Contains(body, `sidecar_poll_successes_total{source="aoscx"}`) {
+			strings.Contains(body, `sidecar_snapshot_stale{source="aoscx"} 0`) {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
