@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Isolated controller, synthetic devices only: does one MAC give one record and no address-conflict alarm (issues #1, #3)
 date: 2026-12-09
-status: open
+status: closed
 to: lab-tester
 refs: docs/34-device-identity.md
 ---

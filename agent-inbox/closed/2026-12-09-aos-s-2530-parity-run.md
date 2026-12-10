@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Read-only parity run of aos-s on the loaned lab 2530, the controller record against the switch CLI
 date: 2026-12-09
-status: open
+status: closed
 to: lab-tester
 refs: docs/29-aruba-os-switch.md
 ---

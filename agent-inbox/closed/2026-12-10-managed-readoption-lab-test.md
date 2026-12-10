@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Lab-owned switch and AP, managed mode: a forget and re-adopt, and a change of identity, must write nothing (issue #3)
 date: 2026-12-10
-status: open
+status: closed
 to: lab-tester
 refs: docs/34-device-identity.md
 ---

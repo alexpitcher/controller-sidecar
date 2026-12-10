@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Write test of the aos-s connector on the loaned lab Aruba 2530 (J9854A), approved ports and test VLANs only
 date: 2026-12-09
-status: open
+status: closed
 to: lab-tester
 refs: docs/29-aruba-os-switch.md
 ---
