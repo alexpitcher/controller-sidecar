@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (on `next`, after 0.3.0-alpha.1)
+
+- `hp1910`: the configured unlock command is refused when its first word is a documented command of the limited command line or a configuration command (`save`, `reboot`, `initialize` and the like). It is sent outside the allowlist because it is the operator's own, and its confirmation is answered yes.
+
 ## 0.3.0-alpha.1
 
 A pre-release from the `next` branch. It is published under its own tag only: `:latest` and `main` stay on 0.2.1. New device connectors, most of them built from manufacturer documentation; what has and has not run on real hardware is listed here, and per model in docs/24, docs/29 and docs/31.
