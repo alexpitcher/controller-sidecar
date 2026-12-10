@@ -1,8 +1,22 @@
 # Changelog
 
-## 0.3.0-alpha (unreleased; lives on the `next` branch, not on main)
+## 0.3.0-alpha.1
 
-Alpha: new device connectors built from manufacturer documentation. Nothing in this section is on main or in a release until it has run on hardware and the maintainer approves.
+A pre-release from the `next` branch. It is published under its own tag only: `:latest` and `main` stay on 0.2.1. New device connectors, most of them built from manufacturer documentation; what has and has not run on real hardware is listed here, and per model in docs/24, docs/29 and docs/31.
+
+Run on real hardware (docs/11):
+
+- **Aruba 2530-24G-PoE+ (J9854A, YA.16.11), `aos-s`:** read and compared with the switch's console; adopted as USW Pro 24 PoE on an isolated UniFi Network 11.1.61 controller; uptime, memory, PoE budget and CPU over SNMP; writes by operator command and driven from UniFi (port name, PoE, a test VLAN created and deleted, untagged membership) on one port, each read back and undone. Not run: other 2530 models, tagged membership and admin state from the controller, a port with link or a powered device.
+- **Aruba 5406R zl2 (J9850A, KB.16.11), `aos-s`:** read-only, one line card per persona. Two cards adopted on the isolated controller (PoE delivery, an LLDP neighbour, an uplink with its transceiver). No write of any kind has been sent to it. A whole chassis is refused; CPU is not reported for a chassis.
+- **HPE OfficeConnect 1820-8G (J9979A), `hp1910`:** read over SNMP and adopted as USW Ultra on a production controller (11.1.61, then 11.1.65), where it is running. Read-only by nature: the switch has no command line.
+
+Not run on real hardware: the HP 1910 itself (SNMP reads, command-line reads and all writes; one owner's report of a 1910-24G shaped a fix), the Nokia Beacon reader, the Aruba access point readers (deferred beyond 0.3.0), the hypervisor persona, the recovery of a persona forgotten while stopped (issue #9), and `identity: device` beyond a non-applying pass.
+
+Read before upgrading from 0.2.x:
+
+- A persona reports a placeholder address until a real MAC has been attached to it for 15 minutes, and for good if none is (issue #3). An install that shows real addresses today shows placeholders after the upgrade unless it sets `telemetry.real_address: always` or one of the two opt-in fixes.
+- A switch paired by one of the 50 corrected rows (issue #4) presents UniFi Switch Pro 24 or 48 PoE where it presented the XP model. What a controller does with an already adopted device whose model changes has not been observed.
+- A switch with no usable pairing row whose nearest UniFi model would show cages as copper ports, or the reverse, is refused unless `personas.switch.allow_medium_mismatch: true` (issue #6).
 
 - **Pairing table corrected (issue #4):** the 26 rows that name USW-Pro-24-PoE and the 24 rows that name USW-Pro-48-PoE carried the controller codes of the UniFi Switch XP 24 and XP 48 (`USLP24P`, `USLP48P`). They now carry `US24PRO` and `US48PRO`, the codes the controller database names "UniFi Switch Pro 24 PoE" and "Pro 48 PoE". The port layout of the two pairs is the same. **A switch that was adopted under one of these rows will present a different model after the upgrade. What a controller does with an adopted device whose model changes has not been observed;** forgetting and re-adopting the device is the known way to change a model. One fresh adoption as `US24PRO` has been observed (a lab Aruba 2530, docs/11); none as `US48PRO`. A test now checks every row's name against the database name of its code.
 - **Changed default (issue #6): a persona chosen by capability no longer shows a port as the other medium.** A switch with no usable row in the pairing table used to get the nearest UniFi model even when some of its SFP cages landed on copper PoE positions (or copper ports on cages), with only a note. Now a model that shows every port as what it is is chosen where one exists, and otherwise the switch is refused, by `run`, `lab`, `probe-switch` and `doctor`, with a message naming the ports that do not fit and pointing to the connector's way of showing a subset (`settings.slots` for `aos-s`). `personas.switch.allow_medium_mismatch: true` restores the old choice, note included. Rows of the pairing table are used as before. Refused now by default: a chassis such as a 5406R zl2 showing 28 copper ports and 12 cages, and twelve Juniper EX4100 rows whose paired model is too small (EX4100-24P/24T/24MP/48P/48T/48MP, EX4100-F-24P/24T/48P/48T, EX4100-H-24MP/24MP-DC; none run on hardware); the support matrix says so per row. A 12 copper + 4 cage switch matched by capability now gets a 24-port model with four cages instead of a 16-port model with two.

@@ -30,6 +30,8 @@ controller-sidecar is one small container. It reads each device through its vend
 
 Other models and versions: [support matrix](docs/24-support-matrix.md).
 
+**0.3.0 alpha.** The pre-release `0.3.0-alpha.1` adds Aruba 2530 and 5400R switches, the HP 1910 and HPE 1820-8G, and a Nokia Beacon reader. Some of it has run on real hardware and some has not: the [changelog](CHANGELOG.md) says which. To try it, use the image tag `0.3.0-alpha.1`; `latest` stays on the stable release.
+
 ## Quick start
 
 **1. Save this as `compose.yaml`** in an empty directory and fill in the `environment:` block.
@@ -39,7 +41,7 @@ name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0
+    image: ghcr.io/alexpitcher/controller-sidecar:0.2.1
     network_mode: host          # required, see below
     restart: unless-stopped
     read_only: true
