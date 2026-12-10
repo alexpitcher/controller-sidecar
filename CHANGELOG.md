@@ -17,6 +17,8 @@
 - `probe-switch` prints each port's LACP mode, what was read of its transceiver and its VLAN membership.
 - `aos-s`: a 10GBASE-T port's maximum speed (10G) is read from the switch; the speeds below it are not, so the controller is offered the persona model's own.
 
+- Observed on a lab 2530: a write through `aos-s` is persistent. The switch saves its startup configuration by itself for each applied REST change; the connector sends no save request. The 0.3.0-alpha.1 notes said to treat writes as persistent; this confirms it for that model and firmware.
+
 ## 0.3.0-alpha.1
 
 A pre-release from the `next` branch. It is published under its own tag only: `:latest` and `main` stay on 0.2.1. New device connectors, most of them built from manufacturer documentation; what has and has not run on real hardware is listed here, and per model in docs/24, docs/29 and docs/31.

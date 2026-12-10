@@ -1747,3 +1747,18 @@ Small findings, none a defect of the fix:
 
 Restore, read back by the tester: the lab's usual pair running on its usual lab-owned build, both personas connected, its 11 port overrides and three radio widths back, UniFi's networks equal to the record taken before the run. That older build again applied the controller's defaults on its own adoption and then the restored values (PoE on one port on, then off; the 6 GHz width changed, then back): the lab-owned behaviour, not this build.
 
+### 2026-12-10: V32, is an `aos-s` write persistent: **yes, the switch saves its startup configuration at once, by itself**
+
+Run by the lab test session at a time the lab gave; console reads by the lab. J9854A (YA.16.11.0032), build `0.3.0-alpha.1+7eba576`, manager account, `write_ports: "1"`, `cx-write -config <file> -type aos-s -port 1 -set description=<value> -ack-write-access`.
+
+| Step (UTC) | Verdict | Observed |
+|---|---|---|
+| Console before, 21:16:30 | recorded | running and startup do not differ; port 1 has no name in either |
+| 21:36:00 dry run, `description=sidecar-v32` | **PASS** | `DRY RUN: would set description to "sidecar-v32". Nothing was written.` |
+| 21:37:01 the same with `-apply`, no revert | **PASS** | `APPLIED and verified by read-back (previous value "")` |
+| Console after the apply, 21:37:43 | **persistent** | the STARTUP configuration has port 1's name, the running configuration the same, `show config status` says running matches saved; one new log line "Startup configuration changed by SNMP" stamped 21:37:00 on the switch's clock (the two clocks differ by some seconds, not measured) |
+| 21:40:00 `description=` with `-apply` | **PASS** | the empty value is accepted: `APPLIED and verified by read-back (previous value "sidecar-v32")` |
+| Console after the clear, 21:40:44 | **persistent** | port 1 unnamed in both configurations, running matches saved; one more log line, stamped 21:39:59 |
+| Running configuration, before against after | **PASS** | no difference |
+
+One login and one logout per command; four audit lines. The connector sends no save request, so the switch does this itself for a REST change. The log held 24 such lines before, 25 after the dry run and the apply, 26 after the clear: exactly one per applied write and none for the dry run. With the earlier runs of the day (4, 8 and 7 lines for their applied writes, none for a run whose writes were all refused) the pattern is one line per applied write throughout.
