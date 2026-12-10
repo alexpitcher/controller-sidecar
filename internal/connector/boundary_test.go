@@ -72,7 +72,7 @@ var commandExceptions = map[string]string{
 	"env_config.go -> mist":        "the network side of setup: listing a Mist organisation's sites and access points (step 2)",
 	"lab.go -> aoscx":              "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"lab_obs.go -> aoscx":          "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
-	"mist_builtin.go -> mist":      "the built-in Mist source in one place: it builds the shared client (one request budget) and hands lab and run neutral readers; it is not yet looked up in the registry as mist-ap / mist-switch",
+	"mist_builtin.go -> mist":      "the built-in Mist source in one place: it builds the shared client (one request budget) and hands lab and run neutral readers. Its mistSource is a type alias of mist.Client, held by lab.go, lab_ap.go, lab_obs.go and sources.go, which pass it on and never call it; so those four name no vendor by import only. It is not looked up in the registry as mist-ap / mist-switch (what that would change is recorded in issue #7)",
 	"main.go -> aoscx":             "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"probe.go -> aoscx":            "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"probe.go -> mist":             "probe prints one direct read of the Mist access point or switch and Mist's request budget; a diagnostic",

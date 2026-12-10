@@ -99,6 +99,16 @@ func (f *fakeMist) count(sub string) (n int) {
 	return
 }
 
+// allHits is a copy of the requests recorded so far. The handler appends under
+// mu while a request is still in flight (the poller's last one may outlive
+// runLab), so a test never reads hits directly: doing so was the data race
+// that failed `make ci` now and then.
+func (f *fakeMist) allHits() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.hits...)
+}
+
 func (f *fakeMist) client(t *testing.T) *mist.Client {
 	c, err := mist.NewClient(mist.Options{BaseURL: f.srv.URL, Token: testToken, SiteID: testSite})
 	if err != nil {
@@ -172,9 +182,9 @@ func TestLiveMistSwitchEndToEnd(t *testing.T) {
 	}
 	// only GETs, only the two documented endpoints
 	if fm.count("GET /api/v1/sites/"+testSite+"/stats/devices") < 2 || fm.count("GET /api/v1/sites/"+testSite+"/stats/ports/search") < 2 {
-		t.Errorf("the switch must have been polled repeatedly: %v", fm.hits)
+		t.Errorf("the switch must have been polled repeatedly: %v", fm.allHits())
 	}
-	for _, h := range fm.hits {
+	for _, h := range fm.allHits() {
 		if !strings.HasPrefix(h, "GET ") {
 			t.Fatalf("non-GET reached Mist: %s", h)
 		}
