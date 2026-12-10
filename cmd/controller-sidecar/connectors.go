@@ -97,7 +97,8 @@ func newArubaAOS8Reader(_ context.Context, s connector.Settings) (connector.APRe
 // (the web interface's admin user), the password (credential_ref), and
 // pinned_cert_sha256 or ca_file (a Beacon's certificate is self-signed);
 // optional ap_mac (another Beacon of the same mesh to report instead of the
-// one connected to), include_names=true.
+// one connected to), include_names=true, password_form (plain or hashed; by
+// default decided from the device's login challenge).
 func newNokiaBeaconReader(_ context.Context, s connector.Settings) (connector.APReader, error) {
 	pw := s["password"]
 	if pw == "" {
@@ -109,7 +110,7 @@ func newNokiaBeaconReader(_ context.Context, s connector.Settings) (connector.AP
 	if err := need(s, "base_url", "username"); err != nil {
 		return nil, err
 	}
-	c, err := nokia.NewClient(nokia.Options{BaseURL: s["base_url"], Username: s["username"], Password: pw, CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"]})
+	c, err := nokia.NewClient(nokia.Options{BaseURL: s["base_url"], Username: s["username"], Password: pw, PasswordForm: strings.TrimSpace(s["password_form"]), CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"]})
 	if err != nil {
 		return nil, err
 	}

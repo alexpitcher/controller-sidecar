@@ -1,6 +1,6 @@
 # Nokia WiFi Beacon connector (`nokia-beacon`)
 
-**Status: unverified. Built on 10 December 2026 from community descriptions and from the report of one read-only run on a real Beacon 3.1; never run by this project against a device.** The scrubbed captures of that run have not been received, so there is no fixture: the tests run against a fake device built from the key names in the report. Background and sources: [28-nokia-beacon-exploration](28-nokia-beacon-exploration.md). The test a device owner can run: [32-nokia-beacon-test-pack](32-nokia-beacon-test-pack.md).
+**Status: unverified. Built on 10 December 2026 from community descriptions and from the report of one read-only run on a real Beacon 3.1; never run by this project against a device.** The scrubbed captures of that run have not been received, so there is no fixture: the tests run against a fake device (`internal/nokia/nokiatest`) built from the key names in the report. The maintainer's decision of 10 December is to build on what is known and not wait for the captures. Background and sources: [28-nokia-beacon-exploration](28-nokia-beacon-exploration.md). The test a device owner can run: [32-nokia-beacon-test-pack](32-nokia-beacon-test-pack.md).
 
 ## What it is
 
@@ -47,7 +47,17 @@ These were reported from a Beacon 3.1 on 9 December 2026 and are requirements of
 - **Noise floor, utilisation, airtime per radio.** Only in a POST read of the client-status path. Sending it was allowed for the owner's test; the reader does not send it, and doing so would need a recorded change to the read-only transport.
 - **Client byte counters and link rates.** Present in the topology (`stats.total-rx-bytes`, `data-rate-tx-kbps`), but whose direction they are is not known.
 - **Per-radio traffic counters.** Reported in `statistics_status_web_app.cgi`; not read yet.
-- **The second login form** some operators use (a salted hash of the password). A device that needs it refuses the login.
+
+## The login
+
+Two POSTs: the device hands out a nonce and a public key; the reader sends the credentials encrypted to that key. The password inside takes one of two forms:
+
+| Form | What is sent | Standing |
+|---|---|---|
+| plain | The password itself | Reported to work on a retail Beacon 3.1 |
+| hashed | Its SHA-256 crypt hash (`$5$`), salted with a value from the device's challenge | What two community clients send to one operator's Beacon 2. Never accepted by a device in front of this project. The hash itself is checked against the specification's test vector and against OpenSSL |
+
+By default the reader sends the hashed form when the challenge carries a salt and the plain form otherwise. That rule is an assumption: the device's own web application chooses by operator. `password_form` overrides it. A refused login is never retried in the other form, because failed logins may lock the account.
 
 ## A mesh is several access points
 
@@ -67,6 +77,7 @@ sources:
       settings:
         # ap_mac: "<another Beacon of the same mesh>"
         # include_names: "true"
+        # password_form: "plain"   # or "hashed"; default: decided from the device's login challenge
 ```
 
 A Beacon presents a self-signed certificate, so `pinned_cert_sha256` (or `ca_file`) is needed; TLS verification is never switched off. Persona pairing: Beacon 2 with U6-Lite, Beacon 3.1 with U6+ (`mapping/ap-mapping.csv`), both unverified.
@@ -79,4 +90,4 @@ A Beacon presents a self-signed certificate, so `pinned_cert_sha256` (or `ca_fil
 
 ## Not verified
 
-Everything. In order of what would be learned first on a unit: that the login is accepted; that the four reads return the keys the reader expects at the nesting it expects; that the Beacon connected to is found by serial number; the Beacon 2's model string; whether a Beacon 2 behaves like the 3.1. No end-to-end run through a persona to a controller has been made, in a test or otherwise. Tracked as V29 in [19-verification-debt](19-verification-debt.md).
+Everything. In order of what would be learned first on a unit: that the login is accepted; that the four reads return the keys the reader expects at the nesting it expects; that the Beacon connected to is found by serial number; the Beacon 2's model string; whether a Beacon 2 behaves like the 3.1. End to end, a test runs the fake Beacon through the U6+ persona to the project's stand-in controller (`TestNokiaBeaconIsReportedThroughItsPersona`): it adopts and reports the fake's channels, network, BSSIDs and clients over one session. No run against a real Beacon or a real controller has been made. Tracked as V29 in [19-verification-debt](19-verification-debt.md).
