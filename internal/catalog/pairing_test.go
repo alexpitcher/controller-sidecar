@@ -3,6 +3,8 @@ package catalog
 import (
 	"bytes"
 	"encoding/csv"
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -117,29 +119,115 @@ func TestTableVerdictAgainstCopperIsHonoured(t *testing.T) {
 	}
 }
 
-// Run 27 of the lab sweep: a spill is announced whichever way the model was chosen.
+// Run 27 of the lab sweep: a spill is announced whichever way the model was
+// chosen. Since issue #6 a capability match spills only with the opt-in.
 func TestSpillNoteComesWithEveryChoicePath(t *testing.T) {
-	// 12 copper + 4 cages, PoE, no SKU: matched by capability onto a model with 14 copper + 2 cages.
+	// 12 copper + 4 cages, no SKU: with the opt-in, matched by capability onto a model with 16 copper + 2 cages.
 	l := lay(12, 4)
-	got, err := ChooseSwitchFP(Fingerprint{Access: 12, Cages: 4}, l, "")
+	got, err := ChooseSwitchOpt(Fingerprint{Access: 12, Cages: 4}, l, "", Options{AllowMediumMismatch: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := got.Persona.ModelCode
-	var spilled bool
+	if !spilled(got.Persona.ModelCode, 12, 4) || !hasSpillNote(got.Notes) {
+		t.Fatalf("model %s: want a spill and its note: %v", got.Persona.ModelCode, got.Notes)
+	}
+}
+
+func spilled(code string, access, cages int) bool {
 	for _, c := range candidates() {
-		if c.code == p {
-			spilled = len(c.copper) < 12 || len(c.cage) < 4
+		if c.code == code {
+			return len(c.copper) < access || len(c.cage) < cages
 		}
 	}
-	has := false
-	for _, n := range got.Notes {
-		if strings.Contains(n, "other medium's slots") {
-			has = true
+	return false
+}
+
+func hasSpillNote(notes []string) bool {
+	return strings.Contains(strings.Join(notes, ";"), "other medium's slots")
+}
+
+// chassis is the switch of issue #6: an Aruba 5406R zl2 showing three line
+// cards, 28 copper ports and 12 cages, more cages than any one model has.
+func chassis() []model.PortSpec {
+	var l []model.PortSpec
+	add := func(slot string, from, to int, k model.PortKind) {
+		for i := from; i <= to; i++ {
+			l = append(l, model.PortSpec{NativeID: slot + strconv.Itoa(i), Kind: k})
 		}
 	}
-	if spilled != has {
-		t.Fatalf("model %s spilled=%v but the note present=%v: %v", p, spilled, has, got.Notes)
+	add("A", 1, 8, model.KindUplink)
+	add("B", 1, 8, model.KindAccess)
+	add("C", 1, 20, model.KindAccess)
+	add("C", 21, 24, model.KindUplink)
+	return l
+}
+
+// Issue #6: a capability match that would show a port as the other medium is
+// refused, naming the ports, unless the operator accepts it.
+func TestCapabilityMatchRefusesAMediumMismatch(t *testing.T) {
+	l := chassis()
+	poe := true
+	fp := Fingerprint{Access: 28, Cages: 12, PoE: &poe, SKU: "J9850A"}
+	if _, ok := PairingFor(fp.SKU); ok {
+		t.Fatalf("%s has a pairing row now; this test needs a switch without one", fp.SKU)
+	}
+	_, err := ChooseSwitchFP(fp, l, "")
+	var mm *MediumMismatchError
+	if !errors.As(err, &mm) {
+		t.Fatalf("want a MediumMismatchError, got %v", err)
+	}
+	if len(mm.CagesAsCopper) == 0 || len(mm.CopperAsCages) != 0 {
+		t.Fatalf("ports named: cages as copper %v, copper as cages %v", mm.CagesAsCopper, mm.CopperAsCages)
+	}
+	for _, p := range mm.CagesAsCopper {
+		if !strings.Contains(err.Error(), p) || (p[0] != 'A' && p < "C21") {
+			t.Errorf("port %s: not a cage of the chassis, or not named in %q", p, err)
+		}
+	}
+	if !strings.Contains(err.Error(), "personas.switch.allow_medium_mismatch") || !strings.Contains(err.Error(), "subset") {
+		t.Errorf("the message names neither the opt-in nor the subset: %v", err)
+	}
+
+	got, err := ChooseSwitchOpt(fp, l, "", Options{AllowMediumMismatch: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Persona.ModelCode != mm.Code || len(got.Map.Ports) != len(l) || !hasSpillNote(got.Notes) {
+		t.Fatalf("with the opt-in: %s (refusal named %s), %d of %d ports, notes %v", got.Persona.ModelCode, mm.Code, len(got.Map.Ports), len(l), got.Notes)
+	}
+}
+
+// Where a model fits medium for medium, the opt-in changes nothing; where one
+// fits only with more spare ports, it is chosen rather than a closer model
+// that mixes media.
+func TestCapabilityMatchWithoutMismatchIsUnaffected(t *testing.T) {
+	for _, s := range [][2]int{{24, 4}, {48, 4}, {8, 2}, {16, 2}} {
+		l := lay(s[0], s[1])
+		a, err := ChooseSwitchFP(Fingerprint{Access: s[0], Cages: s[1]}, l, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := ChooseSwitchOpt(Fingerprint{Access: s[0], Cages: s[1]}, l, "", Options{AllowMediumMismatch: true})
+		if a.Persona.ModelCode != b.Persona.ModelCode || spilled(a.Persona.ModelCode, s[0], s[1]) {
+			t.Errorf("%v: %s by default, %s with the opt-in", s, a.Persona.ModelCode, b.Persona.ModelCode)
+		}
+	}
+	got, err := ChooseSwitchFP(Fingerprint{Access: 12, Cages: 4}, lay(12, 4), "")
+	if err != nil || spilled(got.Persona.ModelCode, 12, 4) || hasSpillNote(got.Notes) {
+		t.Fatalf("12+4: %s %v %v", got.Persona.ModelCode, got.Notes, err)
+	}
+}
+
+// A row of the pairing table that puts ports on the other medium is the
+// maintainer's decision: it is used as before, without the opt-in.
+func TestPairingRowWithAMediumMismatchIsStillUsed(t *testing.T) {
+	fp := Fingerprint{Access: 12, Cages: 4, SKU: "EX4000-12P"}
+	got, err := ChooseSwitchFP(fp, lay(12, 4), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Persona.ModelCode != "USPM16P" || !hasSpillNote(got.Notes) || len(got.Map.Ports) != 16 {
+		t.Fatalf("%s %v", got.Persona.ModelCode, got.Notes)
 	}
 }
 

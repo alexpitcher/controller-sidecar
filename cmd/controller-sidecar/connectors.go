@@ -28,6 +28,7 @@ func init() {
 	connector.RegisterSwitch("mist-switch", newMistSwitchReader)
 	connector.RegisterSwitch(aoss.VendorName, newAOSSReader)
 	connector.RegisterSwitchWriters(aoss.VendorName, newAOSSWriters)
+	subsetSettings[aoss.VendorName] = "settings.slots, the line cards to show"
 	connector.RegisterSwitch("hp1910", newHP1910Reader)
 	connector.RegisterSwitchWriters("hp1910", newHP1910Writers)
 	connector.RegisterAP("mist-ap", newMistAPReader)

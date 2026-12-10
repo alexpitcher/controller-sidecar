@@ -56,7 +56,7 @@ From the maintainer's AP table. "Adopted" means the project adopted that exact p
 
 ## Switches
 
-The model comes from the maintainer's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead). Port-index mapping is the table's own status.
+The model comes from the maintainer's pairing table; a pairing that cannot show every real port is not used (the next-best model that can is chosen instead, and only one that shows every port as its own medium unless `personas.switch.allow_medium_mismatch` is set). Port-index mapping is the table's own status.
 
 | Vendor | Family | SKU | Appears as | Controller code | Persona adopted by project | Pairing usable | Port map |
 |---|---|---|---|---|---|---|---|
@@ -218,21 +218,21 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Juniper | EX4000 | EX4000-8P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-12P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-12T | USW-Pro-Max-16 | USPM16 | no | yes | Catalog comparison only |
-| Juniper | EX4100-F | EX4100-F-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100-F | EX4100-F-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100-F | EX4100-F-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
-| Juniper | EX4100-F | EX4100-F-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
+| Juniper | EX4100-F | EX4100-F-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100-F | EX4100-F-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100-F | EX4100-F-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 56; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100-F | EX4100-F-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 56; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-12MP | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-12MP-DC | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-24F | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
-| Juniper | EX4100-H | EX4100-H-24MP | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100-H | EX4100-H-24MP-DC | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-24MP | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 32; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-48MP | ECS-48S-PoE | USWF006 | no | no: paired model has 54 ports, switch 56; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
-| Juniper | EX4100 | EX4100-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 56; a capability match is used | Catalog comparison only |
+| Juniper | EX4100-H | EX4100-H-24MP | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100-H | EX4100-H-24MP-DC | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100 | EX4100-24MP | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100 | EX4100-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100 | EX4100-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100 | EX4100-48MP | ECS-48S-PoE | USWF006 | no | no: paired model has 54 ports, switch 56; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100 | EX4100-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 56; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
+| Juniper | EX4100 | EX4100-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 56; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
 | Juniper | EX4300 | EX4300-24P | USW-Pro-24-PoE | US24PRO | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX4300 | EX4300-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 28; a capability match is used | Catalog comparison only |
 | Juniper | EX4300 | EX4300-32F | USW-Pro-Aggregation | USAGGPRO | no | no: paired model has 32 ports, switch 38; a capability match is used | Catalog comparison only |

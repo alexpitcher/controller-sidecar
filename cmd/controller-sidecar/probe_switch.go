@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -56,10 +57,16 @@ func probeSwitchMain(args []string) error {
 			fmt.Fprintf(os.Stderr, "logout: %v\n", err)
 		}
 	}()
-	return probeSwitch(ctx, r, cfg.Personas.Switch.RealModel, os.Stdout)
+	return probeSwitchAs(ctx, r, dev.Type, cfg.Personas.Switch, os.Stdout)
 }
 
 func probeSwitch(ctx context.Context, r connector.SwitchReader, realModel string, w io.Writer) error {
+	return probeSwitchAs(ctx, r, r.Vendor(), config.SwitchPersona{RealModel: realModel}, w)
+}
+
+// probeSwitchAs is probeSwitch with the device type and the operator's
+// personas.switch settings, which decide whether a medium mismatch is accepted.
+func probeSwitchAs(ctx context.Context, r connector.SwitchReader, devType string, sw config.SwitchPersona, w io.Writer) error {
 	id, err := r.Identify(ctx)
 	if err != nil {
 		return fmt.Errorf("identify: %w", err)
@@ -75,8 +82,8 @@ func probeSwitch(ctx context.Context, r connector.SwitchReader, realModel string
 		sku = "not reported"
 	}
 	fmt.Fprintf(w, "%s: part number %s, %d access + %d cage ports, PoE %s\n", r.Vendor(), sku, fp.Access, fp.Cages, poe)
-	if ch, err := catalog.ChooseSwitchFP(fp, id.Layout, realModel); err != nil {
-		fmt.Fprintf(w, "persona: none (%v)\n", err)
+	if ch, err := catalog.ChooseSwitchOpt(fp, id.Layout, sw.RealModel, switchChoiceOptions(sw)); err != nil {
+		fmt.Fprintf(w, "persona: none (%v)\n", withSubsetHint(err, devType))
 	} else {
 		fmt.Fprintf(w, "persona: %s (%s): %s\n", ch.Persona.Name, ch.Persona.ModelCode, strings.Join(ch.Notes, "; "))
 	}
@@ -152,4 +159,27 @@ func probeSwitch(ctx context.Context, r connector.SwitchReader, realModel string
 	}
 	fmt.Fprintf(w, "('?' = the switch did not report it; unavailable is not down. Nothing was written to the switch. Problems the connector met are in the log lines above.)\n")
 	return nil
+}
+
+// switchChoiceOptions are the operator's settings that take part in choosing
+// the switch persona.
+func switchChoiceOptions(sw config.SwitchPersona) catalog.Options {
+	return catalog.Options{AllowMediumMismatch: sw.AllowMediumMismatch}
+}
+
+// subsetSettings names, per device type, the connector setting that shows a
+// subset of a switch's ports. connectors.go fills it in.
+var subsetSettings = map[string]string{}
+
+// withSubsetHint adds to a refused medium mismatch (issue #6) how this
+// connector shows fewer ports, where it can.
+func withSubsetHint(err error, devType string) error {
+	var mm *catalog.MediumMismatchError
+	if !errors.As(err, &mm) {
+		return err
+	}
+	if s := subsetSettings[devType]; s != "" {
+		return fmt.Errorf("%w (for the %s connector a subset is chosen with %s)", err, devType, s)
+	}
+	return fmt.Errorf("%w (the %s connector has no setting that shows a subset)", err, devType)
 }

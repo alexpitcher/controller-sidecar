@@ -168,8 +168,13 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 			_ = s.Close(cctx)
 			cancel()
 			if err == nil {
-				if ch, cerr := catalog.ChooseSwitchFP(fp, layout, ""); cerr != nil {
-					bad("the switch cannot be shown: "+cerr.Error(), "this switch is larger than any supported persona; see the project notes for supported hardware")
+				if ch, cerr := catalog.ChooseSwitchOpt(fp, layout, "", switchChoiceOptions(cfg.Personas.Switch)); cerr != nil {
+					hint := "this switch is larger than any supported persona; see the project notes for supported hardware"
+					var mm *catalog.MediumMismatchError
+					if errors.As(cerr, &mm) {
+						hint = "no UniFi model has this switch's mix of copper ports and cages; personas.switch.allow_medium_mismatch: true accepts ports drawn as the other kind"
+					}
+					bad("the switch cannot be shown: "+cerr.Error(), hint)
 				} else {
 					ok("switch login works; %d ports; it shows in UniFi as %s", len(layout), ch.Persona.Name)
 				}

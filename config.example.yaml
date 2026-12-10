@@ -22,6 +22,7 @@ personas:
     uplink_ports: ["1/1/25"]   # site-specific: the real port(s) facing the gateway; only these report is_uplink
     real_vendor: "hpe-aruba"
     real_model: "CX 6300M 24SR10"
+    # allow_medium_mismatch: true   # only for a switch with no pairing row that no UniFi model fits: accept cages drawn as copper ports (or the reverse) instead of being refused
   ap:
     # takeover_ssids: ["Home", "Home IoT"]   # production only: existing Wi-Fi networks handed to UniFi (docs/10 D-122)
     unifi_model: "auto"   # chosen from the AP's reported model (AP47 -> E7)
