@@ -24,6 +24,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
 	"github.com/alexpitcher/controller-sidecar/internal/setup"
+	"github.com/alexpitcher/controller-sidecar/internal/tlspin"
 	"github.com/alexpitcher/controller-sidecar/internal/unifictl"
 )
 
@@ -123,7 +124,7 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 	if k := cfg.Controller; k.APIURL != "" {
 		if key, kerr := secret.Read(k.APIKeyRef); kerr != nil {
 			bad("cannot read the controller API key: "+kerr.Error(), "the file must exist and be readable only by its owner (chmod 600)")
-		} else if uc, uerr := unifictl.NewClient(k.APIURL, k.Site, key, k.APIPinnedCertSHA, k.APICAFile, aoscx.PinnedTLS); uerr != nil {
+		} else if uc, uerr := unifictl.NewClient(k.APIURL, k.Site, key, k.APIPinnedCertSHA, k.APICAFile, tlspin.Named); uerr != nil {
 			bad("controller API settings: "+uerr.Error(), "fix controller.api_url / api_pinned_cert_sha256 / api_ca_file")
 		} else {
 			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)

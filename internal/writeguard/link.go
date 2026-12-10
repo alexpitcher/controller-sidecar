@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/linkintent"
 	"github.com/alexpitcher/controller-sidecar/internal/safety"
@@ -93,7 +92,7 @@ func (w *Writer) lw() connector.LinkWriter {
 	if w.LV != nil {
 		return w.LV
 	}
-	return aoscx.NewLinkWriter(w.S)
+	return noTransport{}
 }
 
 // linkPlan is the user_config this operation writes, decided from the port's

@@ -19,10 +19,8 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
@@ -38,12 +36,20 @@ type Env struct {
 	CXPorts func(ctx context.Context, base, version, user, pass, fp string) ([]model.PortSpec, catalog.Fingerprint, error)
 	// CXVersion asks the switch which REST versions it serves and returns the newest verified one.
 	CXVersion func(ctx context.Context, base, fp string) (string, error)
+	// CXVerified names the REST versions this release is verified on, for the
+	// message shown when CXVersion finds none of them.
+	CXVerified []string
 	// MistSites / MistAPs are read-only discovery.
-	MistSites func(ctx context.Context, base, token string) ([]mist.Site, error)
-	MistAPs   func(ctx context.Context, base, token, site string) ([]mist.AP, error)
+	MistSites func(ctx context.Context, base, token string) ([]Site, error)
+	MistAPs   func(ctx context.Context, base, token, site string) ([]AP, error)
 
 	ConfigDir string // where config.yaml and the secret files go
 }
+
+// Site and AP are what read-only discovery lists; setup names no vendor, the
+// caller's MistSites and MistAPs fill them.
+type Site struct{ ID, Name, Org string }
+type AP struct{ MAC, Name, Model, IP string }
 
 // Result is what was decided; Render turns it into files.
 type Result struct {
@@ -306,7 +312,7 @@ func Run(ctx context.Context, e Env) (*Result, error) {
 	ver, verr := e.CXVersion(vctx, r.CXBase, r.CXPin)
 	vcancel()
 	if verr != nil {
-		return nil, fmt.Errorf("cannot choose a REST version for the switch: %v (open https://<switch>/rest to see what it serves; this release is verified on %s)", verr, strings.Join(aoscx.VerifiedVersions, " and "))
+		return nil, fmt.Errorf("cannot choose a REST version for the switch: %v (open https://<switch>/rest to see what it serves; this release is verified on %s)", verr, strings.Join(e.CXVerified, " and "))
 	}
 	r.CXVersion = ver
 	a.say("   The switch serves REST %s; using it.", ver)
@@ -478,7 +484,7 @@ func (a asker) chooseMistAP(ctx context.Context, r *Result) error {
 		return nil
 	}
 	labels = labels[:0]
-	var usable []mist.AP
+	var usable []AP
 	for _, ap := range aps {
 		if _, cerr := catalog.ChooseAP(ap.Model); cerr != nil {
 			a.say("   (skipping %s %s: %v)", ap.Name, ap.Model, cerr)
@@ -652,19 +658,4 @@ func Write(r *Result, dir string) error {
 		}
 	}
 	return os.WriteFile(r.ConfigPath, []byte(text), 0o600)
-}
-
-// CXPortsViaREST is the production CXPorts: a real, read-only AOS-CX session.
-func CXPortsViaREST(ctx context.Context, base, version, user, pass, fp string) ([]model.PortSpec, catalog.Fingerprint, error) {
-	s, err := aoscx.NewSession(aoscx.Options{BaseURL: base, Version: version, Username: user, Password: pass, PinnedCertSHA256: fp})
-	if err != nil {
-		return nil, catalog.Fingerprint{}, err
-	}
-	defer s.Close(ctx)
-	ifaces, err := s.FetchInterfaces(ctx)
-	if err != nil {
-		return nil, catalog.Fingerprint{}, err
-	}
-	layout := aoscx.DeriveLayout(ifaces)
-	return layout, catalog.ProbeFingerprint(ctx, s, layout), nil
 }

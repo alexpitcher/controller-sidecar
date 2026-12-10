@@ -34,7 +34,7 @@ func newWorker(t *testing.T, sw *writeSwitch, apply bool) (*intentWorker, *logSi
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	iw := newIntentWorker(pm, w, apply, "")
 	ls := &logSink{}
 	iw.logf = ls.f

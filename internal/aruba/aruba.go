@@ -48,8 +48,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/safety"
+	"github.com/alexpitcher/controller-sidecar/internal/tlspin"
 )
 
 // Options are what both clients need to reach their API.
@@ -96,7 +96,7 @@ func newHTTP(o Options, what string, sessionPOST func(*http.Request) bool) (*htt
 	}
 	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}
 	if o.PinnedCertSHA256 != "" {
-		if tlsCfg, err = aoscx.PinnedTLS(o.PinnedCertSHA256, what); err != nil {
+		if tlsCfg, err = tlspin.Named(o.PinnedCertSHA256, what); err != nil {
 			return nil, nil, err
 		}
 	}

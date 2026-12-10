@@ -521,7 +521,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 				policy = writeguard.LabPolicy(sc)
 				log.Printf("write scope: LAB-OWNED switch (serial matched the pin): any front-panel port except the configured uplinks, any VLAN except VLAN 1 and the management VLAN(s)")
 			}
-			wr = &writeguard.Writer{S: ws, Policy: policy, Audit: o.IntentAudit}
+			wr = cxGuard(ws, policy, o.IntentAudit)
 		}
 		iw = newIntentWorker(plan.pm, wr, o.CXWritesApply, o.IntentJournal)
 		if uplinks != nil && (isLab || plan.cfg.Production()) {

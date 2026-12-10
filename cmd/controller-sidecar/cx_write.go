@@ -355,7 +355,7 @@ func cxWriteTarget(ctx context.Context, cfg *config.Config, o cxWriteOpts) (writ
 			if err != nil {
 				return nil, nil, err
 			}
-			return &writeguard.Writer{S: s, Policy: pol, Audit: o.AuditLog}, func() {
+			return cxGuard(s, pol, o.AuditLog), func() {
 				c, cc := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cc()
 				s.Close(c)

@@ -19,7 +19,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 
 | Layer | Package | What it does |
 |---|---|---|
-| Vendor | `internal/connector` | The contract between a vendor and the core: reader and writer interfaces, the registry, and the `conformance` test suite with fake devices. |
+| Vendor | `internal/connector` | The contract between a vendor and the core: reader and writer interfaces, the registry, the `conformance` test suite with fake devices, the write-scope policy values every vendor shares (test VLAN range, home scope), and the test that holds the import boundary (`boundary_test.go`). |
 | | `internal/aoscx` | HPE Aruba CX switches over AOS-CX REST. |
 | | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; the read path has run on one lab 2530, the writers have not been sent to a switch (docs/29). |
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
@@ -27,7 +27,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 | | `internal/hp1910` | HP 1910-24 switches (and, read-only, the HPE 1820-8G): reads over SNMPv2c, optionally filled in from the command line; writes of ports, link speed and VLANs over the command line (SSH) (`docs/31-hp1910.md`). Not yet run on hardware. |
 | | `internal/nokia` | Nokia WiFi Beacons (Beacon 2, Beacon 3.1) over the web interface the device serves on its LAN. Read-only; built from community descriptions and one reported run on a Beacon 3.1, not yet run by the project (`docs/35`). |
 | | `internal/snmpv2c` | A read-only SNMPv2c client (Get, GetNext, GetBulk; it has no Set) and a fake agent for tests. |
-| | `internal/tlspin` | Trusts exactly one certificate by fingerprint. Belongs to no vendor, so a connector that needs a pin does not import another connector. |
+| | `internal/tlspin` | Trusts exactly one certificate by fingerprint. Belongs to no vendor; every connector and the controller client pin through it, so none imports another. |
 | Neutral model | `internal/model` | Vendor-independent snapshots (`SwitchSnapshot`, `APSnapshot`, `Optional[T]`). Everything downstream consumes only these. |
 | | `internal/poller` | Runs a fetch on an interval and caches the last good result. |
 | | `internal/clients` | Joins every source of client information about the real network. |
@@ -42,7 +42,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 | | `internal/unifictl` | The only place the service calls the controller's API. |
 | | `internal/statestore` | Adoption state across restarts. |
 | Write path | `internal/intent`, `apintent`, `linkintent`, `vlanintent` | Turn what the controller wants into neutral change requests. |
-| | `internal/writeguard` | The only path that changes a real device: scope, dry run, audit, read-back, revert. |
+| | `internal/writeguard` | The only path that changes a real device: scope, dry run, audit, read-back, revert. Depends on the connector write interfaces only; `cmd/` hands it the vendor transports. |
 | | `internal/safety` | Enforces read-only transports (GET allowlist). |
 | Support | `internal/config`, `secret`, `setup` | Configuration, `file:` credential references, the interactive installer. |
 | | `internal/obs`, `capture`, `netpath` | Metrics and health, inform capture, host-facing port discovery. |
@@ -78,7 +78,7 @@ go run ./cmd/controller-sidecar inbox    # open notes; read them at the start of
 
 ## Adding a switch or WLAN source
 
-A source is a connector: one Go package that reads one kind of device and returns `internal/model` types. The core never imports a vendor. Full detail is in [docs/25-adding-a-connector.md](docs/25-adding-a-connector.md); this is the short path.
+A source is a connector: one Go package that reads one kind of device and returns `internal/model` types. The core never imports a vendor, and no vendor imports another: under `internal/` only a vendor's own package imports it, which `internal/connector/boundary_test.go` enforces in `make ci` (issue #7). `cmd/controller-sidecar` wires the vendors in; its built-in AOS-CX and Mist paths still import those two packages in many files. Full detail is in [docs/25-adding-a-connector.md](docs/25-adding-a-connector.md); this is the short path.
 
 The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). The ArubaOS-Switch reader (`internal/aoss`) was built from documentation and has since read one lab 2530, read-only (docs/11, 2026-12-09). Two more are built from documentation and have not run on real hardware: the Aruba access point readers (`internal/aruba`) and the HP 1910-24 reader over SNMP (`internal/hp1910`). One more is built from community descriptions of an undocumented interface and has not been run by the project: the Nokia Beacon reader (`internal/nokia`). Treat anything beyond the first two as unproven and say so in what you write.
 
@@ -93,14 +93,14 @@ The contract has been implemented by two vendors on real hardware (AOS-CX and Mi
 
 1. Create `internal/<vendor>` implementing `connector.SwitchReader` (`internal/connector/connector.go`): `Vendor`, `Identify` (port layout, PoE, SKU), `Fetch` (one `model.SwitchSnapshot`), `Close`.
 2. Test it with `conformance.RunSwitch` against a fake of the device. `internal/aoscx/reader_test.go` is the example; `internal/hp1910/reader_test.go` is one for a device read over SNMP.
-3. Register it in `cmd/controller-sidecar/connectors.go`: `connector.RegisterSwitch("<type>", factory)`.
+3. Register it in `cmd/controller-sidecar/connectors.go`: `connector.RegisterSwitch("<type>", factory)`, and add the package to `vendorPackages` in `internal/connector/boundary_test.go`.
 4. Add pairing rows (above) so a persona can be chosen.
 
 ### A new WLAN (access point) vendor
 
 1. Create `internal/<vendor>` implementing `connector.APReader`: `Vendor`, `Identify` (model string, radio bands), `Fetch` (one `model.APSnapshot` with radios, clients and WLANs), `Close`.
 2. Test it with `conformance.RunAP`. `internal/mist/reader_test.go` is the example.
-3. Register it: `connector.RegisterAP("<type>", factory)`.
+3. Register it: `connector.RegisterAP("<type>", factory)`, and add the package to `vendorPackages` in `internal/connector/boundary_test.go`.
 4. Add `mapping/ap-mapping.csv` rows. A persona is never paired with a newer Wi-Fi generation or a radio the real AP lacks.
 
 ### Reader rules

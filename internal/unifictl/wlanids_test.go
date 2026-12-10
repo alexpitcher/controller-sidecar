@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
+	"github.com/alexpitcher/controller-sidecar/internal/tlspin"
 )
 
 func TestWLANIDsReadsNameToID(t *testing.T) {
@@ -21,7 +21,7 @@ func TestWLANIDsReadsNameToID(t *testing.T) {
 	}))
 	defer srv.Close()
 	sum := sha256.Sum256(srv.Certificate().Raw)
-	c, err := NewClient(srv.URL, "default", "k", hex.EncodeToString(sum[:]), "", aoscx.PinnedTLS)
+	c, err := NewClient(srv.URL, "default", "k", hex.EncodeToString(sum[:]), "", tlspin.Named)
 	if err != nil {
 		t.Fatal(err)
 	}

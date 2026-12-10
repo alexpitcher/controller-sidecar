@@ -191,8 +191,9 @@ func TestPinnedConfigKeepsTLS12AndHasVerifyConnection(t *testing.T) {
 	}
 }
 
-// InsecureSkipVerify is allowed in exactly one file, and only next to the pin check.
-func TestInsecureSkipVerifyOnlyInPin(t *testing.T) {
+// The pin check moved to internal/tlspin (issue #7), which carries the guard
+// that used to be here; no file in this package may switch verification off.
+func TestNoFileSwitchesVerificationOff(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
@@ -205,17 +206,8 @@ func TestInsecureSkipVerifyOnlyInPin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		has := strings.Contains(string(src), "InsecureSkipVerify")
-		switch {
-		case e.Name() == "pin.go":
-			if !has || !strings.Contains(string(src), "VerifyConnection") || !strings.Contains(string(src), "ConstantTimeCompare") {
-				t.Error("pin.go must pair InsecureSkipVerify with a constant-time VerifyConnection pin check")
-			}
-			if strings.Count(string(src), "InsecureSkipVerify: true") != 1 {
-				t.Error("pin.go must set InsecureSkipVerify exactly once")
-			}
-		case has:
-			t.Errorf("%s mentions InsecureSkipVerify; only pin.go may", e.Name())
+		if strings.Contains(string(src), "Insecure"+"SkipVerify") {
+			t.Errorf("%s switches TLS verification off; only internal/tlspin may", e.Name())
 		}
 	}
 }

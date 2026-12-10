@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
+	"github.com/alexpitcher/controller-sidecar/internal/catalog"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/setup"
 )
 
@@ -39,21 +41,38 @@ func fileExists(p string) bool { st, err := os.Stat(p); return err == nil && !st
 func discovery() setup.Env {
 	return setup.Env{
 		FetchFingerprint: aoscx.FetchLeafFingerprint,
-		CXPorts:          setup.CXPortsViaREST,
+		CXPorts:          cxPortsViaREST,
 		CXVersion:        aoscx.DiscoverVersion,
-		MistSites: func(ctx context.Context, base, tok string) ([]mist.Site, error) {
+		CXVerified:       aoscx.VerifiedVersions,
+		MistSites: func(ctx context.Context, base, tok string) ([]setup.Site, error) {
 			d, err := mist.NewDiscoverer(base, tok, nil)
 			if err != nil {
 				return nil, err
 			}
-			return d.Sites(ctx)
+			sites, err := d.Sites(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]setup.Site, len(sites))
+			for i, s := range sites {
+				out[i] = setup.Site(s)
+			}
+			return out, nil
 		},
-		MistAPs: func(ctx context.Context, base, tok, site string) ([]mist.AP, error) {
+		MistAPs: func(ctx context.Context, base, tok, site string) ([]setup.AP, error) {
 			d, err := mist.NewDiscoverer(base, tok, nil)
 			if err != nil {
 				return nil, err
 			}
-			return d.APs(ctx, site)
+			aps, err := d.APs(ctx, site)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]setup.AP, len(aps))
+			for i, a := range aps {
+				out[i] = setup.AP(a)
+			}
+			return out, nil
 		},
 	}
 }
@@ -114,4 +133,19 @@ func resolveRunConfig(ctx context.Context, flagPath, stateDir string, e setup.En
 		return fileConfigPath, nil
 	}
 	return "", errors.New("no configuration: set " + setup.EnvController + " and the other SIDECAR_* variables (README), or give -config <file> written by `setup`")
+}
+
+// cxPortsViaREST is the production setup.Env.CXPorts: a real, read-only AOS-CX session.
+func cxPortsViaREST(ctx context.Context, base, version, user, pass, fp string) ([]model.PortSpec, catalog.Fingerprint, error) {
+	s, err := aoscx.NewSession(aoscx.Options{BaseURL: base, Version: version, Username: user, Password: pass, PinnedCertSHA256: fp})
+	if err != nil {
+		return nil, catalog.Fingerprint{}, err
+	}
+	defer s.Close(ctx)
+	ifaces, err := s.FetchInterfaces(ctx)
+	if err != nil {
+		return nil, catalog.Fingerprint{}, err
+	}
+	layout := aoscx.DeriveLayout(ifaces)
+	return layout, catalog.ProbeFingerprint(ctx, s, layout), nil
 }

@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/safety"
 )
@@ -47,7 +46,7 @@ func (o Op) String() string { return fmt.Sprintf("%s %s=%q", o.Port, o.Kind, o.V
 type Policy struct {
 	// Allowed ports; when empty the default is every access port 1/1/2..1/1/24.
 	// 1/1/1 (the AP's PoE port) and the uplink/LAG ports 1/1/25-28 are not in
-	// the default. 1/1/25-28 can never be added (aoscx.HardDeniedPorts).
+	// the default. 1/1/25-28 can never be added (connector.HomeDeniedPorts).
 	Allowed map[string]bool
 	// Scope, when set, replaces the narrow home allowlist: any port the scope
 	// admits (and no uplink it denies) may be written. Only for a serial-pinned,
@@ -62,7 +61,7 @@ func (p Policy) scope() connector.Scope {
 	if p.Scope != nil {
 		return *p.Scope
 	}
-	return aoscx.HomeScope()
+	return connector.HomeScope()
 }
 
 // checkPort is the one port gate every operation passes.
@@ -90,7 +89,7 @@ func (p Policy) checkPort(port string) error {
 // refused even if the hard-coded list does not name them.
 func HomePolicy(uplinks []string) Policy {
 	p := DefaultPolicy()
-	sc := aoscx.HomeScopeWith(uplinks)
+	sc := connector.HomeScopeWith(uplinks)
 	p.Scope = &sc
 	return p
 }
@@ -154,15 +153,15 @@ type Result struct {
 	Err             error
 }
 
-// Writer performs operations through an AllowWrites session.
+// Writer performs operations through the vendor transports it is given.
 type Writer struct {
-	S *aoscx.Session
 	// V is the vendor transport for the port settings (admin, description,
-	// PoE). Nil means the AOS-CX transport over S.
+	// PoE). The guard knows no vendor: whoever builds the Writer supplies the
+	// transports, and a nil one refuses that kind of write (ErrNoTransport).
 	V connector.PortWriter
-	// LV is the vendor transport for link-speed writes (nil: AOS-CX over S).
+	// LV is the vendor transport for link-speed writes.
 	LV connector.LinkWriter
-	// VV is the vendor transport for VLAN writes (nil: AOS-CX over S).
+	// VV is the vendor transport for VLAN writes.
 	VV     connector.VLANWriter
 	Policy Policy
 	Audit  string // JSONL audit file path: REQUIRED for any real write (fail closed)
@@ -191,7 +190,7 @@ func (w *Writer) pw() connector.PortWriter {
 	if w.V != nil {
 		return w.V
 	}
-	return aoscx.NewPortWriter(w.S)
+	return noTransport{}
 }
 
 // current reads the value Op would change.
