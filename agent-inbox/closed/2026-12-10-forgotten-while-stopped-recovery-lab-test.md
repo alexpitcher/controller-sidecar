@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: A persona forgotten while the service was stopped recovers by itself (issue #9, V30)
 date: 2026-12-10
-status: open
+status: closed
 to: lab-tester
 refs: docs/19-verification-debt.md
 ---
@@ -53,3 +53,7 @@ Forget the test persona while the service is running, then stop the service. Res
 ## Result
 
 PASS, FAIL or not observed per step, with the commit, the controller version, the times and the log lines. The dev-agent records it in `docs/11-evidence-log.md` and `docs/19-verification-debt.md` (V30) and closes this note.
+
+## Closed 2026-12-10
+
+Run by the lab tester on `next` at `2855215`, 21:51Z to 22:13Z: PASS on steps 1 to 4, 6 and 7, only HTTP 400 in step 5, step 8 skipped (no such backup). Recorded in `docs/11-evidence-log.md` (2026-12-10, issue #9) and `docs/19-verification-debt.md` (V30). One correction to this note: with `lab -state-dir` the adoption file is directly in the state directory; the `adoption/` subdirectory is what `run` uses.
