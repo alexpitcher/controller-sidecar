@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -330,7 +331,9 @@ func (s *Session) do(ctx context.Context, method, path string, body []byte) ([]b
 }
 
 // Close logs out (best effort) so the switch's per-user session slots (max 6)
-// are not leaked across restarts.
+// are not leaked across restarts. A logout the switch refuses is an error: the
+// slot may still be taken. A successful one is logged, so a stop can be seen to
+// have freed it.
 func (s *Session) Close(ctx context.Context) error {
 	s.mu.Lock()
 	cookie, csrf := s.cookie, s.csrf
@@ -353,6 +356,10 @@ func (s *Session) Close(ctx context.Context) error {
 		return scrub("logout", err)
 	}
 	resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("aoscx: logout refused: HTTP %d", resp.StatusCode)
+	}
+	log.Printf("aos-cx: logged out of the switch")
 	return nil
 }
 

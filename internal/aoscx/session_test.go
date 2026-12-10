@@ -1,12 +1,14 @@
 package aoscx
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"go/parser"
 	"go/token"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -38,6 +40,8 @@ type fakeSwitch struct {
 	vlans     map[int]map[string]any    // vlan id -> macs collection (depth=1)
 	lldp      map[string]map[string]any // interface -> neighbours collection
 	failMACs  bool
+	// logoutStatus, when set, is what a logout is answered with (and the session stays)
+	logoutStatus int
 }
 
 func newSwitch(t *testing.T) *fakeSwitch {
@@ -103,6 +107,10 @@ func (f *fakeSwitch) handle(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Csrf-Token", csrf)
 		return
 	case r.Method == http.MethodPost && r.URL.Path == base+"logout":
+		if f.logoutStatus != 0 {
+			w.WriteHeader(f.logoutStatus)
+			return
+		}
 		if c, err := r.Cookie("id"); err == nil {
 			f.mu.Lock()
 			delete(f.sessions, c.Value)
@@ -459,5 +467,33 @@ func TestLedgerLeavesALiveInstancesSessionsAlone(t *testing.T) {
 	f.mu.Unlock()
 	if left != 1 {
 		t.Fatalf("the live session must stay on the switch, have %d", left)
+	}
+}
+
+// A logout the switch refuses leaves a session slot taken (it has six per
+// user): Close must say so, and say when it worked.
+func TestCloseReportsTheLogoutResult(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+
+	f := newSwitch(t)
+	s := f.session(t)
+	s.Get(context.Background(), "system/interfaces?depth=2")
+	if err := s.Close(context.Background()); err != nil || !strings.Contains(buf.String(), "logged out of the switch") {
+		t.Fatalf("a logout that worked is logged: %v %q", err, buf.String())
+	}
+
+	buf.Reset()
+	f = newSwitch(t)
+	f.logoutStatus = http.StatusUnauthorized
+	s = f.session(t)
+	s.Get(context.Background(), "system/interfaces?depth=2")
+	err := s.Close(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "logout refused: HTTP 401") {
+		t.Fatalf("a refused logout is an error naming the status: %v", err)
+	}
+	if strings.Contains(buf.String(), "logged out") {
+		t.Fatalf("a refused logout is not reported as done: %q", buf.String())
 	}
 }
