@@ -26,7 +26,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 )
 
@@ -247,7 +246,7 @@ func (w *Writer) vw() connector.VLANWriter {
 	if w.VV != nil {
 		return w.VV
 	}
-	return aoscx.NewVLANWriter(w.S)
+	return noTransport{}
 }
 
 // DoPortVLAN applies one membership change with exact before-values, read-back

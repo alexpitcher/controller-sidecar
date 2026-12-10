@@ -2,6 +2,7 @@ package writeguard
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -183,5 +184,18 @@ func TestGuardDrivesAnyWLANWriter(t *testing.T) {
 	}
 	if d := w.Do(ctx, WLANOp{Action: "delete", SSID: "hpen-test-x"}, false); d.Err != nil || !d.Verified {
 		t.Fatalf("delete: %+v", d)
+	}
+}
+
+// A Writer given no transport for a kind of change writes nothing: the guard
+// builds no vendor transport of its own (issue #7).
+func TestWriterWithoutATransportFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	w := &Writer{Policy: DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	if r := w.Do(ctx, Op{Port: "1/1/5", Kind: KindAdmin, Value: "down"}, false); !errors.Is(r.Err, ErrNoTransport) || r.Applied {
+		t.Fatalf("port: %+v", r)
+	}
+	if r := w.DoVLAN(ctx, VLANOp{Action: "create", ID: 3901, Name: "hpen-x"}, false); !errors.Is(r.Err, ErrNoTransport) || r.Applied {
+		t.Fatalf("vlan: %+v", r)
 	}
 }

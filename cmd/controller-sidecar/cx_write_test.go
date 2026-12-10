@@ -225,7 +225,7 @@ func (w *writeSwitch) session(t *testing.T, allow bool) *aoscx.Session {
 func TestWriterAppliesVerifiesAndAudits(t *testing.T) {
 	sw := newWriteSwitch(t)
 	audit := filepath.Join(t.TempDir(), "audit.jsonl")
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: audit}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), audit)
 	ctx := context.Background()
 
 	for _, o := range []writeguard.Op{
@@ -259,7 +259,7 @@ func TestWriterAppliesVerifiesAndAudits(t *testing.T) {
 
 func TestWriterDryRunSendsNoWrite(t *testing.T) {
 	sw := newWriteSwitch(t)
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	r := w.Do(context.Background(), writeguard.Op{Port: "1/1/5", Kind: writeguard.KindAdmin, Value: "down"}, true)
 	if r.Err != nil || !r.DryRun || r.Applied || sw.patches() != 0 {
 		t.Fatalf("%+v patches=%d", r, sw.patches())
@@ -269,7 +269,7 @@ func TestWriterDryRunSendsNoWrite(t *testing.T) {
 func TestWriterDetectsAnIgnoredWriteAndReverts(t *testing.T) {
 	sw := newWriteSwitch(t)
 	sw.ignoreWrites = true // the switch says 204 but changes nothing
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	r := w.Do(context.Background(), writeguard.Op{Port: "1/1/5", Kind: writeguard.KindAdmin, Value: "down"}, false)
 	if r.Err == nil || !strings.Contains(r.Err.Error(), "verification failed") || r.Verified || !r.Reverted {
 		t.Fatalf("a write that did not take must fail verification and attempt a revert: %+v", r)
@@ -280,7 +280,7 @@ func TestWriterDetectsAnIgnoredWriteAndReverts(t *testing.T) {
 // default, unknown kinds and bad values: zero PATCHes reach the switch.
 func TestWritesToProtectedPortsNeverReachTheSwitch(t *testing.T) {
 	sw := newWriteSwitch(t)
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy().WithPort("1/1/25"), Audit: filepath.Join(t.TempDir(), "a.jsonl")} // even if an operator tries to allow it
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy().WithPort("1/1/25"), filepath.Join(t.TempDir(), "a.jsonl")) // even if an operator tries to allow it
 	for _, o := range []writeguard.Op{
 		{Port: "1/1/25", Kind: writeguard.KindAdmin, Value: "down"},
 		{Port: "1/1/27", Kind: writeguard.KindPoE, Value: "off"},
@@ -300,7 +300,7 @@ func TestWritesToProtectedPortsNeverReachTheSwitch(t *testing.T) {
 		t.Fatalf("%d PATCH(es) reached the switch", sw.patches())
 	}
 	// an operator may explicitly allow the AP port, but not the uplink
-	w2 := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy().WithPort("1/1/1"), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w2 := cxGuard(sw.session(t, true), writeguard.DefaultPolicy().WithPort("1/1/1"), filepath.Join(t.TempDir(), "a.jsonl"))
 	if r := w2.Do(context.Background(), writeguard.Op{Port: "1/1/1", Kind: writeguard.KindDescription, Value: "ap"}, false); r.Err != nil || !r.Verified {
 		t.Fatalf("explicitly allowed 1/1/1: %+v", r)
 	}
@@ -395,7 +395,7 @@ func TestRevertIsReportedOnlyAfterReadBackShowsThePreviousValue(t *testing.T) {
 	sw := newWriteSwitch(t)
 	sw.failGetsAfterPatch = 1 // the verification read fails after the PATCH applied
 	sw.ignoreFromPatch = 2    // the revert is ACKed but not applied
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	r := w.Do(context.Background(), writeguard.Op{Port: "1/1/5", Kind: writeguard.KindAdmin, Value: "down"}, false)
 	if r.Err == nil || !r.RevertAttempted || r.Reverted || !strings.Contains(r.Err.Error(), "read-back does not show") {
 		t.Fatalf("an ACKed-but-ignored revert must NOT be reported as reverted: %+v", r)
@@ -406,7 +406,7 @@ func TestRevertIsReportedOnlyAfterReadBackShowsThePreviousValue(t *testing.T) {
 	// and a revert that does take effect is verified
 	sw2 := newWriteSwitch(t)
 	sw2.failGetsAfterPatch = 1
-	w2 := &writeguard.Writer{S: sw2.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w2 := cxGuard(sw2.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	r2 := w2.Do(context.Background(), writeguard.Op{Port: "1/1/5", Kind: writeguard.KindAdmin, Value: "down"}, false)
 	if !r2.Reverted || sw2.admin["1/1/5"] != "up" {
 		t.Fatalf("a revert that took effect is verified: %+v state=%q", r2, sw2.admin["1/1/5"])
@@ -419,7 +419,7 @@ func TestCXWriteWithoutAnUsableAuditTrailWritesNothing(t *testing.T) {
 		"missing": filepath.Join(t.TempDir(), "no", "dir", "a.jsonl"),
 	} {
 		sw := newWriteSwitch(t)
-		w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: audit}
+		w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), audit)
 		r := w.Do(context.Background(), writeguard.Op{Port: "1/1/5", Kind: writeguard.KindAdmin, Value: "down"}, false)
 		if r.Err == nil || r.Applied || sw.patches() != 0 {
 			t.Errorf("%s: must refuse with zero PATCHes: %+v patches=%d", name, r, sw.patches())
@@ -435,7 +435,7 @@ func TestPendingRevertIsRecoverable(t *testing.T) {
 	cfg := writeCfg(t, sw)
 	audit := filepath.Join(t.TempDir(), "a.jsonl")
 	// simulate a process that applied a change and died: change applied, pending recorded
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: audit}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), audit)
 	if r := w.Do(context.Background(), writeguard.Op{Port: "1/1/5", Kind: writeguard.KindDescription, Value: "temp"}, false); r.Err != nil {
 		t.Fatal(r.Err)
 	}
@@ -493,7 +493,7 @@ func TestVLANTransportAllowsOnlyTheReservedRangeAndPrefix(t *testing.T) {
 func TestVLANCreateTagRevertDeleteOnAnAllowedPort(t *testing.T) {
 	sw := newWriteSwitch(t)
 	audit := filepath.Join(t.TempDir(), "a.jsonl")
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: audit}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), audit)
 	ctx := context.Background()
 
 	if r := w.DoVLAN(ctx, writeguard.VLANOp{Action: "create", ID: 3901, Name: "hpen-test"}, true); r.Err != nil || r.Applied || len(sw.vlans) != 0 {
@@ -537,7 +537,7 @@ func TestVLANCreateTagRevertDeleteOnAnAllowedPort(t *testing.T) {
 
 func TestPortVLANTrunkAddKeepsTheNativeVLAN(t *testing.T) {
 	sw := newWriteSwitch(t)
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	ctx := context.Background()
 	w.DoVLAN(ctx, writeguard.VLANOp{Action: "create", ID: 3902, Name: "hpen-trunk"}, false)
 	sw.ports["1/1/6"] = map[string]any{"vlan_mode": "native-untagged", "vlan_tag": map[string]any{"20": "x"}, "vlan_trunks": []any{"/rest/v10.18/system/vlans/30"}}
@@ -559,7 +559,7 @@ func TestPortVLANTrunkAddKeepsTheNativeVLAN(t *testing.T) {
 
 func TestVLANPolicyRefusalsSendNothing(t *testing.T) {
 	sw := newWriteSwitch(t)
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	ctx := context.Background()
 	for _, o := range []writeguard.VLANOp{
 		{Action: "create", ID: 10, Name: "hpen-x"}, {Action: "create", ID: 3901, Name: "prod"}, {Action: "delete", ID: 10}, {Action: "rename", ID: 3901},
@@ -700,7 +700,7 @@ func TestCXWriteVLANCommandEndToEndWithRevertAfterAndRecover(t *testing.T) {
 		t.Fatalf("pending must be cleared after a verified revert: %v", readPending(audit))
 	}
 	// a process that died while the VLAN was on the port: -recover puts it back
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: audit}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), audit)
 	pr := w.DoPortVLAN(context.Background(), writeguard.PortVLANOp{Port: "1/1/7", Mode: "access", VLAN: 3905}, false)
 	if pr.Err != nil || sw.portTag("1/1/7") != 3905 {
 		t.Fatalf("%+v", pr)
@@ -729,7 +729,7 @@ func TestCXWriteVLANCommandEndToEndWithRevertAfterAndRecover(t *testing.T) {
 func TestRevertRestoresAnImplicitNullVLANMode(t *testing.T) {
 	sw := newWriteSwitch(t)
 	audit := filepath.Join(t.TempDir(), "a.jsonl")
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: audit}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), audit)
 	ctx := context.Background()
 	if r := w.DoVLAN(ctx, writeguard.VLANOp{Action: "create", ID: 3901, Name: "hpen-test"}, false); r.Err != nil {
 		t.Fatalf("%+v", r)
@@ -757,7 +757,7 @@ func TestTrunkAddRevertClearsWithNullOnMergeSemantics(t *testing.T) {
 		"existing": {"vlan_mode": "native-untagged", "vlan_tag": map[string]any{"1": "/rest/v10.18/system/vlans/1"}, "vlan_trunks": map[string]any{"61": "/rest/v10.18/system/vlans/61"}},
 	} {
 		sw := newWriteSwitch(t)
-		w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+		w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 		ctx := context.Background()
 		if r := w.DoVLAN(ctx, writeguard.VLANOp{Action: "create", ID: 3901, Name: "hpen-test"}, false); r.Err != nil {
 			t.Fatalf("%s: %+v", name, r)
@@ -797,7 +797,7 @@ func TestTrunkAddRevertClearsWithNullOnMergeSemantics(t *testing.T) {
 func TestDoLinkForcesVerifiesAndRevertsExactly(t *testing.T) {
 	sw := newWriteSwitch(t)
 	sw.uc = map[string]map[string]any{"1/1/5": {"admin": "up", "eee": false}}
-	w := &writeguard.Writer{S: sw.session(t, true), Policy: writeguard.DefaultPolicy(), Audit: filepath.Join(t.TempDir(), "a.jsonl")}
+	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	ctx := context.Background()
 	r := w.DoLink(ctx, writeguard.LinkOp{Port: "1/1/5", Speed: "100", Duplex: "full"}, false)
 	if r.Err != nil || !r.Verified {
