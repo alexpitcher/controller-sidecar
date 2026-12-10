@@ -1289,3 +1289,15 @@ Row 5 is the first observation of way B's effect beyond 10 minutes: it held over
 
 Why the stop matters (from reading the code, **not observed**): managed mode takes the controller's first configuration as a baseline and writes later differences to the real device, and the switch's baseline is kept in the state directory. A persona adopted again under a new MAC starts with the controller's defaults, that is without the two port overrides, which a service holding the old baseline could read as "the overrides were removed" and write to the real switch. What it does for the access point and the two Wi-Fi networks was not traced.
 
+
+### 2026-12-10: console side of the 2026-12-09 parity run on the lab J9854A
+
+Reported by the lab test session from the lab's summary of its console reads (17:05:00 to 17:05:16Z on 2026-12-09, the minute of the controller record above). Read-only.
+
+| Field | Verdict | Controller record against console |
+|---|---|---|
+| Link, speed, duplex on ports 1, 24, 25 | **PASS** | Agree: 1 and 25 down, 24 up at 1000 full. |
+| PoE on ports 1 and 24 | **PASS** | Console: searching, 0 W. Controller: `poe_good` false, no `poe_power`. Consistent; the 0 W is not reported because power is not requested for a searching port. |
+| VLAN membership | **not observed** | Console: all three untagged in VLAN 1 only. Controller: no native or tagged keys, because `vlans-ports` was refused that day. |
+| Sessions | **PASS** | One operator session for the whole run. |
+| Counters, rates, host name, LLDP row against the console | **not compared** | The lab's summary does not cover them; the full console text is available from the lab. |
