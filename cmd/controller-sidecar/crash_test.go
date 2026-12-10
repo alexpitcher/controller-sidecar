@@ -3,11 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +23,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910/hp1910test"
+	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/nokia/nokiatest"
 	"github.com/alexpitcher/controller-sidecar/internal/obs"
@@ -160,6 +165,9 @@ func TestAPanicInAnyGoroutineLeavesACrashReport(t *testing.T) {
 	if !strings.Contains(early, "panic: unexpected reply from") || !strings.Contains(early, "TestCrashChild") {
 		t.Fatalf("a bundle made before the restart lacks the panic:\n%s", early)
 	}
+	if strings.Contains(early, fakeHost) || strings.Contains(early, fakeAddr) {
+		t.Fatalf("a bundle made before the restart must mask the runtime output:\n%s", early)
+	}
 
 	// the next start files the report
 	cr, err := startCrashReporting(state, cfgPath)
@@ -170,10 +178,10 @@ func TestAPanicInAnyGoroutineLeavesACrashReport(t *testing.T) {
 	rep := onlyCrashFile(t, state, "panic")
 	t.Logf("crash file:\n%s", rep)
 	first, rest, _ := strings.Cut(rep, "\n")
-	if !strings.Contains(first, "NOT MASKED") || !strings.Contains(first, "bundle") {
-		t.Errorf("the first line must say the file is not masked until bundled: %s", first)
+	if !strings.Contains(first, "Masked as a bundle is") || !strings.Contains(first, "never read") {
+		t.Errorf("the first line must say what the file is: %s", first)
 	}
-	head, raw, ok := strings.Cut(rest, "----- runtime output (NOT masked) -----\n")
+	head, raw, ok := strings.Cut(rest, "----- runtime output (masked) -----\n")
 	if !ok {
 		t.Fatalf("no runtime output:\n%s", rep)
 	}
@@ -183,16 +191,20 @@ func TestAPanicInAnyGoroutineLeavesACrashReport(t *testing.T) {
 			t.Errorf("the report's own part lacks %q", want)
 		}
 	}
-	for _, never := range []string{fakeHost, fakeAddr, fakeSerial, fakeCommunity, "Idens desk"} {
-		if strings.Contains(head, never) {
-			t.Errorf("%q is in the part of the report the service formats", never)
-		}
-	}
-	// every goroutine's stack, as the runtime wrote it
-	for _, want := range []string{"panic: unexpected reply from " + fakeHost, "goroutine ", "TestCrashChild", "crash_test.go", "time.Sleep"} {
+	// every goroutine's stack as the runtime wrote it, masked when it was filed:
+	// the file on disk holds no identifier the service knew
+	for _, want := range []string{"panic: unexpected reply from <host> (<address>)", "goroutine ", "TestCrashChild", "crash_test.go", "time.Sleep"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("the runtime output lacks %q", want)
 		}
+	}
+	for _, never := range []string{fakeHost, fakeAddr, fakeSerial, fakeCommunity, "Idens desk"} {
+		if strings.Contains(rep, never) {
+			t.Errorf("%q is in the crash file on disk", never)
+		}
+	}
+	if fileExists(filepath.Join(crashDir(state), "running.stack")) && func() bool { b, _ := os.ReadFile(filepath.Join(crashDir(state), "running.stack")); return len(b) > 0 }() {
+		t.Error("the unmasked runtime output must not outlive the start that files it")
 	}
 	if l := cr.loop.Last; l == nil || l.Kind != "panic" || !fileExists(l.Report) {
 		t.Errorf("the start must know how the previous run ended: %+v", l)
@@ -211,7 +223,7 @@ func TestAPanicInAnyGoroutineLeavesACrashReport(t *testing.T) {
 			t.Errorf("the bundle lacks %q", want)
 		}
 	}
-	for _, never := range []string{fakeHost, fakeAddr, fakeSerial, fakeCommunity, "Idens desk", "NOT MASKED", "NOT masked"} {
+	for _, never := range []string{fakeHost, fakeAddr, fakeSerial, fakeCommunity, "Idens desk"} {
 		if strings.Contains(b, never) {
 			t.Errorf("%q is in the bundle", never)
 		}
@@ -401,6 +413,66 @@ func TestAWriteWorkerThatPanicsStopsAndFailsClosed(t *testing.T) {
 	if !aw.stopped.Load() || len(aw.ch) != 0 || len(aw.actCh) != 0 {
 		t.Fatalf("the AP worker must take nothing more: stopped=%v queued=%d/%d", aw.stopped.Load(), len(aw.ch), len(aw.actCh))
 	}
+
+	// The change in progress may be half-applied: that outlives the run. The
+	// next start warns and doctor says so, until the operator acknowledges it
+	// or a run of ten minutes stops cleanly without a worker stopping.
+	pending := func() string { return writeCheckText(state) }
+	if !strings.Contains(pending(), "the switch write worker panicked") || !strings.Contains(pending(), "the ap write worker panicked") {
+		t.Fatalf("both workers must be recorded: %q", pending())
+	}
+	cr.finish(nil, true) // the run in which it happened stops cleanly: not cleared
+	if pending() == "" {
+		t.Fatal("the run in which the worker panicked must not clear the warning")
+	}
+	logged.Reset()
+	cr2, err := startCrashReporting(state, filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cr2.announce()
+	if !strings.Contains(logged.String(), "WARNING: ") || !strings.Contains(logged.String(), "switch write worker panicked") || !strings.Contains(logged.String(), "-ack-write-check") {
+		t.Errorf("the next start must warn:\n%s", logged.String())
+	}
+	var d bytes.Buffer
+	doctorCrashes(state, time.Now(), func(string, ...any) {}, func(what, fix string) { fmt.Fprintln(&d, what, fix) }, func(string, ...any) {})
+	if !strings.Contains(d.String(), "switch write worker panicked") || !strings.Contains(d.String(), "compare the device") {
+		t.Errorf("doctor: %q", d.String())
+	}
+	cr2.finish(nil, true) // a short clean run: not cleared
+	if pending() == "" {
+		t.Fatal("a short run must not clear the warning")
+	}
+	cr3, _ := startCrashReporting(state, filepath.Join(dir, "config.yaml"))
+	cr3.facts.Started = time.Now().Add(-writeCheckClearAfter - time.Minute)
+	cr3.finish(errors.New("boom"), false) // a long run that ends on an error: not cleared
+	if pending() == "" {
+		t.Fatal("a run that ended on an error must not clear the warning")
+	}
+	cr4, _ := startCrashReporting(state, filepath.Join(dir, "config.yaml"))
+	cr4.facts.Started = time.Now().Add(-writeCheckClearAfter - time.Minute)
+	cr4.finish(nil, true) // a long clean run: cleared, and the log says what that is worth
+	if pending() != "" || !strings.Contains(logged.String(), "not proof") {
+		t.Fatalf("a long clean run clears the warning and says so: %q\n%s", pending(), logged.String())
+	}
+}
+
+// The operator's acknowledgement clears the warning at once.
+func TestDoctorAcknowledgesAWriteCheck(t *testing.T) {
+	state := t.TempDir()
+	os.MkdirAll(crashDir(state), 0o700)
+	os.WriteFile(writeCheckPath(state), []byte(`{"ap":{"stopped":"2026-12-10T10:00:00Z","version":"x"}}`), 0o600)
+	var out bytes.Buffer
+	if err := doctorMain([]string{"-state-dir", state, "-ack-write-check"}, &out); err != nil || !strings.Contains(out.String(), "acknowledged and cleared: the ap write worker panicked") {
+		t.Fatalf("%v %s", err, out.String())
+	}
+	if writeCheckText(state) != "" {
+		t.Fatal("not cleared")
+	}
+	out.Reset()
+	if err := doctorMain([]string{"-state-dir", state, "-ack-write-check"}, &out); err != nil || !strings.Contains(out.String(), "nothing to acknowledge") {
+		t.Fatalf("%v %s", err, out.String())
+	}
 }
 
 type panicAP struct{}
@@ -456,17 +528,72 @@ func TestAPanicInAReadIsContainedAndReported(t *testing.T) {
 // everything it read. A connector registered without a case here fails the test.
 func TestBundleHoldsNoIdentifierOfAnyRegisteredConnectorsFake(t *testing.T) {
 	type fake struct {
-		cfg    func(t *testing.T) string // a config naming the fake
-		never  []string                  // what must not be in the bundle
-		expect string                    // one identifier the snapshot must hold (the test is not empty)
+		// settings, for a built-in type: its fake is not named by a config's
+		// sources.devices entry, so the reader is built from these directly
+		settings func(t *testing.T) connector.Settings
+		prep     func(r connector.SwitchReader)
+		cfg      func(t *testing.T) string // a config naming the fake
+		never    []string                  // what must not be in the bundle
+		expect   string                    // one identifier the snapshot must hold (the test is not empty)
 	}
-	// connectors that have no local fake of their device: said, not skipped silently
-	noFake := map[string]string{
-		"aoscx":       "built in; its log and bundle path is the same code, its fake is the fixture replay",
-		"mist-ap":     "a cloud API; no local fake",
-		"mist-switch": "a cloud API; no local fake",
+	noFake := map[string]string{} // a registered type with no fake run and the reason; none today
+	plainCfg := func(t *testing.T) string {
+		ex, _ := os.ReadFile("../../config.lab.example.yaml")
+		p := filepath.Join(t.TempDir(), "config.yaml")
+		os.WriteFile(p, ex, 0o600)
+		return p
+	}
+	mistAP := func(t *testing.T) *httptest.Server {
+		rd := func(name string, edit func(map[string]any)) []map[string]any {
+			b, _ := os.ReadFile("../../testdata/mist/" + name)
+			var f struct {
+				Data []map[string]any `json:"data"`
+			}
+			json.Unmarshal(b, &f)
+			edit(f.Data[0])
+			return f.Data
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/stats/devices"):
+				json.NewEncoder(w).Encode(rd("ap-device-stats.example.json", func(d map[string]any) { d["mac"] = "5c5b358e6fea" }))
+			case strings.HasSuffix(r.URL.Path, "/stats/clients"):
+				json.NewEncoder(w).Encode(rd("wireless-clients.example.json", func(d map[string]any) { d["last_seen"] = float64(time.Now().Unix()) }))
+			default:
+				w.Write([]byte("[]"))
+			}
+		}))
+		t.Cleanup(srv.Close)
+		return srv
 	}
 	fakes := map[string]fake{
+		// the built-in three, through the same registry: the TLS AOS-CX and the
+		// Mist servers the other tests of this package already use
+		"aoscx": {
+			cfg: plainCfg,
+			settings: func(t *testing.T) connector.Settings {
+				l := newLiveSwitch(t)
+				sum := sha256.Sum256(l.srv.Certificate().Raw)
+				return connector.Settings{"base_url": l.srv.URL, "api_version": "v10.18", "username": "monitor", "password": "live-pw-123", "pinned_cert_sha256": hex.EncodeToString(sum[:])}
+			},
+			never: []string{"real-cx", "ap-live", "live-pw-123", "02:aa:00:00:00:01", "02:aa:00:00:00:fe", "192.0.2.20"}, expect: "real-cx",
+		},
+		"mist-switch": {
+			cfg: plainCfg,
+			settings: func(t *testing.T) connector.Settings {
+				return connector.Settings{"base_url": newFakeMist(t).srv.URL, "token": testToken, "site_id": testSite, "mac": testSwitchMAC}
+			},
+			prep:  func(r connector.SwitchReader) { r.(*mist.SwitchReader).Layout = cxDefaultLayout() },
+			never: []string{"sw-test", testToken, testSite, testSwitchMAC}, expect: "sw-test",
+		},
+		"mist-ap": {
+			cfg: plainCfg,
+			settings: func(t *testing.T) connector.Settings {
+				return connector.Settings{"base_url": mistAP(t).URL, "token": "tok-1234567890", "site_id": testSite, "mac": "5c5b358e6fea", "include_names": "true"}
+			},
+			never:  []string{"Phoenix", "A0703200709E6", "192.168.95.3", "66.129.234.28", "android-9b228dc33690", "Live_demo_only", "10.100.0.47", "tok-1234567890", "5c5b358e6fea", "5c5b358298f2", testSite},
+			expect: "Live_demo_only",
+		},
 		"aos-s": {
 			cfg: func(t *testing.T) string {
 				srv := fakeAOSS(t)
@@ -552,8 +679,10 @@ func TestBundleHoldsNoIdentifierOfAnyRegisteredConnectorsFake(t *testing.T) {
 					dev = d
 				}
 			}
-			settings, err := deviceSettings(dev)
-			if err != nil {
+			var settings connector.Settings
+			if f.settings != nil {
+				settings = f.settings(t)
+			} else if settings, err = deviceSettings(dev); err != nil {
 				t.Fatal(err)
 			}
 			log.Printf("%s: settings %v", typ, settings) // the worst a careless log line could do
@@ -584,6 +713,9 @@ func TestBundleHoldsNoIdentifierOfAnyRegisteredConnectorsFake(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer r.Close(ctx)
+				if f.prep != nil {
+					f.prep(r)
+				}
 				id, err := r.Identify(ctx)
 				if err != nil {
 					t.Fatal(err)

@@ -17,9 +17,10 @@ package main
 //   - a panic that was contained (a device read, a write worker that stopped):
 //     crash-<time>-read-panic.txt / -write-panic.txt, the service keeps running.
 //
-// Everything this code formats is masked first. The runtime's own output
-// cannot be masked as it is written; `bundle` masks it, and the file's first
-// line says so. Nothing here contacts anything.
+// Everything in a report is masked. The runtime's own output cannot be masked
+// as it is written: it sits unmasked in crash/running.stack until the next
+// start, which masks it with the identifiers the service had saved and files
+// it. Nothing here contacts anything.
 
 import (
 	"context"
@@ -61,6 +62,7 @@ const (
 	crashBackoffMax = 15 * time.Minute
 	crashStackMax   = 2 << 20
 	containedEvery  = time.Hour // at most one report file per source in this time
+	idsSaveEvery    = 30 * time.Second
 )
 
 func crashDir(stateDir string) string { return filepath.Join(stateDir, "crash") }
@@ -108,6 +110,9 @@ type crashReporter struct {
 	loop          loopState
 	lastContained map[string]time.Time
 	idsSaved      time.Time
+	idsPending    bool
+	done          bool
+	workerStopped bool // a write worker panicked in this run
 
 	contained atomic.Int64
 }
@@ -397,7 +402,7 @@ func (c *crashReporter) filePrevious() {
 		tail = strings.Split(tailLines(logText, ringLines), "\n")
 	}
 	path, err := c.write(report{kind: kind, when: when, facts: facts, ended: ended, uptime: uptime, what: what,
-		inARow: c.loop.Count, logLines: tail, body: string(stack), raw: true})
+		inARow: c.loop.Count, logLines: tail, body: string(stack), runtime: true})
 	if err != nil {
 		c.loop.Count = prevCount
 		log.Printf("the previous run did not end cleanly, and its report could not be written: %v", err)
@@ -419,7 +424,7 @@ type report struct {
 	inARow   int
 	logLines []string
 	body     string
-	raw      bool // body is the runtime's own output, not masked
+	runtime  bool // body is the runtime's own output (masked when the report is filed)
 }
 
 var kindWords = map[string]string{
@@ -430,14 +435,13 @@ var kindWords = map[string]string{
 	"write-panic": "a write worker panicked and was stopped; the service kept running without it",
 }
 
-// write formats one report. Everything except a raw body is masked.
+// write formats one report. Everything in it is masked with what the service
+// knows at this moment: the runtime's output of a panic too, which was written
+// unmasked as the process died and is masked here, when the next start files
+// it. The only unmasked copy is running.stack, between the crash and that start.
 func (c *crashReporter) write(r report) (string, error) {
 	var b strings.Builder
-	if r.raw && strings.TrimSpace(r.body) != "" {
-		fmt.Fprintf(&b, "controller-sidecar crash report: %s. NOT MASKED below the line \"runtime output\": the Go runtime wrote that part as the process died and it is kept as it was written. Do not post this file; send the output of `controller-sidecar bundle`, which masks it.\n", kindWords[r.kind])
-	} else {
-		fmt.Fprintf(&b, "controller-sidecar crash report: %s. Masked as a bundle is (addresses, MACs, names, secrets); `controller-sidecar bundle` includes it.\n", kindWords[r.kind])
-	}
+	fmt.Fprintf(&b, "controller-sidecar crash report: %s. Masked as a bundle is (addresses, MACs, secrets, and the names, serial numbers and SSIDs the service had read); a name it never read cannot be recognised, so read it before posting it publicly. `controller-sidecar bundle` includes it.\n", kindWords[r.kind])
 	var h strings.Builder
 	fmt.Fprintf(&h, "version: %s\ngo: %s %s\n", r.facts.Version, r.facts.Go, r.facts.Platform)
 	if !r.facts.Started.IsZero() {
@@ -476,11 +480,11 @@ func (c *crashReporter) write(r report) (string, error) {
 	}
 	b.WriteString(c.sc.apply(h.String()))
 	if strings.TrimSpace(r.body) != "" {
-		if r.raw {
-			b.WriteString("----- runtime output (NOT masked) -----\n" + r.body)
-		} else {
-			b.WriteString("----- stack (masked) -----\n" + c.sc.apply(r.body))
+		title := "stack"
+		if r.runtime {
+			title = "runtime output"
 		}
+		b.WriteString("----- " + title + " (masked) -----\n" + c.sc.apply(r.body))
 		if !strings.HasSuffix(r.body, "\n") {
 			b.WriteString("\n")
 		}
@@ -545,9 +549,16 @@ func pruneReports(dir string) {
 	}
 }
 
-// announce logs, once, how the previous run ended.
+// announce logs, once, how the previous run ended, and what an earlier run
+// may have left half-written.
 func (c *crashReporter) announce() {
-	if c == nil || c.loop.Last == nil {
+	if c == nil {
+		return
+	}
+	if t := writeCheckText(c.stateDir); t != "" {
+		log.Printf("WARNING: %s; %s", t, writeCheckAck)
+	}
+	if c.loop.Last == nil {
 		return
 	}
 	l := c.loop.Last
@@ -631,7 +642,12 @@ func (c *crashReporter) finish(err error, stopped bool) {
 		}
 	} else {
 		_ = os.Remove(filepath.Join(c.dir, "loop.json")) // a clean stop ends any loop
+		if up := now.Sub(c.facts.Started); !c.workerStopped && up >= writeCheckClearAfter && len(readWriteCheck(c.stateDir)) > 0 {
+			log.Printf("the warning about a write worker that panicked in an earlier run is cleared: this run lasted %s and stopped cleanly without a write worker stopping. That is not proof that the device matches UniFi", up.Round(time.Second))
+			_ = os.Remove(writeCheckPath(c.stateDir))
+		}
 	}
+	c.done = true
 	_ = c.sc.save(c.idsPath())
 	_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
 	if c.stack != nil {
@@ -644,17 +660,34 @@ func (c *crashReporter) finish(err error, stopped bool) {
 }
 
 // learn remembers the identifiers in a value a device read returned, so that
-// no report shows them. Saved for `bundle` at most every 30 s.
+// no report shows them. They are saved for `bundle` and for the next start
+// (which masks a panic's output with them): at once when 30 s have passed
+// since the last save, otherwise by a timer at the end of those 30 s.
 func (c *crashReporter) learn(_ string, v any) {
 	if !c.sc.learn(v) {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if time.Since(c.idsSaved) > 30*time.Second {
-		c.idsSaved = time.Now()
-		_ = c.sc.save(c.idsPath())
+	if wait := idsSaveEvery - time.Since(c.idsSaved); wait > 0 {
+		if !c.idsPending {
+			c.idsPending = true
+			time.AfterFunc(wait, c.saveIDs)
+		}
+		return
 	}
+	c.idsSaved = time.Now()
+	_ = c.sc.save(c.idsPath())
+}
+
+func (c *crashReporter) saveIDs() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done {
+		return
+	}
+	c.idsPending, c.idsSaved = false, time.Now()
+	_ = c.sc.save(c.idsPath())
 }
 
 // readPanicked is the poller's panic hook: the read failed, the service goes on.
@@ -665,10 +698,71 @@ func (c *crashReporter) readPanicked(name string, value any, stack []byte) {
 	c.containedReport("read-panic", name, what, stack)
 }
 
-// writerPanicked records that a write worker stopped for good.
+// writerPanicked records that a write worker stopped for good, and leaves a
+// marker that outlives this run: the change it was making may be half-applied.
 func (c *crashReporter) writerPanicked(name string, value any, stack []byte) {
 	c.containedReport("write-panic", name, fmt.Sprintf("panic in the %s write worker: %v", name, value), stack)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.workerStopped = true
+	m := readWriteCheck(c.stateDir)
+	if m == nil {
+		m = map[string]writeCheck{}
+	}
+	m[name] = writeCheck{Stopped: time.Now().UTC(), Version: version}
+	b, _ := json.Marshal(m)
+	_ = writeFileAtomic(writeCheckPath(c.stateDir), b)
 }
+
+// writeCheck is one write worker that panicked while it may have been changing
+// a device. It stays (crash/write-check.json) across restarts until the device
+// has been compared with UniFi, which only a person can know. It is cleared
+//   - by the operator: `controller-sidecar doctor -ack-write-check`, or
+//   - by a later run that lasted at least writeCheckClearAfter without a write
+//     worker stopping and then stopped cleanly. Such a run has taken the
+//     controller's configuration again and, for a managed switch, compared the
+//     switch with it and logged every difference (the drift check); it has
+//     not proven that nothing was left behind, and the log line that clears
+//     the warning says so.
+type writeCheck struct {
+	Stopped time.Time `json:"stopped"`
+	Version string    `json:"version"`
+}
+
+const writeCheckClearAfter = crashQuick
+
+func writeCheckPath(stateDir string) string {
+	return filepath.Join(crashDir(stateDir), "write-check.json")
+}
+
+func readWriteCheck(stateDir string) map[string]writeCheck {
+	var m map[string]writeCheck
+	if b, err := os.ReadFile(writeCheckPath(stateDir)); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+// writeCheckText names the workers and what to do; "" when none is pending.
+func writeCheckText(stateDir string) string {
+	m := readWriteCheck(stateDir)
+	if len(m) == 0 {
+		return ""
+	}
+	device := map[string]string{"switch": "the switch", "ap": "the access point"}
+	var parts []string
+	for name, w := range m {
+		d := device[name]
+		if d == "" {
+			d = "the device"
+		}
+		parts = append(parts, fmt.Sprintf("the %s write worker panicked on %s while it may have been changing %s", name, w.Stopped.Format(time.RFC3339), d))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "; ") + ". The change in progress may be half-applied and was not reverted: compare the device's settings with what UniFi shows, and the audit log's last lines with the device"
+}
+
+const writeCheckAck = "then run `controller-sidecar doctor -ack-write-check`; the warning also goes after a run of 10 minutes or more that stops cleanly without a write worker stopping"
 
 func (c *crashReporter) containedReport(kind, name, what string, stack []byte) {
 	c.mu.Lock()
@@ -724,6 +818,7 @@ func registerProcess(reg *obs.Registry) {
 			g("sidecar_previous_run", "How the run before this one ended (1 = that way): clean (or first start), panic, fatal, killed.", 1, "ended", prev),
 			g("sidecar_crashes_in_a_row", "Runs in a row that crashed the same way soon after starting; 3 or more is a crash loop and delays the start.", float64(inARow)),
 			g("sidecar_crash_reports", "Crash reports kept in the state directory.", float64(len(crashFiles(cr.stateDir)))),
+			g("sidecar_write_check_pending", "Write workers that panicked in this or an earlier run and whose device has not been compared with UniFi since (doctor says how to clear it).", float64(len(readWriteCheck(cr.stateDir)))),
 			c("sidecar_contained_panics_total", "Panics in a device read that were contained (the poll failed, the service kept running).", float64(cr.contained.Load())),
 		}
 	})

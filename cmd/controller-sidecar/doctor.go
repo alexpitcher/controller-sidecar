@@ -38,8 +38,21 @@ func doctorMain(args []string, out io.Writer) error {
 	cfgPath := fs.String("config", defaultConfigPath(), "the config written by setup, or built from the SIDECAR_* environment by the running service")
 	metrics := fs.String("metrics-addr", defaultMetricsAddr(), "where the running service answers /healthz")
 	stateDir := fs.String("state-dir", defaultStateDir(), "the service's state directory (crash reports are looked for there)")
+	ackWrite := fs.Bool("ack-write-check", false, "say that the device was compared with UniFi after a write worker panicked, and clear that warning; checks nothing else")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *ackWrite {
+		t := writeCheckText(*stateDir)
+		if t == "" {
+			fmt.Fprintln(out, "no write check is pending: nothing to acknowledge")
+			return nil
+		}
+		if err := os.Remove(writeCheckPath(*stateDir)); err != nil {
+			return fmt.Errorf("the warning could not be cleared (run this as the service's user): %w", err)
+		}
+		fmt.Fprintf(out, "acknowledged and cleared: %s\n", t)
+		return nil
 	}
 	return runDoctor(context.Background(), *cfgPath, *metrics, *stateDir, out)
 }
@@ -485,6 +498,9 @@ func doctorCrashes(stateDir string, now time.Time, ok func(string, ...any), warn
 	if _, err := os.Stat(crashDir(stateDir)); err != nil {
 		note("no crash reports can be looked for: %s is not readable from here (run doctor as the service's user, or with -state-dir)", crashDir(stateDir))
 		return
+	}
+	if t := writeCheckText(stateDir); t != "" {
+		warn(t, writeCheckAck)
 	}
 	loop := readLoop(crashDir(stateDir))
 	if loop.Count >= crashLoopAfter {

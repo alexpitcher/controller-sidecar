@@ -189,8 +189,11 @@ func bundleMain(args []string, out io.Writer) error {
 	if running, err := os.ReadFile(filepath.Join(crashDir(*stateDir), "running.json")); err == nil {
 		fmt.Fprintf(&b, "a run is recorded as in progress: %s\n", running)
 		if st, err := os.ReadFile(filepath.Join(crashDir(*stateDir), "running.stack")); err == nil && len(bytes.TrimSpace(st)) > 0 {
-			fmt.Fprintf(&b, "--- that run has ended on a panic that the next start will file; the runtime's output:\n%s\n", tailLines(st, bundleCrashMax))
+			fmt.Fprintf(&b, "--- that run has ended on a panic that the next start will file; the runtime's output (masked here, not yet in the file running.stack):\n%s\n", tailLines(st, bundleCrashMax))
 		}
+	}
+	if t := writeCheckText(*stateDir); t != "" {
+		fmt.Fprintf(&b, "WRITE CHECK PENDING: %s\n", t)
 	}
 	if l := readLoop(crashDir(*stateDir)); l.Last != nil {
 		fmt.Fprintf(&b, "the run before the current one ended: %s; crashes in a row: %d\n", l.Last.Kind, l.Count)
@@ -216,8 +219,7 @@ func bundleMain(args []string, out io.Writer) error {
 			lines = lines[:bundleCrashMax]
 		}
 		// the file's first line speaks about the file on disk; here it is masked
-		body := strings.Replace(strings.Join(lines[min(1, len(lines)):], "\n"), "----- runtime output (NOT masked) -----", "----- runtime output (masked here) -----", 1)
-		fmt.Fprintf(&b, "--- %s (%d bytes)\n%s%s\n", f.Name, f.Size, body, cut)
+		fmt.Fprintf(&b, "--- %s (%d bytes)\n%s%s\n", f.Name, f.Size, strings.Join(lines[min(1, len(lines)):], "\n"), cut)
 	}
 	if shown == 0 {
 		b.WriteString("(no crash report: the service has not crashed, or it has not run with this state directory)\n")
