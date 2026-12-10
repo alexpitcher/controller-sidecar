@@ -3,7 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,12 +113,8 @@ service:
 		t.Errorf("reported address %v", p["ip"])
 	}
 	// nothing sent to the controller names where the switch really is
-	_, port, _ := strings.Cut(f.Addr(), ":")
-	all, _ := json.Marshal(p)
-	for _, leak := range []string{f.Addr(), port, hp1910test.Community} {
-		if strings.Contains(string(all), leak) {
-			t.Errorf("the informs contain %q", leak)
-		}
+	for _, leak := range switchLeaks(p, mini.srv.URL, f.Addr(), hp1910test.Community) {
+		t.Errorf("the informs contain %s", leak)
 	}
 	if !strings.Contains(out.String(), "state=CONNECTED") {
 		t.Errorf("not adopted:\n%s", out.String())
@@ -228,14 +225,94 @@ service:
 			t.Errorf("if_table states %v", ip)
 		}
 	}
-	_, port, _ := strings.Cut(f.Addr(), ":")
-	all, _ := json.Marshal(p)
-	for _, leak := range []string{f.Addr(), port, hp1910test.Community} {
-		if strings.Contains(string(all), leak) {
-			t.Errorf("the inform contains %q", leak)
-		}
+	for _, leak := range switchLeaks(p, mini.srv.URL, f.Addr(), hp1910test.Community) {
+		t.Errorf("the inform contains %s", leak)
 	}
 	if f.NonReadPDUs() != 0 {
 		t.Fatal("something other than a read reached the switch")
+	}
+}
+
+// switchLeaks lists every place in an inform payload that names the switch:
+// a string holding its address (host:port), its community, or exactly its port
+// number, and a number equal to its port. The controller's own address is not
+// the switch's: the fake controller (TCP) and the fake switch (UDP) share a
+// host and can be given the same port number, so the controller's URL (scheme,
+// host and port) is taken out of each string before it is searched. Fields are walked one by
+// one; a bare port number is not searched for as a substring, because any
+// counter can contain its digits.
+func switchLeaks(payload any, controllerURL, switchAddr, community string) []string {
+	// the controller's URL with its scheme: a bare host:port is not excused
+	ctrl := ""
+	if u, err := url.Parse(controllerURL); err == nil && u.Host != "" {
+		ctrl = u.Scheme + "://" + u.Host
+	}
+	_, port, _ := strings.Cut(switchAddr, ":")
+	var leaks []string
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, e := range x {
+				walk(path+"."+k, e)
+			}
+		case []any:
+			for i, e := range x {
+				walk(fmt.Sprintf("%s[%d]", path, i), e)
+			}
+		case string:
+			rest := x
+			if ctrl != "" {
+				rest = strings.ReplaceAll(rest, ctrl, "")
+			}
+			switch {
+			case strings.Contains(rest, switchAddr):
+				leaks = append(leaks, path+": the switch's address")
+			case strings.Contains(x, community):
+				leaks = append(leaks, path+": the community")
+			case x == port:
+				leaks = append(leaks, path+": the switch's port")
+			}
+		case float64:
+			if fmt.Sprintf("%.0f", x) == port {
+				leaks = append(leaks, path+": the switch's port")
+			}
+		}
+	}
+	walk("", payload)
+	return leaks
+}
+
+// The fake switch's UDP port can equal the fake controller's TCP port. The
+// controller's own URL in the inform is then not a leak of the switch's
+// address, and a real leak in another field is still found.
+func TestSwitchLeaksWhenTheSwitchAndControllerSharePortNumber(t *testing.T) {
+	const ctrlURL, sw, community = "http://127.0.0.1:50123", "127.0.0.1:50123", "a-community"
+	clean := map[string]any{
+		"inform_url": ctrlURL + "/inform",
+		"ip":         "192.0.2.50",
+		"port_table": []any{map[string]any{"rx_bytes": float64(4501234), "name": "Port 1"}},
+	}
+	if !strings.Contains(fmt.Sprint(clean), sw) {
+		t.Fatal("precondition: a plain substring search would report this payload")
+	}
+	if got := switchLeaks(clean, ctrlURL, sw, community); len(got) != 0 {
+		t.Errorf("the controller's own URL was taken for the switch: %v", got)
+	}
+	for name, field := range map[string]any{
+		"address":          "snmp " + sw,
+		"address in a row": []any{map[string]any{"ip": sw}},
+		"community":        "x a-community y",
+		"port as a number": float64(50123),
+		"port as a string": "50123",
+	} {
+		leaky := map[string]any{"inform_url": ctrlURL + "/inform", "f": field}
+		if got := switchLeaks(leaky, ctrlURL, sw, community); len(got) != 1 {
+			t.Errorf("%s: want one leak, got %v", name, got)
+		}
+	}
+	// with different ports the controller's URL is no special case
+	if got := switchLeaks(map[string]any{"f": sw}, "http://127.0.0.1:40000", sw, community); len(got) != 1 {
+		t.Errorf("different ports: %v", got)
 	}
 }
