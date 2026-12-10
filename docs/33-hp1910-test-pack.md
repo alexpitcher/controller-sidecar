@@ -186,6 +186,17 @@ C4 and C5 list every device the switch has seen. If the owner would rather not s
 
 The manufacturer's documents do not list these two MIBs for the 1910, so "No Such Object" is a useful answer. For D4, if rows exist: are the last two numbers of each identifier `<group>.<port>`, and is `<port>` the same number as the interface number of that port in B3?
 
+### Step 4b. Link aggregation (optional; may not exist)
+
+Two more read-only walks, wanted only to learn whether the switch says over SNMP which ports belong to a link aggregation. Skip them freely; the rest of Stage A does not depend on them.
+
+| Id | Object | What it is | Scrub |
+|---|---|---|---|
+| D6 | `1.3.6.1.2.1.31.1.2` | ifStackTable: which interface runs on top of which | - |
+| D7 | `1.2.840.10006.300.43.1.2.1.1.13` | dot3adAggPortAttachedAggID: the aggregate each port is attached to | - |
+
+The manufacturer's documents do not list a link aggregation MIB for the 1910, so "No Such Object" is a useful answer for D7. Both hold interface numbers only, no addresses or names. Say in the results whether the switch has a link aggregation configured at all (the owner knows); without one, empty or trivial answers say little.
+
 ### Step 5. Finish Stage A
 
 Ask the owner to confirm that devices behind the switch are working. Scrub, run the check in section 3.3, fill in the results template.
@@ -351,6 +362,7 @@ Copy this into `results.md`, fill it in, and return it with the `scrubbed/` fold
 - Interface order follows the front panel, SFP ports last: yes / no / could not tell; how checked:
 - Other interface types present (ifType numbers and name patterns):
 - PoE rows (D4): none / present; port number equals interface number: yes / no
+- Link aggregation (D6, D7, optional): run / skipped; a link aggregation is configured on the switch: yes / no / not known
 
 ## Stage A table
 | Id | Answered (lines) / empty (final line) / timeout | Time (s) | Notes |
@@ -383,6 +395,8 @@ Copy this into `results.md`, fill it in, and return it with the `scrubbed/` fold
 | D3 | | | |
 | D4 | | | |
 | D5 | | | |
+| D6 | | | |
+| D7 | | | |
 
 ## Stage B (only if run)
 - Owner agreed to Stage B: yes / no
