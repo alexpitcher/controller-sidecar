@@ -27,7 +27,7 @@ Run on real hardware (docs/11):
 - **Aruba 5406R zl2 (J9850A, KB.16.11), `aos-s`:** read-only, one line card per persona. Two cards adopted on the isolated controller (PoE delivery, an LLDP neighbour, an uplink with its transceiver). No write of any kind has been sent to it. A whole chassis is refused; CPU is not reported for a chassis.
 - **HPE OfficeConnect 1820-8G (J9979A), `hp1910`:** read over SNMP and adopted as USW Ultra on a production controller (11.1.61, then 11.1.65), where it is running. Read-only by nature: the switch has no command line.
 
-Not run on real hardware: the HP 1910 itself (SNMP reads, command-line reads and all writes; one owner's report of a 1910-24G shaped a fix), the Nokia Beacon reader, the Aruba access point readers (deferred beyond 0.3.0), the hypervisor persona, the recovery of a persona forgotten while stopped (issue #9), and `identity: device` beyond a non-applying pass.
+Not run on real hardware: the HP 1910 itself (SNMP reads, command-line reads and all writes; one owner's report of a 1910-24G shaped a fix), the Nokia Beacon reader, the Aruba access point readers (deferred beyond 0.3.0), the hypervisor persona, the recovery of a persona forgotten while stopped (issue #9), and `identity: device` on a controller that also sees the real devices (it has run, applying, on a lab pair against an isolated controller: docs/11, 2026-12-10).
 
 Read before upgrading from 0.2.x:
 

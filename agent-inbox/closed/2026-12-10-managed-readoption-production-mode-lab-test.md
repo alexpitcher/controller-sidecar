@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Lab pair in mode production: a start, a re-adoption and a change of identity must write nothing (issues #3, #8)
 date: 2026-12-10
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-10-managed-readoption-lab-test
 refs: docs/34-device-identity.md

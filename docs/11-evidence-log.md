@@ -1714,3 +1714,36 @@ How it was used. The files were loaded into the fake SNMP agent (`snmptest.LoadW
 What this does and does not establish. It shows that the reader understands what one real V1910-24G answers for the objects that were asked, from a recording. It is not a run on hardware: timing, the agent's behaviour under the reader's GetBulk requests, anything the pack did not ask for (packet counters, discards, output errors), and every PoE model are unobserved, as are the command-line reads and all writes. The made-up switch `hp1910test.NewV1910` reproduces the shape above with invented values, and `TestReadsTheShapeOfARealV1910` holds the reader to it.
 
 Still open with the owner: the front-panel order, and whether he agrees to Stage C (one run of `probe-switch` against the switch).
+
+### 2026-12-10: issues #3 and #8, the lab pair in `mode: production`, **applying pass** (`0.3.0-alpha.1+7eba576`): **PASS**; a start, a forget and re-adopt, and a change of identity each wrote nothing
+
+Reported by the lab tester step by step, 20:33Z to 21:13Z, following `agent-inbox/closed/2026-12-10-managed-readoption-production-mode-lab-test.md`. Lab-owned Aruba CX and Mist access point, isolated UniFi Network controller, `mode: production`, managed mode **applying** for both, fresh state directory. Started on the lab coordinator's word; paused after step B until the coordinating session had read the audit lines. No stop at any point. The switch and access point the config pointed at equal the lab's pins; the lab's existing test network was compared in UniFi and Mist before the start and agreed.
+
+| Step | Applied writes | Audit lines, switch / AP | Observed |
+|---|---|---|---|
+| A. Start, adopt | **0** | 0 / 0 | The "another adoption ... NOTHING is written" notice for both personas, the VLAN, link, `system_cfg`, access point and LED baseline lines. No `reconciling` line. For the lab's existing test network: "already in UniFi at first start: bringing it to Mist", then "already in place, nothing written". Devices equal to the start. |
+| B. Set the test settings in UniFi | 5 | 6 / 4 | The test VLAN created; the test port's access VLAN; the test port's name; the test network created in Mist; one setting on that network (`disable_uapsd`). Each with an intent and a result record, read-back verified. The devices show exactly these and no other difference. |
+| C. Forget and re-adopt, same identity, service running | **0** | 6 / 4 | Switch persona, then access point persona, 3 minutes each. The notice and the baselines for each. For both test networks "already in place, nothing written". The test port still named and on its VLAN; the switch with 0 differences; Mist unchanged. |
+| D. Put the port's settings back | 0 | 7 / 4 | "already in place, nothing written" and "already set, nothing written". One audit record with `applied: false, verified: true`. |
+| E. Change of identity: both personas forgotten with the service running, stopped, restarted with `identity: device` and `-ack-device-identity-in-production`, the two real-MAC devices adopted | **0** | 7 / 4 | The two `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` lines and the two `identity:` lines; the notice and the baselines for each persona; both test networks "already in place, nothing written". Devices identical after the forgets and after the adoption. |
+| F. Put the port's settings back on the new device | 0 | 8 / 4 | As D. |
+| G. Clean up through UniFi | 4 | 13 / 6 | The test network deleted in Mist; the port's VLAN restored; the port's name restored; the test VLAN deleted. Read-back verified in the log. |
+| Final forget, service running | 0 | 13 / 6 | Devices unchanged. |
+
+Nine applied writes in all, every one inside the request's table. Not observed anywhere in the pass: a write outside the table, a write or an audit line for the lab's existing test network, a write to any other Mist object, an out-of-scope refusal, a `FAILED` line, a burst of 4xx/5xx. Alarms, read after B, C and G: none on the isolated controller, none for the lab site in Mist; in Mist three expected configuration events for the access point after the network was created. Whether Mist sent any email, and the lab coordinator's own monitoring: not observed by the tester.
+
+After G, read from the devices: the test VLAN gone, the test port without name or VLAN mode, the switch with 0 differences from the start over its VLAN list and all ports (admin state and PoE included); the test network gone from Mist and UniFi; Mist equal to the start. Nothing had to be removed by other means. The two real-MAC records are no longer listed in the controller.
+
+**What this shows.** With managed mode applying on the path a production install takes: a start on an empty state directory, a forget and re-adopt with the service running, and a change of the persona's identity to the real device's MAC each wrote nothing to the switch or to Mist and removed nothing from them. Settings put back in UniFi afterwards were found already in place. This closes what issue #8 expected, and is the first applying run of `identity: device` with the production override.
+
+**Not shown.** Any of this against a controller that also sees the real devices as clients (the lab controller is isolated): so nothing here speaks to `CLIENT_IP_CONFLICT` or to the address hold. A re-adoption found at start with a state directory from an earlier adoption of the **same** identity was not a separate step (E's restart found a new identity). A network handed over with `takeover_ssids`.
+
+Small findings, none a defect of the fix:
+- The switch VLAN path writes an audit record for a no-change result (`applied: false, verified: true`); the Wi-Fi path writes none.
+- The undo of a port's VLAN is one audit record, `phase: revert`, with `verified: false`, while the log line says "verified by read-back" and the device confirms it. The audit record understates it.
+- The audit record of a VLAN delete has an empty `name`.
+- A VLAN the service creates is named by the service on the switch, not with UniFi's name for the network.
+- After a re-adoption the VLAN baseline counts no ports although the device still holds the port's VLAN: the controller no longer lists it. Designed: UniFi and the device disagree until the setting is put back.
+
+Restore, read back by the tester: the lab's usual pair running on its usual lab-owned build, both personas connected, its 11 port overrides and three radio widths back, UniFi's networks equal to the record taken before the run. That older build again applied the controller's defaults on its own adoption and then the restored values (PoE on one port on, then off; the 6 GHz width changed, then back): the lab-owned behaviour, not this build.
+
