@@ -81,7 +81,10 @@ func (r *Reader) optional(ctx context.Context, class, path string, v any) error 
 	}
 	err := r.S.getJSON(ctx, path, v)
 	var ae *AccessError
-	if errors.As(err, &ae) {
+	var se *StatusError
+	// a 2530 on YA.16.11 was seen to answer a resource it will not give this
+	// account with 400 "Access is unauthorized." instead of 401 or 403
+	if errors.As(err, &ae) || errors.As(err, &se) && se.Status == http.StatusBadRequest {
 		r.mu.Lock()
 		if r.refused == nil {
 			r.refused = map[string]bool{}

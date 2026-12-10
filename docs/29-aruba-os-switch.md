@@ -60,7 +60,7 @@ Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX swit
 | PoE budget | yes | not in REST; with the SNMP supplement: `pethMainPsePower` (49) | not run |
 | MAC table, client attribution | yes | yes; no static flag in the API | table read; attribution **needs a client on an access port** |
 | LLDP neighbours, `mgmt_ips`, `chassis_id_subtype`, capabilities | yes | yes (new: subtypes, capabilities) | neighbour count yes; the new fields not run |
-| VLAN mode, native and tagged VLANs | yes | new: from `vlans-ports`; needs a manager login (28), otherwise unknown. Not sent to the controller on either path | not run |
+| VLAN mode, native and tagged VLANs | yes | from `vlans-ports`; needs a manager login (28), otherwise unknown. Not sent to the controller on either path | **refused** on the lab unit (HTTP 400) with both test accounts, because the test host was an operator-level authorized manager; not yet read |
 | LAG membership | yes | yes (`trunk_group`); LACP mode from `lacp_status` | **needs a trunk** |
 | SFP identity and DOM | vendor, part, serial, DOM | new: serial, DOM, and the switch's `type` as the part; no vendor field is documented (29) | **needs a transceiver** |
 | Host name | yes | yes | yes |
@@ -136,6 +136,7 @@ Run with `lab -live-switch aos-s` or `run`.
   ```
 
   Not observed on a 2530: that YA/YB.16.x offers TLS 1.2 (the minimum this client accepts), and which key exchange it offers. Go's TLS client no longer offers RSA key exchange by default; if the switch has nothing else, the handshake fails before any credential is sent, and that is a finding to report, not something to work around by hand. Plain HTTP is the switch's factory default and sends the password in clear text; it is refused unless `settings.allow_http: "true"` is set, which is for an isolated lab only.
+- **Authorized managers.** If the switch has an `ip authorized-managers ... access operator` entry that covers the service's address, every session from that address is held to operator level whatever the account: writes and manager-only reads (`vlans-ports`) are answered HTTP 400 with an HTML page saying "Access is unauthorized.", while the login and ordinary reads work (seen on a 2530, YA.16.11, 2026-12-09/10, docs/11). The entry has to say `access manager` for those.
 - **Sessions.** The service logs `aos-s: logged in` and `aos-s: logged out`. On YA.16.11 the switch has no command that lists REST sessions (`show rest-interface session` prints nothing); its event log records each login and logout of the account, and a session that ends on the idle timeout leaves no line (seen 2026-12-09, docs/11).
 - **On the switch.** `show rest-interface` must report `REST Operational Status : Up`. Nothing is configured on the switch by this project.
 

@@ -38,6 +38,8 @@ type fakeSwitch struct {
 	logouts  int
 	sawPass  bool            // the password appeared in a URL or header
 	denied   map[string]bool // resources this account may not read (403)
+	bad      map[string]bool // resources answered 400 with an HTML page, as a real 2530 did
+	gets     map[string]int
 }
 
 func newFake(t *testing.T) *fakeSwitch {
@@ -106,6 +108,15 @@ func (f *fakeSwitch) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if f.gets == nil {
+		f.gets = map[string]int{}
+	}
+	f.gets[path]++
+	if f.bad[path] {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte("<HTML><TITLE>400 Bad Request</TITLE><H1>Bad Request</H1>Access is unauthorized.<P></HTML>"))
 		return
 	}
 	if f.denied[path] {
@@ -673,5 +684,28 @@ func TestModularChassisLayoutAndSlots(t *testing.T) {
 	defer none.Close(t.Context())
 	if _, err := none.Identify(t.Context()); !errors.Is(err, ErrNoPorts) {
 		t.Fatalf("an empty slot: %v", err)
+	}
+}
+
+// Seen on a real 2530: vlans-ports answered 400 with an HTML page. The poll
+// goes on, the membership stays unknown, and the resource is asked for once.
+func TestAResourceAnswered400IsAskedOnceAndLeftUnknown(t *testing.T) {
+	f := newFake(t)
+	f.bad = map[string]bool{"vlans-ports": true}
+	r := f.reader(t)
+	defer r.Close(t.Context())
+	for range 3 {
+		snap, err := r.Fetch(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.Ports[0].NativeVLAN != 0 || snap.Ports[0].VLANMode != "" {
+			t.Fatalf("membership must be unknown: %+v", snap.Ports[0])
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gets["vlans-ports"] != 1 || f.methods[http.MethodPost] != 1 {
+		t.Fatalf("vlans-ports asked %d times, %d logins", f.gets["vlans-ports"], f.methods[http.MethodPost])
 	}
 }

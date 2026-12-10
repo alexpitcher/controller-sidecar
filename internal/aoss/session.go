@@ -266,9 +266,16 @@ func (s *Session) login(ctx context.Context) error {
 type StatusError struct {
 	Path   string
 	Status int
+	// Reply is the switch's own text for a refusal (bounded, one line; "" for a 404).
+	Reply string
 }
 
-func (e *StatusError) Error() string { return fmt.Sprintf("aoss: GET %s: HTTP %d", e.Path, e.Status) }
+func (e *StatusError) Error() string {
+	if e.Reply != "" {
+		return fmt.Sprintf("aoss: GET %s: HTTP %d: the switch said %q", e.Path, e.Status, e.Reply)
+	}
+	return fmt.Sprintf("aoss: GET %s: HTTP %d", e.Path, e.Status)
+}
 
 // Get issues GET /rest/<version>/<path>; path segments must already be
 // URL-escaped. A 401 or 403 causes exactly one new login and one retry; a
@@ -305,7 +312,11 @@ func (s *Session) Get(ctx context.Context, path string) ([]byte, error) {
 		return nil, &AccessError{Path: p, Status: status}
 	}
 	if status != http.StatusOK {
-		return nil, &StatusError{Path: p, Status: status}
+		se := &StatusError{Path: p, Status: status}
+		if status != http.StatusNotFound {
+			se.Reply = replyText(body)
+		}
+		return nil, se
 	}
 	return body, nil
 }

@@ -1245,3 +1245,30 @@ What this shows:
 
 Not observed: anything beyond 10 minutes per step (a DHCP renewal, a controller restart, a day); what happens if a persona reports the real address **before** the client record has gone, which is the first five minutes of any new install; whether the client records return if the declared MAC is ever removed; the controller's UI; way A, which was not run.
 
+
+### 2026-12-09: `aos-s` read-only parity run on the lab J9854A (controller side; console side still to come)
+
+Reported by the lab test session on 2026-12-10 from the files the run left (its connection dropped while collecting). Build `controller-sidecar 0.3.0-alpha.1+2d46349`, steps of `agent-inbox/open/2026-12-09-aos-s-2530-parity-run.md`. Read-only. The console reads taken at the same minute and the switch's login counts have not reached the tester, so nothing below is compared with the CLI yet.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| `probe-switch`, operator account and manager test account | **PASS, with a finding** | Both exit 0 with one login and one logout. **Both** log `GET vlans-ports: HTTP 400`: the VLAN membership resource is refused for the manager test account as well, with the status the port write got. Ports otherwise as before; no transceiver line (cages empty). |
+| 20 minute `lab` run, operator account, isolated controller | **PASS** | Adopted as `US24PRO`, CONNECTED 1169 s in one stretch, one login and one logout, the `vlans-ports` line once, no error from the switch. |
+| Controller record, linked port (24) | as rendered | up, 1000 full, autoneg true, byte counters and `rx_bytes-r`/`tx_bytes-r` present and non-zero, errors and tx drops 0, `poe_enable` true, `poe_good` false, no `poe_power` or `poe_voltage` (searching), `is_uplink` true, no `mac_table` (uplink). |
+| Controller record, unlinked port (1) and empty cage (25) | as rendered | up false, no `speed` or `full_duplex`, counters 0; the cage has no PoE keys and no `sfp_*` key. |
+| Controller record, device | as rendered | LLDP row on port 24 with `chassis_id`, `chassis_id_subtype: mac`, port id, description, name and management addresses; uplink port 24 from LLDP. `system-stats` empty and no PoE budget (the SNMP source was not in this build). **`uptime` shows the persona's own run time (589 s), not the switch's.** No native or tagged VLAN keys on ports. |
+| Powered device, access-port client, transceiver, trunk | **not observed** | No such hardware on the unit. |
+
+Findings:
+- `vlans-ports` is not readable with either account on this unit (HTTP 400). Together with the rejected write, this points at the test account not being treated as a manager by REST, or at REST authorization on the switch; the lab is checking. VLAN membership of a 2530 is therefore still unread on hardware.
+- When the switch's uptime is not read, the controller shows how long the persona has been running. That is how the emulator behaves for every source without an uptime; with the SNMP source it should show the switch's.
+- A 400 is not a 401 or 403, so that build asked for `vlans-ports` on every poll. The commit that records this asks once per run for a resource answered 400 as well, and prints the switch's text with a refused GET (not run on hardware).
+
+### 2026-12-10: cause of both HTTP 400s on the lab 2530: an operator-level authorized-managers entry for the test host
+
+Reported by the lab test session from the lab coordinator. Nothing was sent to the switch by this project for this entry.
+
+- The switch had an `ip authorized-managers` entry for the test host with `access operator`. It holds **every** session from that address to operator level, whatever account logs in. From a lab host listed with `access manager`, the same manager-group account gets manager-only GETs answered 200.
+- That explains both observations of 2026-12-09: the rejected `PUT ports/1` and `GET vlans-ports` refused for both accounts, each with HTTP 400 and the page "Access is unauthorized.". The request body and headers were not at fault; neither explanation offered in the earlier entry was the cause.
+- Console for the repeated port-name step: port 1's name empty before, during and after; running-config difference empty; the switch logged the two sessions and nothing for the refused write.
+- Next: the lab changes that entry to `access manager`; then the port-name step and the two probes are repeated. **Not yet run:** any write that succeeded, and `vlans-ports` on hardware.
