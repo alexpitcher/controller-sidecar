@@ -233,7 +233,8 @@ func New1820(t testing.TB) *Fake {
 //   - dot1qVlanFdbId rows carry a non-zero time mark, and the FDB id equals
 //     the VLAN id;
 //   - the LLDP local port table lists only ports with link, numbered by
-//     bridge port, some with a MAC address as their port id.
+//     bridge port, some with a MAC address as their port id;
+//   - the POWER-ETHERNET-MIB does not exist.
 //
 // Ports 20, 22 (100 Mbit/s) and 24 have link; port 14 is in VLAN 10.
 func NewV1910(t testing.TB) *Fake {
@@ -312,13 +313,28 @@ func NewV1910(t testing.TB) *Fake {
 		}
 		a.Str(fmt.Sprintf("1.0.8802.1.1.2.1.3.7.1.4.%d", x), name+" Interface")
 	}
-	// One neighbour, on local port 20. The owner's walk of the neighbour table
-	// has not been seen: this row is built from the MIB, numbered by bridge port
-	// as the owner's summary said the real rows are.
-	a.Int("1.0.8802.1.1.2.1.4.1.1.4.900.20.1", 4)
-	a.Bytes("1.0.8802.1.1.2.1.4.1.1.5.900.20.1", []byte{2, 0, 0, 0, 0, 0x41})
-	a.Int("1.0.8802.1.1.2.1.4.1.1.6.900.20.1", 5)
-	a.Str("1.0.8802.1.1.2.1.4.1.1.7.900.20.1", "eth0")
-	a.Str("1.0.8802.1.1.2.1.4.1.1.9.900.20.1", "neighbour-1")
+	// Three neighbours, in the forms the owner's walk showed: rows indexed by a
+	// large time mark that differs per row, the local port number (equal to the
+	// bridge port) and an index; two neighbours on one port. On port 20 the
+	// chassis id is a network address (address family 1, then four octets), the
+	// port id a local string, with one IPv4 management address whose index has
+	// a length before the address, and capabilities in a single octet. On port
+	// 24 one chassis id is a MAC address and one a local string, both with a
+	// MAC address as port id and a capability octet of zero.
+	rem := func(row string, csub int64, chassis []byte, psub int64, port []byte, name string, caps byte) {
+		a.Int("1.0.8802.1.1.2.1.4.1.1.4."+row, csub)
+		a.Bytes("1.0.8802.1.1.2.1.4.1.1.5."+row, chassis)
+		a.Int("1.0.8802.1.1.2.1.4.1.1.6."+row, psub)
+		a.Bytes("1.0.8802.1.1.2.1.4.1.1.7."+row, port)
+		a.Str("1.0.8802.1.1.2.1.4.1.1.8."+row, "a port")
+		a.Str("1.0.8802.1.1.2.1.4.1.1.9."+row, name)
+		a.Str("1.0.8802.1.1.2.1.4.1.1.10."+row, "a device")
+		a.Bytes("1.0.8802.1.1.2.1.4.1.1.11."+row, []byte{caps})
+		a.Bytes("1.0.8802.1.1.2.1.4.1.1.12."+row, []byte{caps})
+	}
+	rem("700000001.20.1", 5, []byte{1, 192, 0, 2, 9}, 7, []byte("port-a"), "neighbour-1", 0x24)
+	rem("700000002.24.1", 4, []byte{2, 0, 0, 0, 0, 0x41}, 3, []byte{2, 0, 0, 0, 0, 0x42}, "neighbour-2", 0)
+	rem("700000003.24.2", 7, []byte("local-id"), 3, []byte{2, 0, 0, 0, 0, 0x43}, "neighbour-2", 0)
+	a.Int("1.0.8802.1.1.2.1.4.2.1.3.700000001.20.1.1.4.192.0.2.9", 1)
 	return f
 }

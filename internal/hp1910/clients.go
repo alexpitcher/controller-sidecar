@@ -232,8 +232,8 @@ func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, bridge map
 		psub, _ := cols["portSub"][row].Number()
 		n := model.Neighbor{
 			Port:             port,
-			ChassisID:        lldpID(v.Bytes, csub == 4), // chassis id subtype macAddress(4)
-			PortID:           lldpID(cols["port"][row].Bytes, psub == 3),
+			ChassisID:        lldpID(v.Bytes, csub == 4, csub == 5), // chassis id subtypes macAddress(4), networkAddress(5)
+			PortID:           lldpID(cols["port"][row].Bytes, psub == 3, psub == 4),
 			Name:             cols["sysName"].text(row),
 			Description:      cols["sysDesc"].text(row),
 			PortDescription:  cols["portDesc"].text(row),
@@ -260,11 +260,16 @@ func (r *Reader) fetchNeighbors(ctx context.Context, ports []portRef, bridge map
 	return "", nil
 }
 
-// lldpID renders a chassis or port id: a MAC address in colon form, printable
-// text as it is, anything else as hex.
-func lldpID(b []byte, isMAC bool) string {
+// lldpID renders a chassis or port id: a MAC address in colon form, a network
+// address (one octet of IANA address family, then the address: 1 and four
+// octets for IPv4, 2 and sixteen for IPv6) as the address, printable text as
+// it is, anything else as hex.
+func lldpID(b []byte, isMAC, isNetAddr bool) string {
 	if isMAC && len(b) == 6 {
 		return net.HardwareAddr(b).String()
+	}
+	if isNetAddr && ((len(b) == 5 && b[0] == 1) || (len(b) == 17 && b[0] == 2)) {
+		return net.IP(b[1:]).String()
 	}
 	for _, c := range string(b) {
 		if !unicode.IsPrint(c) || c == unicode.ReplacementChar {

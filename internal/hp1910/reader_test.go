@@ -510,8 +510,27 @@ func TestReadsTheShapeOfARealV1910(t *testing.T) {
 	if m := snap.MACs[2]; m.Port != "GigabitEthernet1/0/24" || m.VLAN != 20 || m.MAC != "02:00:00:00:00:03" {
 		t.Errorf("the VLAN 20 address: %+v", m)
 	}
-	if !snap.NeighborsKnown || len(snap.Neighbors) != 1 || snap.Neighbors[0].Port != "GigabitEthernet1/0/20" || snap.Neighbors[0].Name != "neighbour-1" {
-		t.Errorf("neighbours: %+v", snap.Neighbors)
+	if !snap.NeighborsKnown || len(snap.Neighbors) != 3 {
+		t.Fatalf("neighbours known %v: %+v", snap.NeighborsKnown, snap.Neighbors)
+	}
+	// port 20: a chassis id that is a network address is reported as the address
+	n := snap.Neighbors[0]
+	if n.Port != "GigabitEthernet1/0/20" || n.ChassisIDSubtype != "networkAddress" || n.ChassisID != "192.0.2.9" || n.PortID != "port-a" || n.Name != "neighbour-1" {
+		t.Errorf("the neighbour on port 20: %+v", n)
+	}
+	if len(n.MgmtIPs) != 1 || n.MgmtIPs[0] != "192.0.2.9" || strings.Join(n.CapsEnabled, ",") != "bridge,telephone" {
+		t.Errorf("its address and capabilities: %v %v", n.MgmtIPs, n.CapsEnabled)
+	}
+	// port 24: two neighbours on one port, placed by bridge port number
+	m, l := snap.Neighbors[1], snap.Neighbors[2]
+	if m.ChassisIDSubtype != "macAddress" {
+		m, l = l, m
+	}
+	if m.Port != "GigabitEthernet1/0/24" || m.ChassisID != "02:00:00:00:00:41" || m.PortID != "02:00:00:00:00:42" || len(m.CapsEnabled) != 0 {
+		t.Errorf("the MAC-named neighbour on port 24: %+v", m)
+	}
+	if l.Port != "GigabitEthernet1/0/24" || l.ChassisIDSubtype != "local" || l.ChassisID != "local-id" || l.PortID != "02:00:00:00:00:43" {
+		t.Errorf("the locally named neighbour on port 24: %+v", l)
 	}
 	if f.NonReadPDUs() != 0 {
 		t.Fatal("something other than a read reached the switch")
@@ -559,6 +578,9 @@ func TestReplayOfAWalk(t *testing.T) {
 		if p.Description != "" {
 			labelled++
 		}
+	}
+	for _, n := range snap.Neighbors {
+		t.Logf("neighbour on %s: chassis %s %q, port %s %q, name %q, addresses %v, capabilities %v / %v", n.Port, n.ChassisIDSubtype, n.ChassisID, n.PortIDSubtype, n.PortID, n.Name, n.MgmtIPs, n.CapsSupported, n.CapsEnabled)
 	}
 	t.Logf("%s, %d ports (%d with link, %d labelled); MAC table known %v, %d addresses; neighbours known %v, %d; notes %v",
 		id.SKU, len(snap.Ports), up, labelled, snap.MACsKnown, len(snap.MACs), snap.NeighborsKnown, len(snap.Neighbors), r.Partial())

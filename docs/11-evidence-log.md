@@ -1688,3 +1688,29 @@ Built on it: the AOS-CX reader fills the model's PoE class from `power_classific
 | 2026-12-10 15:47-15:57Z | controller-driven run, phase B | 7 |
 
 So the line appears with applied REST writes on both paths and not with refused ones. That is consistent with the switch saving its startup configuration for each applied REST change; the lines were not matched to writes one by one, and **the startup configuration itself is still not observed** (docs/19 V32, the console check the lab has agreed to arrange).
+
+
+### 2026-12-10: a third party's SNMP read of a real HPE V1910-24G (JE006A), replayed through the reader: one fault found and fixed, one improvement; **nothing of this project has yet sent anything to a 1910**
+
+What this is. The owner of an HPE V1910-24G (label JE006A; `sysDescr` "HPE V1910-24G Switch Software Version 5.20, Release 1519P06") ran Stage A of docs/33 himself on 2026-12-09: net-snmp reads (`snmpwalk -On`) of the listed standard objects with a read-only community, scrubbed by his own assistant, and sent as 28 text files with a SHA-256 each. All 28 checksums were verified twice (by the session that received them and again here). The owner's assistant states that two LLDP chassis-id values its scrubber missed were replaced by hand before the checksum was taken. The files hold no MAC address other than placeholders, no real IP address, and no name; checked here before reading them. **The read is not in the repository and is not to be added** (maintainer, 2026-12-10). It is a third party's observation: the project did not run it and cannot repeat it.
+
+How it was used. The files were loaded into the fake SNMP agent (`snmptest.LoadWalk`) and the unchanged reader was run against it (`HP1910_WALK_DIR=<directory> go test ./internal/hp1910 -run TestReplayOfAWalk -v`), on the commit of this entry. 661 objects in the first 24 files; the reader sent 74 requests, none other than a read.
+
+| Item | Verdict | What the switch answered, and what the reader made of it |
+|---|---|---|
+| Product number | **PASS** | `entPhysicalModelName` is "JE006A" alone, on two rows (the chassis and a module). `sysDescr` carries no product number. Identified as JE006A, no PoE. |
+| Ports | **PASS** | ifIndex 1 to 28 are `GigabitEthernet1/0/1` to `1/0/28` (ifDescr and ifName identical), typed gigabitEthernet(117); ifIndex 29 `NULL0` (type 1) and 30 `Vlan-interface1` (type 136). 28 ports in that order, the last four as uplinks. **Whether that order is the front panel's is not confirmed by the owner.** |
+| Port type | fixed earlier | No port is typed ethernetCsmacd(6). The reader as first built would have found no port; fixed in `aa44c6d` from the owner's summary. |
+| Link, speed, duplex | **PASS** | Three ports up, one of them at 100 Mbit/s, all full duplex. A port without link answers ifHighSpeed 0, ifSpeed 1000000000 and duplex unknown(1); the reader gives it no speed and no duplex. |
+| Autonegotiation | **PASS** | `ifMauAutoNegAdminStatus` exists per port (index ifIndex.1), enabled on all 28. |
+| Counters | **PASS**, part | 64-bit byte counters and input errors read. Packet counts could not be checked: the pack did not ask for the multicast and broadcast columns. |
+| Port VLAN | **PASS** | `dot1qPvid` by bridge port; bridge port number equals ifIndex on this switch. One port in VLAN 10, the rest in VLAN 1. |
+| MAC table | **PASS** | `dot1qVlanFdbId` exists (4 VLANs; the index carries a non-zero time mark; the FDB id equals the VLAN id). All 32 forwarding entries placed on their ports with their VLANs, none skipped. |
+| Port descriptions | **FAIL, fixed** | An unlabelled port answers `"<interface name> Interface"` as ifAlias. The reader reported it as a label, so every port would have been named that way in UniFi. Now treated as no description (`352d970`). |
+| LLDP local ports | as allowed for | The table lists only the three ports with link, numbered like bridge ports, and names two of them by a MAC address and one by its interface name. The reader's match by name fails for the two and its bridge-port rule places them. |
+| LLDP neighbours | **PASS**, one improvement | Three rows on two ports (two neighbours on one port), indexed by a large time mark that differs per row. All three placed on the right ports with names, port ids and one IPv4 management address (the index has a length before the address). Chassis ids of three kinds: a MAC address, a local string, and a network address (address family, then four octets), which the reader printed as hex and now prints as the address. Capabilities are one octet. |
+| PoE | **PASS** | Both POWER-ETHERNET-MIB tables answer "No Such Object" on this non-PoE model; the reader does not ask for them on a JE006A. |
+
+What this does and does not establish. It shows that the reader understands what one real V1910-24G answers for the objects that were asked, from a recording. It is not a run on hardware: timing, the agent's behaviour under the reader's GetBulk requests, anything the pack did not ask for (packet counters, discards, output errors), and every PoE model are unobserved, as are the command-line reads and all writes. The made-up switch `hp1910test.NewV1910` reproduces the shape above with invented values, and `TestReadsTheShapeOfARealV1910` holds the reader to it.
+
+Still open with the owner: the front-panel order, and whether he agrees to Stage C (one run of `probe-switch` against the switch).
