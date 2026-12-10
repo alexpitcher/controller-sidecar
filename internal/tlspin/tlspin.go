@@ -97,9 +97,9 @@ func leafConfig(verify func(tls.ConnectionState) error) *tls.Config {
 }
 
 // Named is Config with the wording the controller client and the ArubaOS
-// connectors have always had (it was aoscx.PinnedTLS before issue #7): a
-// malformed fingerprint is reported without the peer's name, a refusal as
-// "<what>: ...".
+// connectors use (it was aoscx.PinnedTLS before issue #7): a malformed
+// fingerprint is reported without the peer's name, a refusal as "<what>: ...".
+// It names no vendor and no kind of device; what does.
 func Named(fp, what string) (*tls.Config, error) {
 	if _, err := Normalize(fp); err != nil {
 		return nil, err
@@ -116,9 +116,7 @@ func Named(fp, what string) (*tls.Config, error) {
 		case errors.Is(err, ErrMismatch):
 			return errors.New(what + ": certificate does not match the pinned fingerprint")
 		case errors.Is(err, ErrValidity):
-			// Wording kept exactly as it was in internal/aoscx: the move is not
-			// a change of behaviour.
-			return errors.New(what + ": aoscx: pinned switch certificate is outside its validity period")
+			return errors.New(what + ": pinned certificate is outside its validity period")
 		default:
 			return err
 		}

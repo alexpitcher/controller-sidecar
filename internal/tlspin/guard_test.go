@@ -1,10 +1,14 @@
 package tlspin
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // InsecureSkipVerify is allowed in exactly one file, and only next to the pin check.
@@ -36,8 +40,8 @@ func TestInsecureSkipVerifyOnlyHere(t *testing.T) {
 	}
 }
 
-// Named words each refusal for its peer exactly as before the move out of
-// internal/aoscx.
+// Named words each refusal for the peer it is given and names no vendor: the
+// AOS-CX wording lives only in internal/aoscx/pin.go.
 func TestNamedWordsTheRefusals(t *testing.T) {
 	cfg, err := Named(strings.Repeat("cd", 32), "controller API")
 	if err != nil {
@@ -49,6 +53,26 @@ func TestNamedWordsTheRefusals(t *testing.T) {
 	err = cfg.VerifyConnection(tls.ConnectionState{})
 	if err == nil || err.Error() != "controller API: presented no certificate" {
 		t.Fatalf("no certificate: %v", err)
+	}
+	raw := []byte("not a real certificate; only its hash and dates are read")
+	sum := sha256.Sum256(raw)
+	expired := &x509.Certificate{Raw: raw, NotBefore: time.Unix(0, 0), NotAfter: time.Unix(1, 0)}
+	other := &x509.Certificate{Raw: []byte("another"), NotAfter: time.Now().Add(time.Hour)}
+	cfg, err = Named(hex.EncodeToString(sum[:]), "controller API")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for want, cs := range map[string]tls.ConnectionState{
+		"controller API: pinned certificate is outside its validity period": {PeerCertificates: []*x509.Certificate{expired}},
+		"controller API: certificate does not match the pinned fingerprint": {PeerCertificates: []*x509.Certificate{other}},
+	} {
+		err := cfg.VerifyConnection(cs)
+		if err == nil || err.Error() != want {
+			t.Errorf("got %v, want %q", err, want)
+		}
+		if err != nil && (strings.Contains(err.Error(), "aoscx") || strings.Contains(err.Error(), "switch")) {
+			t.Errorf("%q names a vendor or a kind of device the peer may not be", err)
+		}
 	}
 	if _, err := Named("zz", "x"); err == nil || strings.HasPrefix(err.Error(), "x") {
 		t.Errorf("a malformed fingerprint must be refused, without the peer's name: %v", err)
