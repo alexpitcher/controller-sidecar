@@ -9,9 +9,31 @@ import (
 	"testing"
 )
 
+// gitRedirects are the variables that point git at a repository other than the
+// one in the working directory. Git sets several of them for whatever it runs
+// (a hook, `git rebase -x`), and a test that inherits them commits its scratch
+// files into the caller's repository instead of its own: on 2026-12-10
+// `git rebase -x 'make ci'` put these tests' "seed" commits on the detached
+// HEAD of a worktree of this project.
+var gitRedirects = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+	"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX"}
+
+// isolateGit removes gitRedirects from the environment until the test ends, so
+// every git call, the test's and the scanner's, sees only the scratch directory.
+func isolateGit(t *testing.T) {
+	t.Helper()
+	for _, k := range gitRedirects {
+		if v, ok := os.LookupEnv(k); ok {
+			os.Unsetenv(k)
+			t.Cleanup(func() { os.Setenv(k, v) })
+		}
+	}
+}
+
 // inRepo runs fn inside a fresh git repository seeded with files.
 func inRepo(t *testing.T, files map[string]string, fn func(run func(args ...string) (string, error), dir string)) {
 	t.Helper()
+	isolateGit(t)
 	dir := t.TempDir()
 	wd, _ := os.Getwd()
 	if err := os.Chdir(dir); err != nil {
@@ -144,4 +166,26 @@ func TestUntrackedDenylistIsNotScannedAsAFinding(t *testing.T) {
 			t.Fatalf("the denylist file itself must be skipped: %v\n%s", err, out)
 		}
 	})
+}
+
+// A caller that points git at its own repository (git does, for a hook or a
+// rebase exec) must not receive the scratch commits.
+func TestScanTestsLeaveTheCallersRepositoryAlone(t *testing.T) {
+	isolateGit(t)
+	callers := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", callers).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	t.Setenv("GIT_DIR", filepath.Join(callers, ".git"))
+	t.Setenv("GIT_WORK_TREE", callers)
+	inRepo(t, map[string]string{"a.txt": "nothing here"}, func(run func(...string) (string, error), _ string) {
+		if out, err := run(); err != nil || !strings.Contains(out, "identifier scan clean: 1 files") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	})
+	c := exec.Command("git", "-C", callers, "rev-parse", "--verify", "-q", "HEAD")
+	c.Env = append(os.Environ(), "GIT_DIR="+filepath.Join(callers, ".git"))
+	if out, err := c.CombinedOutput(); err == nil {
+		t.Fatalf("the caller's repository received a commit: %s", out)
+	}
 }
