@@ -117,6 +117,14 @@ telemetry:
   # Not observed on any controller. Sent only while the switch persona sees
   # the access point on a port.
   # ap_device_mac: true
+  # When a persona reports its device's real address (issue #3). "safe", the
+  # default: a placeholder first, the real address once the persona has been
+  # connected with the real device's MAC attached to it (personas.<role>.identity:
+  # device, or uplink_chassis_mac / ap_device_mac above) for 15 minutes; a
+  # persona with none of those keeps the placeholder. "always": from the start,
+  # only for a controller that cannot see the real devices. "never".
+  # real_address: safe
+  # real_address_hold_minutes: 15
   # Off by default since issue #3: report the address Mist has for the access
   # point, and follow it, instead of service.ap_ip. On a controller that also
   # sees the real access point as a client this raised a high-severity

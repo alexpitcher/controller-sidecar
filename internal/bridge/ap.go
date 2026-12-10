@@ -41,6 +41,12 @@ type AP struct {
 	// access point instead of IP. Off: IP is reported whatever the source says
 	// (issue #3: the source's address raised an alarm on a production controller).
 	FollowAddress bool
+	// Gate, when set, decides whether the real address is reported or the gate's
+	// placeholder (issue #3). IdentityDevice: the persona's MAC is the real
+	// access point's own.
+	Gate           *AddressGate
+	IdentityDevice bool
+	held           bool
 	// DeviceMAC, when set, is the real access point's MAC, listed as a second
 	// interface (eth1) next to the persona's own: way B of docs/34. The
 	// persona's identity stays virtual. Not observed on any controller.
@@ -126,7 +132,7 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 	if !res.Stale && res.VAPs != nil {
 		a.vaps.apply(res.VAPs)
 	}
-	if prev, _ := a.Address(); a.FollowAddress && !res.Stale && snap.IP != "" && (snap.IP != prev || a.liveIP == "") {
+	if prev := a.realAddress(); a.FollowAddress && !res.Stale && snap.IP != "" && (snap.IP != prev || a.liveIP == "") {
 		first := a.liveIP == ""
 		a.addrMu.Lock()
 		a.liveIP = snap.IP
@@ -134,6 +140,20 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 		if a.OnAddress != nil {
 			a.OnAddress(first, snap.IP != a.IP)
 		}
+	}
+	// The uplink tables are built first: an inform that declares the real MAC
+	// starts the gate's clock, and the address follows the gate's answer.
+	extra := a.uplinkTables(snap, res.Stale)
+	joined := a.IdentityDevice
+	if ift, _ := extra["if_table"].([]map[string]any); len(ift) > 1 {
+		joined = true
+	}
+	held := !a.Gate.Allow(now, joined)
+	a.addrMu.Lock()
+	a.held = held
+	a.addrMu.Unlock()
+	if ift, _ := extra["if_table"].([]map[string]any); len(ift) > 0 {
+		ift[0]["ip"] = a.address()
 	}
 	t := inform.Telemetry{Ports: res.Ports, Radios: res.Radios, RadioStats: res.RadioStats, VAPs: res.VAPs, IP: a.address()}
 	if !res.Stale {
@@ -150,7 +170,7 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 		}
 		t.System = o
 	}
-	if extra := a.uplinkTables(snap, res.Stale); extra != nil {
+	if extra != nil {
 		t.Extra = extra
 	}
 	if !res.Stale {
@@ -196,11 +216,25 @@ func (a *AP) address() string {
 	return ip
 }
 
+// realAddress is the access point's own address as far as known: the source's
+// when followed and reported, else the configured one.
+func (a *AP) realAddress() string {
+	a.addrMu.Lock()
+	defer a.addrMu.Unlock()
+	if a.liveIP != "" {
+		return a.liveIP
+	}
+	return a.IP
+}
+
 // Address is what the AP reports as its own now, and whether the source reported
 // it (false: the configured one). Safe to call from another goroutine.
 func (a *AP) Address() (ip string, fromSource bool) {
 	a.addrMu.Lock()
 	defer a.addrMu.Unlock()
+	if a.held {
+		return a.Gate.Placeholder, false
+	}
 	if a.liveIP != "" {
 		return a.liveIP, true
 	}

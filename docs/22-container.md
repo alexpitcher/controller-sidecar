@@ -47,7 +47,7 @@ The service reads these at every start, discovers the rest (the switch's REST ve
 | `SIDECAR_SWITCH_USER` | no | Default `monitor`. A write mode needs a user that may write. |
 | `SIDECAR_SWITCH_PASSWORD` or `SIDECAR_SWITCH_PASSWORD_FILE` | with a switch | The password, or a file whose first line is the password. |
 | `SIDECAR_SWITCH_CERT_SHA256` | with a switch, after the first start | SHA-256 fingerprint of the switch's certificate. Empty: the service fetches the certificate, prints its subject and fingerprint, and stops. Certificate checking is never switched off. |
-| `SIDECAR_SWITCH_IP` | only if the host is a name | IP address the switch shows in UniFi. It is not read from the switch; `doctor` prints it and warns when it is a documentation address. |
+| `SIDECAR_SWITCH_IP` | only if the host is a name | The switch's real IP address. UniFi shows a placeholder instead until that address is safe to show, which with the container's settings today is never (see "Addresses" below). It is not read from the switch. |
 | `SIDECAR_SWITCH_API_VERSION` | no | REST version, for example `v10.13`. Default: asked from the switch. |
 | `SIDECAR_UPLINK_PORTS` | no | Real ports facing the gateway, for example `1/1/25,1/1/26`: reported as uplinks and never written. Needed for writes when the host is not on a network the switch carries. |
 | `SIDECAR_WRITE_MODE` | no | `read-only` (default), `dry-run` (logs what it would write) or `live` (writes to the real devices). Without a switch a write mode needs `SIDECAR_MANAGE_AP=true`. |
@@ -57,7 +57,7 @@ The service reads these at every start, discovers the rest (the switch's REST ve
 | `SIDECAR_MIST_AP_MAC` | with a token | MAC address of the access point. |
 | `SIDECAR_MIST_HOST` | no | Your Mist cloud's API host, for example `api.eu.mist.com`. Default `api.mist.com`. Only official Mist hosts are accepted. |
 | `SIDECAR_MIST_SITE_ID` | no | The AP's site. Default: every site the token can see is searched. |
-| `SIDECAR_MIST_AP_IP` | no | The address the AP persona shows. Default: the one Mist reports when the container starts. Following Mist's address while running is off by default and has no variable yet (config file: `telemetry.ap_address_from_source`). Showing the access point's real address can raise a "Device IP Address Conflict" alarm on a controller that also sees the real access point as a client (issue #3). |
+| `SIDECAR_MIST_AP_IP` | no | The access point's real IP address. Default: the one Mist reports when the container starts. UniFi shows a placeholder instead, as for the switch (see "Addresses" below). |
 | `SIDECAR_UNIFI_API_KEY` or `SIDECAR_UNIFI_API_KEY_FILE`, `SIDECAR_CONTROLLER_CERT_SHA256` | no | Production only: lets the service give the two devices their real hostnames in UniFi. The fingerprint works like the switch's. |
 
 **Secrets.** A value in `environment:` is visible to anyone who can run `docker inspect` on the host, and to anyone who can read the Compose file. To avoid that, use the `_FILE` form with a Compose secret:
@@ -106,3 +106,7 @@ Verified with a config file written by `setup`, before environment configuration
 Published image (2026-12-08): `ghcr.io/alexpitcher/controller-sidecar:0.1.0`, built from the v0.1.0 tag, was pulled without credentials, `version` printed 0.1.0 on amd64 and arm64, and `docker manifest inspect` listed both. Everything in the paragraph above was run with a locally built image, not the published one.
 Environment configuration (0.2.0-alpha.1, commit `33d0286`), lab tester 2026-12-09 on Docker 29.1.3 with a lab-owned CX (REST v10.17), an AP45 and the isolated 11.1.61 controller, read-only: the fingerprint refusal (value equal to the switch's own certificate), start with the fingerprint set, the AP found without a site id, both devices adopted and `healthy`, `doctor` without `-config`, `bundle`, the same identity across `restart`, a wrong password (no secret in the log, all REST sessions still free) and an access point with no switch (one AP device, no switch device, adopts, `healthy`). Details and the defects it found are in `docs/11-evidence-log.md`. The fixes made afterwards (stop during the password retry, `bundle -o -`, address masking, secrets removed after refused settings) are covered by tests only.
 Still owed: the published image; production mode and the write modes from an environment-configured container; a switch with a login-attempt limit; adoption by clicking in the UI (the lab adopted through the API).
+
+## Addresses
+
+UniFi shows a placeholder address (in `192.0.2.0/24` for the switch, `198.51.100.0/24` for the access point) for both devices, not their real ones. This is on purpose (issue #3): a controller that also sees the real device as a client treats a persona with the same address as a second device on that address and raises a high-severity "Device IP Address Conflict" alarm. The real address is shown only once the real device's MAC has been attached to the persona for 15 minutes, and the settings that attach it (`docs/34-device-identity.md`) have no `SIDECAR_*` variable yet: they need a config file. `doctor` reports which address each persona shows and why.

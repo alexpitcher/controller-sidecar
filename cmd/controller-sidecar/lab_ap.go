@@ -329,11 +329,15 @@ type apHandles struct {
 	maxAge time.Duration                   // effective freshness limit (>= 3 poll intervals when polling)
 	// address is what the AP persona reports as its own now, and whether its source reported it
 	address func() (string, bool)
+	// addressStatus: "real", or why a placeholder is reported (bridge.AddressGate.Status)
+	addressStatus func() string
 }
 
 // attach adds the E7 to e and wires its telemetry.
 func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o labOpts) (*apHandles, error) {
-	if err := e.Add(emu.DeviceSpec{MAC: p.mac, Model: p.modelID, IP: p.ip, Name: "controller-sidecar-ap", ResyncOnStart: cfg.LabOwned.APReconcileBaseline || cfg.Production()}); err != nil {
+	_, apDevice := cfg.APDeviceMAC()
+	gate := newAddressGate(cfg, e, "ap", p.mac, p.ip, o.StateDir, apDevice || (cfg.Telemetry.APDeviceMAC && p.peer != nil))
+	if err := e.Add(emu.DeviceSpec{MAC: p.mac, Model: p.modelID, IP: startAddress(gate, p.ip), Name: "controller-sidecar-ap", ResyncOnStart: cfg.LabOwned.APReconcileBaseline || cfg.Production()}); err != nil {
 		return nil, err
 	}
 	snapshot := p.replayed
@@ -427,7 +431,7 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 	tel := &bridge.AP{
 		Snapshot: snapshot, Layout: emu.APLayout(p.persona), MaxAge: h.maxAge, Peer: p.peer, IP: p.ip,
 		Options: render.APOptions{VAPs: !o.NoVAP}, WLANIDs: startWLANIDs(ctx, cfg),
-		AssocStatePath: assocStatePath(o.StateDir, p.mac), DeviceMAC: deviceIface, FollowAddress: cfg.Telemetry.APAddressFromSource,
+		AssocStatePath: assocStatePath(o.StateDir, p.mac), DeviceMAC: deviceIface, Gate: gate, IdentityDevice: apDevice, FollowAddress: cfg.Telemetry.APAddressFromSource,
 		OnStale: func(stale bool, age time.Duration) {
 			log.Printf("ap telemetry stale=%v (snapshot age %s)", stale, age.Round(time.Second))
 		},
@@ -447,7 +451,7 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 			}
 		},
 	}
-	h.address = tel.Address
+	h.address, h.addressStatus = tel.Address, gate.Status
 	if err := e.SetTelemetry(p.mac, tel); err != nil {
 		h.stop()
 		return nil, err

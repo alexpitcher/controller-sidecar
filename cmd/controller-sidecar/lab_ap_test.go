@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/emu"
 )
 
 const mistDir = "../../testdata/mist"
@@ -132,6 +133,14 @@ func TestLabBothDevicesAdoptAndReportObservedState(t *testing.T) {
 	sw := mini.latestModel("USWF001")
 	if sw == nil || len(sw["port_table"].([]any)) != 29 {
 		t.Fatalf("the EAV must also be informing alongside the E7")
+	}
+	// Issue #3: adopted personas given real-looking addresses (10.0.0.9, 10.0.0.10)
+	// report placeholders: nothing here attaches the real MACs to them.
+	for name, dev := range map[string]map[string]any{"switch": sw, "access point": ap} {
+		ip, _ := dev["ip"].(string)
+		if !config.IsDocumentationIP(ip) {
+			t.Errorf("the %s persona reports %q with the default settings", name, ip)
+		}
 	}
 }
 
@@ -269,5 +278,31 @@ func TestDeviceIdentityNeedsAnAckInProduction(t *testing.T) {
 	// The ack changes nothing for a virtual identity: a vendor MAC is still refused.
 	if _, err := personaMAC("switch", "-mac", dev, "", "", false, true, true); err == nil || !strings.Contains(err.Error(), "locally administered") {
 		t.Fatalf("want a refusal, got %v", err)
+	}
+}
+
+// Issue #3: with the defaults, a persona given its device's real address starts
+// on a placeholder; "always" is the old behaviour; a configured placeholder is kept.
+func TestStartAddressWithTheDefaultsIsNeverTheRealOne(t *testing.T) {
+	cfg, err := config.Load("../../config.lab.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := emu.New("http://127.0.0.1:1/inform")
+	for _, role := range []string{"switch", "ap"} {
+		g := newAddressGate(cfg, e, role, "02:00:00:aa:00:07", "10.0.0.9", "", false)
+		if got := startAddress(g, "10.0.0.9"); got == "10.0.0.9" || !config.IsDocumentationIP(got) {
+			t.Errorf("%s starts on %q", role, got)
+		}
+		if g.Allow(time.Now().Add(24*time.Hour), true) {
+			t.Errorf("%s: a persona the controller has not adopted reports no real address", role)
+		}
+	}
+	if g := newAddressGate(cfg, e, "switch", "02:00:00:aa:00:07", "192.0.2.50", "", false); g.Placeholder != "192.0.2.50" {
+		t.Errorf("a configured documentation address is the placeholder, got %q", g.Placeholder)
+	}
+	cfg.Telemetry.RealAddress = "always"
+	if got := startAddress(newAddressGate(cfg, e, "switch", "02:00:00:aa:00:07", "10.0.0.9", "", false), "10.0.0.9"); got != "10.0.0.9" {
+		t.Errorf("always: %q", got)
 	}
 }

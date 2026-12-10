@@ -65,6 +65,19 @@ personas:
 
 Which MAC to give for a switch: the one its upstream device hears as the LLDP chassis id (issue #1) and the one that owns its management address in the controller's client list (issue #3). On a switch managed in-band these are usually the same; on one managed through a separate management port they may differ, and then one persona MAC cannot satisfy both. Not observed.
 
+## When the real address is reported
+
+Attaching the real MAC to the persona is not enough by itself: the controller's client record for the real device stays for a while (315 s and 375 s on the home bed), and a persona reporting the real address in that time is exactly the two-records-one-address state that raised the alarm at 154 s. So the address is gated (`internal/bridge/addressgate.go`, `telemetry.real_address`, default `safe`):
+
+- A persona reports a **placeholder** (a documentation address; the configured one if that already is one) until it has been in the controller's connected state, with the real MAC attached, for `telemetry.real_address_hold_minutes` (default 15). Then it reports the real address.
+- "Attached" means: the identity is the device's MAC (way A), or an inform has carried the declared MAC (way B).
+- A persona with neither never reports the real address. This is the state of every install made by `setup` or the container today, so their defaults cannot raise the alarm.
+- The clock survives a restart (a file in the state directory) and restarts when the persona leaves the connected state: a forgotten and re-adopted persona has lost what the controller attached to it.
+
+**Why time and not a condition.** The right condition is "the controller no longer lists the real MAC as a client", and the service cannot see that: it speaks the inform protocol, and the controller API is configured only in production installs that chose to give a key. Fifteen minutes is about three times the longest wait observed. It rests on two observations on one controller version; if the controller's ageing is longer elsewhere, the alarm can still appear, and the setting is there to raise. Reading the client list when an API key is configured would be the better gate and is not built.
+
+Not observed on any controller: the gate itself.
+
 ## Migration and rollback for way A (outline, not built)
 
 The adoption state is one file per MAC (`<state-dir>/adoption/<mac>.json`), so a changed identity starts unadopted and leaves the old file in place.
