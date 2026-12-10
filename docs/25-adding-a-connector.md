@@ -13,8 +13,11 @@
 
 1. Create `internal/<vendor>` implementing `connector.SwitchReader` and/or `connector.APReader` (`internal/connector/connector.go`). Rules: read only; return only `internal/model` types; never fabricate a value (unreadable = unavailable); fail with an error and no snapshot; `Close` is safe twice.
 2. Write a test that calls `conformance.RunSwitch` / `conformance.RunAP` against a fake of the device (see `internal/mist/reader_test.go`, `internal/aoscx/reader_test.go`). Passing it is the entry ticket.
-3. Register it in `cmd/controller-sidecar/connectors.go`: `connector.RegisterSwitch("<type>", factory)`.
+3. Register it in `cmd/controller-sidecar/connectors.go`: `connector.RegisterSwitch("<type>", factory)`, and add the package name to `vendorPackages` in `internal/connector/boundary_test.go` (the test fails until it is there).
 4. Add SKU/model rows (above) so a persona can be chosen.
+
+The import boundary (issue #7): a vendor package may import the neutral packages (`internal/connector`, `internal/model`, `internal/safety`, `internal/tlspin` for a pinned certificate, `internal/snmpv2c`), never another vendor; and no other package under `internal/` may import a vendor. What two vendors share goes in a neutral package. `internal/connector/boundary_test.go` fails `make ci` otherwise; the few test-file exceptions are listed in it with their reasons.
+
 5. A user selects it with one `sources.devices` entry of that type (see below) and runs `lab -live-switch <type>` or `run`. No edit to `lab.go`, `writeguard`, `render` or `bridge`. An access point connector is selected the same way with `lab -with-ap -live-ap <type>` or `run`; its persona is chosen from the model `Identify` returns.
 
 ### The device entry a connector receives
