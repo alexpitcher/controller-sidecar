@@ -416,6 +416,22 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	if ctx.Err() != nil {
 		return model.SwitchSnapshot{}, ctx.Err()
 	}
+	// trunk groups, from the members' own trunk_group; a group with no link
+	// or no learned address is still listed
+	groups := map[string]int{}
+	for _, p := range snap.Ports {
+		if p.LAG == "" {
+			continue
+		}
+		i, ok := groups[p.LAG]
+		if !ok {
+			i = len(snap.Aggregates)
+			groups[p.LAG] = i
+			snap.Aggregates = append(snap.Aggregates, model.Aggregate{Name: p.LAG})
+		}
+		snap.Aggregates[i].Members = append(snap.Aggregates[i].Members, p.NativeID)
+	}
+	sort.Slice(snap.Aggregates, func(i, j int) bool { return snap.Aggregates[i].Name < snap.Aggregates[j].Name })
 	if r.Clients {
 		notes = append(notes, r.clients(ctx, layout, &snap)...)
 		if ctx.Err() != nil {
@@ -443,6 +459,10 @@ func (r *Reader) clients(ctx context.Context, layout []model.PortSpec, snap *mod
 	for _, p := range layout {
 		inLayout[p.NativeID] = true
 	}
+	groups := map[string]int{}
+	for i, a := range snap.Aggregates {
+		groups[a.Name] = i
+	}
 	var notes []string
 	var mt macTableReply
 	if err := r.optional(ctx, "", "mac-table", &mt); err != nil {
@@ -456,8 +476,9 @@ func (r *Reader) clients(ctx context.Context, layout []model.PortSpec, snap *mod
 				notes = append(notes, fmt.Sprintf("MAC table has %d rows, reading the first %d", len(mt.Entries), maxMACRows))
 				break
 			}
-			if !inLayout[e.PortID] {
-				other++ // learned on a trunk group or another logical port
+			agg, isAgg := groups[e.PortID]
+			if !inLayout[e.PortID] && !isAgg {
+				other++ // a port not shown, or a logical port that is no trunk group of a shown port
 				continue
 			}
 			mac, ok := model.NormalizeMAC(strings.NewReplacer("-", "", " ", "", ":", "").Replace(e.MAC))
@@ -465,11 +486,17 @@ func (r *Reader) clients(ctx context.Context, layout []model.PortSpec, snap *mod
 				bad++
 				continue
 			}
+			if isAgg {
+				// assumed, not seen on a switch: the row names the trunk group as its port
+				snap.Aggregates[agg].MACs = append(snap.Aggregates[agg].MACs, model.MACEntry{Port: e.PortID, MAC: mac, VLAN: e.VLAN})
+				continue
+			}
 			snap.MACs = append(snap.MACs, model.MACEntry{Port: e.PortID, MAC: mac, VLAN: e.VLAN})
 		}
 		snap.MACsKnown = true
+		snap.AggregateMACsKnown = true
 		if other > 0 || bad > 0 {
-			notes = append(notes, fmt.Sprintf("MAC table: %d row(s) on ports this persona does not show (trunk groups, or line cards left out by settings.slots) and %d unreadable address(es) left out", other, bad))
+			notes = append(notes, fmt.Sprintf("MAC table: %d row(s) on ports this persona does not show (line cards left out by settings.slots, or logical ports) and %d unreadable address(es) left out", other, bad))
 		}
 	}
 	var lr lldpReply

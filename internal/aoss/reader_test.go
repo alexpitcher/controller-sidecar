@@ -816,3 +816,43 @@ func TestChassisPoEComesFromTheLineCards(t *testing.T) {
 		_ = r.Close(t.Context())
 	}
 }
+
+// A trunk group is listed with its members even with nothing learned on it,
+// and an address the MAC table reports on the group goes to the group, never
+// to a member port. That the table names the group as port_id is an assumption.
+func TestTrunkGroupsBecomeAggregates(t *testing.T) {
+	f := newFake(t)
+	f.set(t, "ports", func(m map[string]any) {
+		for _, e := range m["port_element"].([]any) {
+			p := e.(map[string]any)
+			switch p["id"] {
+			case "3", "4":
+				p["trunk_group"] = "Trk1"
+			case "7":
+				p["trunk_group"] = "Trk2"
+			}
+		}
+	})
+	f.set(t, "mac-table", func(m map[string]any) {
+		m["mac_table_entry_element"] = []any{
+			map[string]any{"mac_address": "02005e-000009", "port_id": "Trk1", "vlan_id": 1},
+			map[string]any{"mac_address": "02005e-00000a", "port_id": "Trk9", "vlan_id": 1},
+		}
+	})
+	r := f.reader(t)
+	defer r.Close(t.Context())
+	snap, err := r.Fetch(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snap.AggregateMACsKnown || len(snap.Aggregates) != 2 || len(snap.MACs) != 0 {
+		t.Fatalf("%+v macs=%v", snap.Aggregates, snap.MACs)
+	}
+	a, b := snap.Aggregates[0], snap.Aggregates[1]
+	if a.Name != "Trk1" || strings.Join(a.Members, ",") != "3,4,26" || len(a.MACs) != 1 || a.MACs[0].Port != "Trk1" {
+		t.Errorf("Trk1: %+v", a)
+	}
+	if b.Name != "Trk2" || strings.Join(b.Members, ",") != "7" || len(b.MACs) != 0 {
+		t.Errorf("Trk2: %+v", b)
+	}
+}
