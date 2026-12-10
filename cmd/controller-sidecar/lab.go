@@ -23,7 +23,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/apintent"
 	"github.com/alexpitcher/controller-sidecar/internal/bridge"
 	"github.com/alexpitcher/controller-sidecar/internal/capture"
@@ -152,7 +151,7 @@ type labPlan struct {
 	pm       *render.PortMap
 	layout   []model.PortSpec            // the switch's ports: derived from the device, or the 24SR10 default for a named persona
 	snapshot func() model.SwitchSnapshot // fixture replay; nil when live
-	session  *aoscx.Session              // live AOS-CX; nil when replaying
+	session  *cxSession                  // live AOS-CX; nil when replaying
 	reader   connector.SwitchReader      // a registered connector other than AOS-CX / Mist; read-only
 	ap       *apPlan                     // nil unless -with-ap
 	hv       []*hvPlan                   // personas.hypervisors: read-only personas below switch ports
@@ -248,7 +247,7 @@ func planLab(o labOpts) (*labPlan, error) {
 		autoPM      *render.PortMap
 		autoPersona unifi.Persona
 		autoLayout  []model.PortSpec
-		earlySess   *aoscx.Session
+		earlySess   *cxSession
 	)
 	var connReader connector.SwitchReader
 	switch {
@@ -337,7 +336,7 @@ func planLab(o labOpts) (*labPlan, error) {
 
 	plan := &labPlan{cfg: cfg, persona: persona, modelID: modelID, mac: mac, pm: pm, layout: autoLayout, session: earlySess, reader: connReader}
 	if plan.layout == nil {
-		plan.layout = aoscx.Layout24SR10()
+		plan.layout = cxDefaultLayout()
 	}
 	if o.LiveMistSwitch { // the AP half builds its own client unless this one exists (then they share one budget)
 		if plan.mist = o.mistOverride; plan.mist == nil {
@@ -406,7 +405,7 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 	if err != nil {
 		return nil, err
 	}
-	var raw aoscx.RawObservation
+	var raw cxFixture
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return nil, fmt.Errorf("fixture: %w", err)
 	}
@@ -428,7 +427,7 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 		}
 	}
 	plan.snapshot = func() model.SwitchSnapshot {
-		snap := aoscx.Normalize(raw, plan.layout, "fixture-replay:"+o.FixturePath, "synthetic fixture replayed as live", time.Now()).Snapshot
+		snap := cxFixtureSnapshot(raw, plan.layout, "fixture-replay:"+o.FixturePath, "synthetic fixture replayed as live", time.Now())
 		if o.ClientsFixture != "" {
 			snap.MACs, snap.MACsKnown, snap.Neighbors, snap.NeighborsKnown = clients.MACs, true, clients.Neighbors, true
 			snap.Aggregates, snap.AggregateMACsKnown = clients.Aggregates, true
@@ -720,7 +719,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			interval = o.pollInterval
 		}
 		swMaxAge = effectiveMaxAge(o.MaxAge, interval)
-		reader := &aoscx.Reader{S: plan.session, Layout: plan.layout, Clients: clientsOn, Source: "aoscx-live"}
+		reader := cxLiveReader(plan.session, plan.layout, clientsOn)
 		var poll *poller.Poller[model.SwitchSnapshot]
 		var stopPoll func()
 		snapshot, poll, stopPoll = startSwitchPoll(ctx, reg, "aoscx", "aoscx-live", reader, interval, swMaxAge)
@@ -1056,73 +1055,6 @@ func checkControllerBoundary(informURL string, production []string, ackPublic bo
 		}
 	}
 	return nil
-}
-
-// autoSwitch picks the switch persona and its port map from the device itself:
-// live AOS-CX is asked for its interfaces, a fixture replay reads them from the
-// fixture. A switch seen only through Mist cannot be derived (it carries no
-// per-port capability here), so it needs a named persona.
-func autoSwitch(o labOpts, cfg *config.Config) (unifi.Persona, *render.PortMap, []model.PortSpec, *aoscx.Session, error) {
-	var ifaces map[string]aoscx.Interface
-	var sess *aoscx.Session
-	switch {
-	case o.LiveAOSCX:
-		s, err := newAOSCXSession(cfg)
-		if err != nil {
-			return unifi.Persona{}, nil, nil, nil, err
-		}
-		// A switch that is briefly unreachable, or whose REST sessions are used up
-		// (a killed service leaves them open), must not crash-loop the service:
-		// keep trying, with a growing wait, for up to ten minutes.
-		var rerr error
-		for wait, deadline := 15*time.Second, time.Now().Add(10*time.Minute); ; wait = min(wait*2, 2*time.Minute) {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			ifaces, rerr = s.FetchInterfaces(ctx)
-			cancel()
-			if rerr == nil {
-				break
-			}
-			if time.Now().Add(wait).After(deadline) {
-				return unifi.Persona{}, nil, nil, nil, fmt.Errorf("reading the switch's ports to choose a persona (gave up after 10 minutes): %w", rerr)
-			}
-			log.Printf("switch not readable yet (%v); trying again in %s", rerr, wait)
-			stop := context.Background()
-			if o.ctx != nil {
-				stop = o.ctx
-			}
-			select {
-			case <-stop.Done(): // asked to stop while waiting: do not sit out the wait
-				return unifi.Persona{}, nil, nil, nil, fmt.Errorf("stopped while waiting for the switch: %w", rerr)
-			case <-time.After(wait):
-			}
-		}
-		sess = s
-	case o.FixturePath != "":
-		b, err := os.ReadFile(o.FixturePath)
-		if err != nil {
-			return unifi.Persona{}, nil, nil, nil, err
-		}
-		var raw aoscx.RawObservation
-		if err := json.Unmarshal(b, &raw); err != nil {
-			return unifi.Persona{}, nil, nil, nil, fmt.Errorf("fixture: %w", err)
-		}
-		ifaces = raw.Interfaces
-	default:
-		return unifi.Persona{}, nil, nil, nil, errors.New("personas.switch.unifi_model: automatic selection needs the switch read through AOS-CX (or a fixture); name a persona when the switch is read through Mist")
-	}
-	layout := aoscx.DeriveLayout(ifaces)
-	fp := catalog.FingerprintOf(layout)
-	if sess != nil {
-		pctx, pcancel := context.WithTimeout(context.Background(), 15*time.Second)
-		fp = catalog.ProbeFingerprint(pctx, sess, layout)
-		pcancel()
-	}
-	ch, err := catalog.ChooseSwitchOpt(fp, layout, cfg.Personas.Switch.RealModel, switchChoiceOptions(cfg.Personas.Switch))
-	if err != nil {
-		return unifi.Persona{}, nil, nil, nil, err
-	}
-	log.Printf("persona chosen from the hardware: %s (%s)", ch.Persona.Name, strings.Join(ch.Notes, "; "))
-	return ch.Persona, ch.Map, layout, sess, nil
 }
 
 // cxPolicyFor is the guard's policy over that scope: the scope alone decides on

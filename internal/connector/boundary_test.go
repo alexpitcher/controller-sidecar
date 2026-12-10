@@ -60,24 +60,22 @@ var testOnlyExceptions = map[string]string{
 // longer matches one. The command's test files are not checked: they stand up
 // the vendors' fakes to test the wiring.
 var commandExceptions = map[string]string{
-	"aoscx_builtin.go -> aoscx":    "the built-in AOS-CX source in one place: its sessions (with the ledger of open ones), the transports the write guard is handed, the write scope (resolveCXScope, cxScopeFor: values pinned by TestCXScopeValues) and the learning of the never-written uplinks. cxSession and cxUplinks are type aliases of aoscx.Session and aoscx.UplinkSet that other command files hold. It is not looked up in the registry",
-	"acceptance.go -> aoscx":       "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"aoscx_builtin.go -> aoscx":    "the built-in AOS-CX source in one place: its sessions (with the ledger of open ones), the transports the write guard is handed, the write scope (resolveCXScope, cxScopeFor: values pinned by TestCXScopeValues), the learning of the never-written uplinks, the persona choice from the switch (autoSwitch), the live reader and the fixture replay. cxSession, cxUplinks and cxFixture are type aliases of aoscx types that lab.go and lab_obs.go hold, so those two name no vendor by import only: they still call PoEFourPair, Close and Logins on the session, Learned on the uplink set and LayoutWarnings on the reader. It is not looked up in the registry: registering AOS-CX writers would open a second way to write an AOS-CX switch, without the serial pin and the uplink learning (docs/23)",
+	"acceptance.go -> aoscx":       "the acceptance command's AOS-CX legs check the switch's own answers through its session and the fixed 24SR10 layout; a diagnostic of one vendor's resources, not the service path",
 	"acceptance.go -> mist":        "the acceptance command's Mist legs check Mist's own answers (raw statistics, ports, wired clients, the request budget); a diagnostic of one vendor's resources, not the service path",
-	"acceptance_guard.go -> aoscx": "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
-	"clients_cmd.go -> aoscx":      "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"acceptance_guard.go -> aoscx": "the acceptance command proves the read-only transport blocks writes using AOS-CX's own session-login rule; a diagnostic",
+	"clients_cmd.go -> aoscx":      "the clients command reads the switch's MAC table against the AOS-CX layout to print the join; a diagnostic",
 	"clients_cmd.go -> mist":       "the clients command reads Mist's wired and wireless client lists directly to print the join; a diagnostic, not the service path",
-	"doctor.go -> aoscx":           "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"doctor.go -> aoscx":           "doctor reads the AOS-CX switch's interfaces to say which persona its hardware gets; a diagnostic",
 	"doctor.go -> mist":            "doctor checks the Mist token and that the configured access point is listed, on Mist's own API",
-	"env_config.go -> aoscx":       "the network side of setup: certificate fetch, REST version discovery and the port layout of an AOS-CX switch (step 3)",
+	"env_config.go -> aoscx":       "the network side of setup: certificate fetch, REST version discovery and the port layout of an AOS-CX switch",
 	"env_config.go -> mist":        "the network side of setup: listing a Mist organisation's sites and access points (step 2)",
-	"lab.go -> aoscx":              "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
-	"lab_obs.go -> aoscx":          "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"mist_builtin.go -> mist":      "the built-in Mist source in one place: it builds the shared client (one request budget) and hands lab and run neutral readers. Its mistSource is a type alias of mist.Client, held by lab.go, lab_ap.go, lab_obs.go and sources.go, which pass it on and never call it; so those four name no vendor by import only. It is not looked up in the registry as mist-ap / mist-switch (what that would change is recorded in issue #7)",
-	"main.go -> aoscx":             "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
-	"probe.go -> aoscx":            "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"main.go -> aoscx":             "render-fixture, a development command, normalises a recorded AOS-CX observation",
+	"probe.go -> aoscx":            "probe prints one direct read of the AOS-CX switch; a diagnostic",
 	"probe.go -> mist":             "probe prints one direct read of the Mist access point or switch and Mist's request budget; a diagnostic",
 	"shape.go -> aruba":            "the Aruba leg of probe-shape (read-only schema discovery) calls the Aruba clients directly; a diagnostic of one vendor's own resources, kept vendor-named (coordinator, 2026-12-10)",
-	"switch_config.go -> aoscx":    "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"switch_config.go -> aoscx":    "switch-config prints the AOS-CX switch's own VLAN and LAG configuration; a diagnostic of one vendor's resources",
 	"wlan_plan.go -> mist":         "the WLAN plan is made against the Mist organisation's own WLAN list; Mist-only, kept vendor-named (coordinator, 2026-12-10)",
 }
 

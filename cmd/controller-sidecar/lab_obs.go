@@ -12,7 +12,6 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/obs"
@@ -117,7 +116,7 @@ func registerSource(reg *obs.Registry, name string, status func() poller.Status,
 }
 
 // registerSwitchView summarizes the newest switch observation.
-func registerSwitchView(reg *obs.Registry, latest func() (model.SwitchSnapshot, bool), sess *aoscx.Session, layoutWarnings func() int) {
+func registerSwitchView(reg *obs.Registry, latest func() (model.SwitchSnapshot, bool), sess *cxSession, layoutWarnings func() int) {
 	reg.AddCollector(func() []obs.Sample {
 		var out []obs.Sample
 		if sess != nil {

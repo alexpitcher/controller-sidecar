@@ -8,18 +8,23 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
+	"github.com/alexpitcher/controller-sidecar/internal/catalog"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/netpath"
+	"github.com/alexpitcher/controller-sidecar/internal/render"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
+	"github.com/alexpitcher/controller-sidecar/internal/unifi"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
 
@@ -208,4 +213,89 @@ func learnUplinks(ctx context.Context, rs *aoscx.Session, layout []aoscx.PortSpe
 		case <-time.After(wait):
 		}
 	}
+}
+
+// cxFixture is a recorded AOS-CX observation (the -fixture file).
+type cxFixture = aoscx.RawObservation
+
+// cxFixtureSnapshot normalises a recorded observation against layout.
+func cxFixtureSnapshot(raw cxFixture, layout []model.PortSpec, source, provenance string, at time.Time) model.SwitchSnapshot {
+	return aoscx.Normalize(raw, layout, source, provenance, at).Snapshot
+}
+
+// cxDefaultLayout is the port layout expected when none was derived from the
+// device: the CX 6300M 24SR10's.
+func cxDefaultLayout() []model.PortSpec { return aoscx.Layout24SR10() }
+
+// cxLiveReader is the live reader of the built-in switch over its shared
+// session. clients turns on the MAC table and LLDP neighbours.
+func cxLiveReader(s *cxSession, layout []model.PortSpec, clients bool) *aoscx.Reader {
+	return &aoscx.Reader{S: s, Layout: layout, Clients: clients, Source: "aoscx-live"}
+}
+
+// autoSwitch picks the switch persona and its port map from the device itself:
+// live AOS-CX is asked for its interfaces, a fixture replay reads them from the
+// fixture. A switch seen only through Mist cannot be derived (it carries no
+// per-port capability here), so it needs a named persona.
+func autoSwitch(o labOpts, cfg *config.Config) (unifi.Persona, *render.PortMap, []model.PortSpec, *aoscx.Session, error) {
+	var ifaces map[string]aoscx.Interface
+	var sess *aoscx.Session
+	switch {
+	case o.LiveAOSCX:
+		s, err := newAOSCXSession(cfg)
+		if err != nil {
+			return unifi.Persona{}, nil, nil, nil, err
+		}
+		// A switch that is briefly unreachable, or whose REST sessions are used up
+		// (a killed service leaves them open), must not crash-loop the service:
+		// keep trying, with a growing wait, for up to ten minutes.
+		var rerr error
+		for wait, deadline := 15*time.Second, time.Now().Add(10*time.Minute); ; wait = min(wait*2, 2*time.Minute) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ifaces, rerr = s.FetchInterfaces(ctx)
+			cancel()
+			if rerr == nil {
+				break
+			}
+			if time.Now().Add(wait).After(deadline) {
+				return unifi.Persona{}, nil, nil, nil, fmt.Errorf("reading the switch's ports to choose a persona (gave up after 10 minutes): %w", rerr)
+			}
+			log.Printf("switch not readable yet (%v); trying again in %s", rerr, wait)
+			stop := context.Background()
+			if o.ctx != nil {
+				stop = o.ctx
+			}
+			select {
+			case <-stop.Done(): // asked to stop while waiting: do not sit out the wait
+				return unifi.Persona{}, nil, nil, nil, fmt.Errorf("stopped while waiting for the switch: %w", rerr)
+			case <-time.After(wait):
+			}
+		}
+		sess = s
+	case o.FixturePath != "":
+		b, err := os.ReadFile(o.FixturePath)
+		if err != nil {
+			return unifi.Persona{}, nil, nil, nil, err
+		}
+		var raw aoscx.RawObservation
+		if err := json.Unmarshal(b, &raw); err != nil {
+			return unifi.Persona{}, nil, nil, nil, fmt.Errorf("fixture: %w", err)
+		}
+		ifaces = raw.Interfaces
+	default:
+		return unifi.Persona{}, nil, nil, nil, errors.New("personas.switch.unifi_model: automatic selection needs the switch read through AOS-CX (or a fixture); name a persona when the switch is read through Mist")
+	}
+	layout := aoscx.DeriveLayout(ifaces)
+	fp := catalog.FingerprintOf(layout)
+	if sess != nil {
+		pctx, pcancel := context.WithTimeout(context.Background(), 15*time.Second)
+		fp = catalog.ProbeFingerprint(pctx, sess, layout)
+		pcancel()
+	}
+	ch, err := catalog.ChooseSwitchOpt(fp, layout, cfg.Personas.Switch.RealModel, switchChoiceOptions(cfg.Personas.Switch))
+	if err != nil {
+		return unifi.Persona{}, nil, nil, nil, err
+	}
+	log.Printf("persona chosen from the hardware: %s (%s)", ch.Persona.Name, strings.Join(ch.Notes, "; "))
+	return ch.Persona, ch.Map, layout, sess, nil
 }
