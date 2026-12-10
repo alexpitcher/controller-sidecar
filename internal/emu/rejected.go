@@ -17,7 +17,9 @@ package emu
 // and a 404 can come from a web server whose application is not up yet. The
 // 400s must be consecutive (any other answer, or none, starts the count
 // again) and must have lasted a minimum time, so a short burst of them is not
-// enough.
+// enough. The minimum is deliberately long: an adopted device wrongly dropped
+// to PENDING on a production controller is worse than an operator waiting,
+// and the one controller restart on record was three minutes of failures.
 
 import (
 	"log"
@@ -33,15 +35,16 @@ type keyRejectPolicy struct {
 	minAge time.Duration
 }
 
-// Six informs at the 10 s interval a restored device starts with is one minute.
+// The time is what decides at the 10 s interval a restored device starts with;
+// the count keeps a slow interval from resetting on two or three answers.
 const (
 	defaultKeyRejectedAfter  = 6
-	defaultKeyRejectedMinAge = time.Minute
+	defaultKeyRejectedMinAge = 5 * time.Minute
 )
 
 // WithKeyRejectedReset changes how many consecutive HTTP 400 answers, over how
 // long, make an adopted device give up its key. after < 1 switches the
-// behaviour off. The defaults are 6 informs and one minute.
+// behaviour off. The defaults are 6 informs and five minutes.
 func WithKeyRejectedReset(after int, minAge time.Duration) Option {
 	return func(e *Emu) {
 		if after < 1 {

@@ -144,3 +144,30 @@ func TestOnlyASteadyRejectionOfTheKeyResetsTheAdoption(t *testing.T) {
 		})
 	}
 }
+
+// The default policy, without waiting for it: steady 400s for just under five
+// minutes keep the adoption, however many there were; past five minutes it goes.
+func TestDefaultPolicyWaitsFiveMinutes(t *testing.T) {
+	e := New("http://10.0.0.5:8080/inform")
+	if err := e.Add(eavSpec()); err != nil {
+		t.Fatal(err)
+	}
+	d := e.devices[eavSpec().MAC]
+	d.applyResponse([]byte(`{"_type":"cmd","cmd":"set-adopt","key":"` + adoptKey + `"}`))
+	run := func(n int, age time.Duration) DeviceState {
+		d.mu.Lock()
+		d.lastStatus, d.statusRun, d.statusStart = http.StatusBadRequest, n, time.Now().Add(-age)
+		d.mu.Unlock()
+		d.resetIfKeyRejected()
+		return d.State()
+	}
+	if st := run(1000, 5*time.Minute-time.Second); st != StateAdopting {
+		t.Fatalf("under five minutes: the adoption is kept, got %v", st)
+	}
+	if st := run(5, time.Hour); st != StateAdopting {
+		t.Fatalf("fewer than six answers: the adoption is kept, got %v", st)
+	}
+	if st := run(30, 5*time.Minute+time.Second); st != StatePending || deviceKey(d) != inform.DefaultKey {
+		t.Fatalf("five minutes of 400: back to PENDING on the default key, got %v", st)
+	}
+}
