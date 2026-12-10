@@ -1788,3 +1788,56 @@ What this shows and does not:
 - **The margin against a restarting controller was not exercised.** Both restarts gave connection resets only, for about 30 s; a restart that answers 400 or 503 for a while was not produced. The only such observation remains the self-update of 11.1.61 to 11.1.65 (one 503, refusals, a timeout).
 - Not observed: any other controller version; a restore of a backup; a migration; a `mode: production` pair in this test; the access point persona; the test service's logout from the switch (its log has no logout line at stop).
 
+### 2026-12-10: issue #3 on the home bed, way A (`0.3.0-alpha.1+4a78704`): **PASS**: both personas use their real device's MAC and report its real address, one record each, no alarm in 30 minutes; left running for the soak
+
+Reported by the homelab test session part by part, about 21:35Z to 23:45Z, following `agent-inbox/open/2026-12-10-device-identity-home-procedure.md`. Nobody in this session saw the install. Production UniFi Network controller on a gateway that is also the DHCP server; Aruba CX and Mist access point; `mode: production`, managed mode on and applying for both, two handed-over Wi-Fi networks. Reads from the controller, the service and the devices themselves (the switch and Mist).
+
+**Before anything.** Copies of the binary (0.2.1), config, unit and state directory; both personas' controller records saved on the host. The two household networks compared in UniFi and Mist setting by setting, passphrase included: no difference.
+
+**Part 1: 0.2.1 to the alpha, nothing else changed: PASS.** No "another adoption" notice (the existing binding files were honoured; the remembered state was restored). Both household networks "already in place, nothing written". Reads at +2, +10, +30 min: both personas connected, `cfgversion` unchanged, no client record for the real devices, the real MACs still declared from 2026-12-09, the gateway-to-switch port number unchanged, no alarm, **no applied write**, the devices identical to the reference.
+
+**Part 2: the switch persona takes the real switch's MAC: PASS.**
+
+| Step | Observed |
+|---|---|
+| Forget, service running | The real switch did **not** reappear as a client between the forget and the new adoption. |
+| Config and unit; start | The banner said `DRY RUN` for the switch before anything was adopted. The override warning, the `identity:` line and the address-hold line. The unit needed `-seed-file` in place of `-mac`. |
+| Adopt | Connected in 35 s. The "another adoption ... NOTHING is written" notice and the VLAN, link and `system_cfg` baselines. No applied write, no alarm. The service's rename gave the new device the switch's hostname (a controller write, the existing rename feature). |
+| +2, +5, +10 min | One switch device, with the real MAC and one `ethernet_table` row; a placeholder address; no client record for either real device; `uplinkPortNumber` the gateway's port; devices identical to the reference. |
+| Put back both port overrides through the controller API, apply flag off | All 23 port-VLAN and link audit rows are dry-run rows with `verified: true, applied: false`: the values match what the switch has, the trunk included. |
+| Apply flag on, restart (22:26Z) | No new-adoption notice, no applied write. |
+| The hold | Ended 22:41:36Z, 15 minutes after that restart, not after the adoption: the restart had started it again (a defect, fixed after this test). |
+| On the real address | From 22:41:36Z to the part 3 restart at 22:59:09Z, about 17 minutes: **no alarm** (read at 22:43Z, 22:45Z, 22:52Z), no client record for the real switch. |
+
+**Part 3: the access point persona takes the real access point's MAC: PASS.**
+
+| Step | Observed |
+|---|---|
+| Forget, service running | **The real access point reappeared as a client 4 s after the forget, with its real address,** and was still listed just before the adoption. The persona being forgotten was on a placeholder. |
+| Config and unit; start | The banner said `DRY RUN` for the access point. The second warning, `identity:` and hold lines. |
+| Adopt | Connected in 41 s. The notice, the LED and access point baselines, both household networks checked and in place. **The real access point's client record was gone by +2 min.** |
+| +2, +5, +10 min | One access point device, with the real MAC; no client record for either real device; all wireless clients attributed to it; both port numbers on the switch-to-AP edge; no alarm. |
+| Put back, apply flag off | Name and LED already matched; two radios matched. The 6 GHz width did not: the old persona's record held one value, UniFi's default is another, Mist runs a third. Per the request the tester set UniFi to the value Mist runs. Nothing was written. |
+| Apply flag on, restart (22:59:09Z) | No new-adoption notice, no applied write in any audit file, Mist's radio configuration unchanged. Both holds started again. |
+
+**Both real addresses live.** The switch persona began reporting its real address at 23:14:23Z and the access point persona at 23:14:27Z.
+
+| Read | 23:09Z (before) | +2 min | +10 min | +30 min (23:44Z) |
+|---|---|---|---|---|
+| Devices | One switch, one access point, both with the real MAC; none with a virtual MAC | same | same | same |
+| Client record for a real device | none | none | none | none |
+| Alarms, `CLIENT_IP_CONFLICT` | none | **none** | **none** | **none** |
+| Address each persona reports | placeholder | the real one, both | the real one, both | the real one, both |
+| Gateway-to-switch port number; switch-to-AP edge | the gateway's port; both numbers | same | same | same |
+| Gateway and the other adopted device | unchanged | unchanged | unchanged | unchanged |
+| Applied writes | 0 | 0 | 0 | 0 |
+| Switch and Mist against the reference | identical | identical | identical | identical |
+
+`doctor` 11/11 OK at the last three reads. `/healthz` gave one 503 at 23:09Z at a switch poll boundary and recovered on the next poll (seen once before in part 1, then attributed to the tester's own helper).
+
+**What this shows.** On a production controller that sees the real devices, with managed mode applying: a persona whose identity is its real device's MAC is the controller's only record of that device, the client record does not exist while it is adopted, and it reported the device's real address for 30 minutes (the access point) and for 17 plus 30 minutes (the switch) without `CLIENT_IP_CONFLICT`. The same setup without it raised the alarm at 154 s on 2026-12-09. The upstream port number is shown. Nothing was written to the switch, the access point or Mist by the change of identity or by putting the settings back.
+
+**Not shown.** More than 30 minutes; a DHCP renewal; a restart of the controller; whether the 15-minute hold is needed at all for way A (the access point's client record went within 2 minutes of adoption; the switch's never came back). The soak is to cover the first two: the install is left on `4a78704` with both identities, both apply flags and the override flag; the tester gives the DHCP lease as 24 hours, so half of it has passed at about 11:15Z on 2026-12-11.
+
+Findings for the code and the docs: the hold restarts at every restart (fixed, `3bdebba`); `-mac` must become `-seed-file` in a `lab` unit; a dry run logs `DRY RUN` whether or not the value is already in place.
+
