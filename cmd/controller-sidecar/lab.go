@@ -7,13 +7,11 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
-	"github.com/alexpitcher/controller-sidecar/internal/netpath"
 	"io"
 	"log"
 	"net"
@@ -486,7 +484,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		var (
 			sc      connector.Scope
 			isLab   bool
-			uplinks *aoscx.UplinkSet
+			uplinks *cxUplinks
 			wr      *writeguard.Writer
 		)
 		if o.LiveSwitch != "" {
@@ -1127,61 +1125,6 @@ func autoSwitch(o labOpts, cfg *config.Config) (unifi.Persona, *render.PortMap, 
 	return ch.Persona, ch.Map, layout, sess, nil
 }
 
-// resolveCXScope decides what the writer may touch. Without a pin it is the
-// narrow home allowlist. With lab_owned.cx_serial the switch's own serial is read
-// and must match before the widened lab scope is granted. In both cases the set
-// of ports that must never be written is LEARNED over time (learnUplinks) and
-// re-checked every few minutes; a lab-owned switch is simply held, not refused,
-// until the port facing this host is known.
-func resolveCXScope(ctx context.Context, plan *labPlan) (aoscx.Scope, bool, *aoscx.UplinkSet, error) {
-	cfg := plan.cfg
-	rs := plan.session
-	if rs == nil {
-		var err error
-		if rs, err = newAOSCXSession(cfg); err != nil {
-			return aoscx.Scope{}, false, nil, err
-		}
-	}
-	cfgUps := cfg.Personas.Switch.UplinkPorts
-	set := cxUplinkSet(cfg)
-	lab := cfg.LabOwned.CXSerial != ""
-	if lab {
-		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		got, err := rs.FetchSerial(cctx)
-		cancel()
-		if err != nil {
-			return aoscx.Scope{}, false, nil, fmt.Errorf("cannot confirm this switch is the lab-owned one (serial unreadable): %w", err)
-		}
-		if subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(got))), []byte(strings.ToUpper(strings.TrimSpace(cfg.LabOwned.CXSerial)))) != 1 {
-			return aoscx.Scope{}, false, nil, errors.New("this switch's serial does not match lab_owned.cx_serial: refusing to write (wrong switch)")
-		}
-	}
-	go learnUplinks(ctx, rs, plan.layout, cfgUps, set, lab)
-	return cxScopeFor(cfg, set, lab), lab, set, nil
-}
-
-// cxUplinkSet starts the never-write set from the configured uplinks; it counts
-// as learned only when some are configured.
-func cxUplinkSet(cfg *config.Config) *aoscx.UplinkSet {
-	cfgUps := cfg.Personas.Switch.UplinkPorts
-	return aoscx.NewUplinkSet(cfgUps, len(cfgUps) > 0)
-}
-
-// cxScopeFor is the write scope of the built-in AOS-CX path, one of three: the
-// lab-owned switch (lab: its serial matched the pin), the production switch, or
-// the narrow home default. TestCXScopeValues pins every value of each.
-func cxScopeFor(cfg *config.Config, set *aoscx.UplinkSet, lab bool) aoscx.Scope {
-	if lab {
-		return aoscx.LabScopeSet(set, cfg.LabOwned.CXMgmtVLANs)
-	}
-	if cfg.Production() {
-		// On the real home switch nothing is written until the port facing this host is
-		// known, so the way out can never be a port the tool is allowed to touch.
-		return aoscx.ProductionScopeSet(set, cfg.Personas.Switch.ManagementVLANs)
-	}
-	return aoscx.HomeScopeSet(set)
-}
-
 // cxPolicyFor is the guard's policy over that scope: the scope alone decides on
 // the lab-owned switch; otherwise ports 1/1/2-24 and the scope both must admit.
 func cxPolicyFor(sc connector.Scope, lab bool) writeguard.Policy {
@@ -1191,72 +1134,6 @@ func cxPolicyFor(sc connector.Scope, lab bool) writeguard.Policy {
 	policy := writeguard.HomePolicy(nil)
 	policy.Scope = &sc
 	return policy
-}
-
-// learnUplinks keeps the never-write set up to date from the network itself:
-// the port where this host's MAC and its gateway's MAC are learned (the way out),
-// plus cage ports, LAG members and existing trunks. It retries every 30 s until
-// the way out is known, then re-checks every 5 minutes (like a controller
-// re-learning topology), so a quiet MAC table at start is not a failure.
-func learnUplinks(ctx context.Context, rs *aoscx.Session, layout []aoscx.PortSpec, cfgUps []string, set *aoscx.UplinkSet, lab bool) {
-	wait := 30 * time.Second
-	for first := true; ; first = false {
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		ups := append([]string(nil), cfgUps...)
-		var pathPorts []string
-		if lp, err := netpath.Local(); err == nil {
-			if ci, err := rs.FetchClients(cctx, layout); err == nil && ci.MACsRead {
-				pathPorts = aoscx.PortsOfMACs(ci.MACs, []string{lp.OwnMAC, lp.GatewayMAC})
-				ups = append(ups, pathPorts...)
-			}
-		}
-		if pcfg, err := rs.FetchPortConfig(cctx); err == nil {
-			switch {
-			case lab:
-				// A lab-owned switch is the maintainer's to configure: only the port facing this
-				// host and aggregated links are protected. Cages and trunks are not, or the
-				// ports this tool configures itself would freeze (lab report A2).
-				ups = append(ups, aoscx.LAGMembers(pcfg)...)
-			case first:
-				// a trunk this service made itself (a port the maintainer put on tagged VLANs in
-				// UniFi) is not an uplink: it must stay editable and restorable
-				mine := managedPortsFromState()
-				for _, u := range aoscx.DetectUplinks(layout, pcfg) {
-					if !mine[u] {
-						ups = append(ups, u)
-					}
-				}
-			default: // later passes: only what is not of our own making
-				ups = append(ups, aoscx.LAGMembers(pcfg)...)
-				for _, sp := range layout {
-					if sp.Kind == model.KindUplink {
-						ups = append(ups, sp.NativeID)
-					}
-				}
-			}
-		} else if !lab {
-			for _, sp := range layout {
-				if sp.Kind == model.KindUplink {
-					ups = append(ups, sp.NativeID)
-				}
-			}
-		}
-		cancel()
-		was := set.Learned()
-		set.Replace(ups, len(pathPorts) > 0 || len(cfgUps) > 0)
-		switch {
-		case set.Learned() && !was:
-			log.Printf("the ports facing this host are known and are never written: %s", strings.Join(ups, " "))
-			wait = 5 * time.Minute
-		case !set.Learned():
-			log.Printf("still learning which port faces this host (its MAC table has not shown this host or its gateway yet); lab writes are held, checking again in %s", wait)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-	}
 }
 
 // managedPortsFromState returns the ports this service has configured for VLANs

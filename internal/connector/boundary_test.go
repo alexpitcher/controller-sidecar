@@ -60,7 +60,7 @@ var testOnlyExceptions = map[string]string{
 // longer matches one. The command's test files are not checked: they stand up
 // the vendors' fakes to test the wiring.
 var commandExceptions = map[string]string{
-	"aoscx_builtin.go -> aoscx":    "the built-in AOS-CX source in one place: its sessions (with the ledger of open ones) and the transports the write guard is handed. It is not looked up in the registry",
+	"aoscx_builtin.go -> aoscx":    "the built-in AOS-CX source in one place: its sessions (with the ledger of open ones), the transports the write guard is handed, the write scope (resolveCXScope, cxScopeFor: values pinned by TestCXScopeValues) and the learning of the never-written uplinks. cxSession and cxUplinks are type aliases of aoscx.Session and aoscx.UplinkSet that other command files hold. It is not looked up in the registry",
 	"acceptance.go -> aoscx":       "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"acceptance.go -> mist":        "the acceptance command's Mist legs check Mist's own answers (raw statistics, ports, wired clients, the request budget); a diagnostic of one vendor's resources, not the service path",
 	"acceptance_guard.go -> aoscx": "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",

@@ -24,7 +24,7 @@ import (
 type cxScopeBuilder func(cfg *config.Config, set *aoscx.UplinkSet, lab bool) (connector.Scope, writeguard.Policy)
 
 var cxScopeBuilders = map[string]cxScopeBuilder{
-	"built-in (lab.go)": func(cfg *config.Config, set *aoscx.UplinkSet, lab bool) (connector.Scope, writeguard.Policy) {
+	"built-in (aoscx_builtin.go)": func(cfg *config.Config, set *aoscx.UplinkSet, lab bool) (connector.Scope, writeguard.Policy) {
 		sc := cxScopeFor(cfg, set, lab)
 		return sc, cxPolicyFor(sc, lab)
 	},
