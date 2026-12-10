@@ -1456,3 +1456,18 @@ Findings:
 3. The `FAILED` lines for port 1 were an artefact of the dry run (the VLAN a dry run "creates" does not exist when the membership is checked). Such a step now logs a `DRY RUN` line. The literal `<nil>` in the guard's message is gone.
 4. From the PoE change until the stop the controller showed the persona as provisioning (state 5) instead of connected. Cause not established.
 5. Not exercised: any applied write from the controller. Phase B was not started.
+
+### 2026-12-10: `aos-s` SNMP supplement on the lab J9854A: all four values read and consistent with the console
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+ad0aa53`, operator account, `settings.snmp_community_ref` set to the read-only community file the lab handed over (the lab owner approved SNMPv2c read-only for this). Read-only. Steps 1 and 2 of `agent-inbox/closed/2026-12-09-aos-s-2530-snmp-run.md`.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| `probe-switch -config <file> -type aos-s -ack-read-only-access`, three runs one minute apart | **PASS** | Each exit 0, one REST login and logout, no `aos-s: SNMP:` line: every object answered. The community is in no output. |
+| Uptime (`sysUpTime`) | **PASS** | 1,132,233, 1,132,293 and 1,132,353 s: 60 s apart, 13.1 days; console `show system` says 13 days. |
+| Memory (`hpLocalMemTotalBytes`, `hpLocalMemFreeBytes`) | **PASS** | 44 % used in all three; console total and free give 43.7 % used. |
+| PoE budget (`pethMainPsePower`) | **PASS** | 195 W; console `show power-over-ethernet` total available power 195 W. |
+| CPU (`hpSwitchCpuStat`) | **answers; not equal to the console at the instant** | 32, 7 and 21 % in the three probes; console at the middle probe: `show system` 0 %, `show cpu` 2 % busy, one-minute average 16 %. Same order as the one-minute average. Which window the object averages over is not known, and the probe's own requests may raise it. |
+| The four values in the controller's record | **not observed** | To be read during the controller-driven run, with the SNMP setting added to its config. |
+
+So a 2530 on YA.16.11 implements all four objects (docs/SOURCES.md 49, 50), which had been unverified.

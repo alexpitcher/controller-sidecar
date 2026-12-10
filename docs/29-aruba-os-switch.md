@@ -7,7 +7,8 @@ One switch, in a lab, on one firmware. Everything else in this document comes fr
 | Model | Status |
 |---|---|
 | Aruba 2530-24G-PoE+-2SFP+ (J9854A), YA.16.11.0032 | **Run** in a lab, 2026-12-09 and 2026-12-10. Read: port layout, link, speed, duplex, PoE status, counters, MAC table, LLDP, host name, all agreeing with the switch's console; adopted on an isolated UniFi Network 11.1.61 controller as USW Pro 24 PoE and held connected for 45 minutes. Written with the operator command `cx-write`, port 1 only: port name, admin state, PoE on and off, a test VLAN created and deleted, the port tagged and untagged in it, each confirmed on the console and reverted. |
-| The same switch, not yet run | Changes made in UniFi turning into writes; the SNMP source (uptime, CPU, memory, PoE budget); VLAN membership shown to the controller. |
+| The same switch, 2026-12-10 | The SNMP source read uptime, CPU, memory and PoE budget, consistent with the console. Changes made in UniFi were run without applying only: name and PoE produce the expected dry-run lines; the VLAN step was stopped and revised (docs/11). |
+| The same switch, not yet run | Changes made in UniFi applied to the switch; the SNMP values in the controller's record; VLAN membership shown to the controller. |
 | The same switch, could not be shown | A port delivering PoE to a device, a wired client on an access port, a transceiver, a trunk group, half duplex: the unit had none. |
 | Aruba 2530-24G (J9776A), 2530-24G-PoE+ (J9773A) | **Not run.** A pairing row from HPE's data sheet exists for each. The same connector and firmware family as the J9854A, so they are expected to behave alike, and nobody has seen it. |
 | Other 2530 models (J9772A, J9774A, J9775A, J9777A to J9783A, J9853A, J9855A, J9856A, JL070A) | **Not run.** Some have pairing rows from the maintainer's table; none was written for this connector. |
@@ -72,7 +73,7 @@ Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX swit
 | PoE status | yes | yes | searching yes; delivering **needs a powered device** |
 | PoE drawn power, voltage | yes | yes, for ports that are not searching or disabled (one request per such port) | **needs a powered device** |
 | PoE current, allocated power | yes | no: `poe/stats` as documented has neither (29); `allocated_power_in_watts` of `ports/<id>/poe` is a configured limit, not a measurement | n/a |
-| PoE budget | yes | not in REST; with the SNMP supplement: `pethMainPsePower` (49) | not run |
+| PoE budget | yes | not in REST; with the SNMP supplement: `pethMainPsePower` (49) | read: 195 W, as the console; in the controller not yet |
 | MAC table, client attribution | yes | yes; no static flag in the API | table read; attribution **needs a client on an access port** |
 | LLDP neighbours, `mgmt_ips`, `chassis_id_subtype`, capabilities | yes | yes (new: subtypes, capabilities) | neighbour count yes; the new fields not run |
 | VLAN mode, native and tagged VLANs | yes | from `vlans-ports`; needs a manager login (28), otherwise unknown. Not sent to the controller on either path | **refused** on the lab unit (HTTP 400) with both test accounts, because the test host was an operator-level authorized manager; not yet read |
@@ -80,8 +81,8 @@ Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX swit
 | SFP identity and DOM | vendor, part, serial, DOM | new: serial, DOM, and the switch's `type` as the part; no vendor field is documented (29) | **needs a transceiver** |
 | Host name | yes | yes | yes |
 | Chassis MAC (uplink `if_table`) | yes | new: `system/status` `base_ethernet_address` | not run |
-| Uptime | yes | not in REST; with the SNMP supplement: `sysUpTime` (49) | not run |
-| CPU, memory | yes | not in REST; with the SNMP supplement: `hpSwitchCpuStat`, `hpLocalMem*Bytes` (50) | not run |
+| Uptime | yes | not in REST; with the SNMP supplement: `sysUpTime` (49) | read, consistent with the console; in the controller not yet |
+| CPU, memory | yes | not in REST; with the SNMP supplement: `hpSwitchCpuStat`, `hpLocalMem*Bytes` (50) | read; memory matches the console, CPU varies between polls; in the controller not yet |
 | Temperature, fans | not in the model for either path | `sys_temp`, `sys_fan_status` exist (31) but have nowhere to go | n/a |
 | Serial, firmware | not sent for either path | read but unused | n/a |
 | Uplink port | detected or configured | configured (`uplink_ports`); the controller also derived it from LLDP | yes |
@@ -92,7 +93,7 @@ Rows marked "no" stay unknown in the persona; nothing is invented. PoE current a
 
 ## Uptime, CPU, memory and PoE budget over SNMP (optional)
 
-**Status: built offline, not run on a switch.** The REST API has no field for these, so they are read over SNMPv2c when, and only when, the entry names a community file:
+**Status: read on one real switch** (the lab J9854A, 2026-12-10, docs/11): all four values answered and are consistent with the console (uptime, PoE budget 195 W, memory about 44 % used, CPU varying between polls). Not yet seen in the controller's record; not run on any other model. The REST API has no field for these, so they are read over SNMPv2c when, and only when, the entry names a community file:
 
 ```yaml
       settings:
@@ -152,6 +153,7 @@ Run with `lab -live-switch aos-s` or `run`.
   ```
 
   Not observed on a 2530: that YA/YB.16.x offers TLS 1.2 (the minimum this client accepts), and which key exchange it offers. Go's TLS client no longer offers RSA key exchange by default; if the switch has nothing else, the handshake fails before any credential is sent, and that is a finding to report, not something to work around by hand. Plain HTTP is the switch's factory default and sends the password in clear text; it is refused unless `settings.allow_http: "true"` is set, which is for an isolated lab only.
+- **Aruba Central.** A switch that Aruba Central manages puts its REST server in read-only mode and refuses sign-in: HTTP 405, "REST server is in read only mode since device is managed by Aruba Central" (reported by the lab for a 5406R zl2 on KB.16.11, API v4 and v7; not seen by this project's client). This connector cannot read such a switch as it stands; Central's support mode for the switch, or removing it from Central, is the way out. The connector's sign-in error says so.
 - **Authorized managers.** If the switch has an `ip authorized-managers ... access operator` entry that covers the service's address, every session from that address is held to operator level whatever the account: writes and manager-only reads (`vlans-ports`) are answered HTTP 400 with an HTML page saying "Access is unauthorized.", while the login and ordinary reads work (seen on a 2530, YA.16.11, 2026-12-09/10, docs/11). The entry has to say `access manager` for those.
 - **Sessions.** The service logs `aos-s: logged in` and `aos-s: logged out`. On YA.16.11 the switch has no command that lists REST sessions (`show rest-interface session` prints nothing); its event log records each login and logout of the account, and a session that ends on the idle timeout leaves no line (seen 2026-12-09, docs/11).
 - **On the switch.** `show rest-interface` must report `REST Operational Status : Up`. Nothing is configured on the switch by this project.
@@ -206,7 +208,7 @@ From the controller: `lab -live-switch aos-s -cx-writes [-cx-vlans] -ack-write-a
 
 ### The lab 5406R zl2 (J9850A, KB.16.11), as described by the lab; nothing has been read from it
 
-Cards: A = J9993A, B = J9995A, C = J9990A; 40 ports. What each card is comes from the pairing table's rows, which cite HPE's documents: J9993A eight 1/10G SFP+ cages; J9995A eight Smart Rate (1/2.5/5/10GBASE-T) PoE+ ports; J9990A twenty gigabit PoE+ copper ports and four 1/10G SFP+ cages. That makes 28 copper ports and 12 cages.
+Cards: A = J9993A, B = J9995A, C = J9990A; 40 ports. What each card is comes from the pairing table's rows, which cite HPE's documents: J9993A eight 1/10G SFP+ cages; J9995A eight 10G RJ-45 PoE+ ports (the table calls the card "8-port Smart Rate v3 zl2"; the lab unit's `show modules` calls it "8-port 10GBASE-T PoE+"; HPE's page for it could not be fetched during this work, so which lower rates it negotiates is not stated here); J9990A twenty gigabit PoE+ copper ports and four 1/10G SFP+ cages. That makes 28 copper ports and 12 cages.
 
 - **Whole chassis: no honest persona exists.** No UniFi model in the controller database has both 28 copper ports and 12 cages. The chassis part number has no pairing row, and none is proposed. Capability matching picks the Enterprise 48 PoE (`US648P`, 48 copper + 4 cages) and puts eight SFP+ cages on copper PoE slots; it says so in its notes, but the panel would show cages as copper ports. Not recommended.
 - **One card at a time (`settings.slots`) is honest**, using rows the table already has:
@@ -215,7 +217,7 @@ Cards: A = J9993A, B = J9995A, C = J9990A; 40 ports. What each card is comes fro
 |---|---|---|---|---|
 | `B` | J9995A | USW-Pro-XG-8-PoE (`USWED76`: 8 PoE copper + 2 SFP+, name unconfirmed) | the AP on B1: link, speed, PoE delivery, its address and LLDP row | the uplink (A8), so `uplink_ports` must be empty and no uplink is flagged |
 | `A` | J9993A | USW-Aggregation (`USL8A`: 8 SFP+) | the uplink A8 and its LLDP neighbour | everything else |
-| `C` | J9990A | USW-Pro-HD-24-PoE (`USWED72`: 24 PoE copper + 4 SFP+, name unconfirmed) | twenty copper ports and four cages, all down; the lab's trunk Trk1 on cages C23 and C24 | the AP and the uplink |
+| `C` | J9990A | USW-Pro-HD-24-PoE (`USWED72`: 24 PoE copper + 4 SFP+, name unconfirmed) | twenty copper ports and four cages, all down; the lab's trunk Trk1 (LACP, both members down) on cages C23 and C24 | the AP and the uplink |
 
 The persona's copper ports are multi-gigabit in all three; the speed shown is what the real port negotiated. If the blades do not report their own part numbers, a single card is matched by port count and PoE instead of by its row.
 
