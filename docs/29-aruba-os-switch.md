@@ -63,9 +63,9 @@ Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX swit
 
 | Data (model field, inform keys) | AOS-CX | `aos-s` | Seen on lab hardware (J9854A, 5406R zl2; docs/11, 2026-12-09 and 2026-12-10) |
 |---|---|---|---|
-| Port layout, kind, capable speeds | yes | yes (`system/status/switch`); cage speeds not reported | layout and kind yes, on both units; capable speeds not compared |
+| Port layout, kind, capable speeds | yes | yes (`system/status/switch`); cage speeds not reported; for a 10GBASE-T port (`sub_type` "10GbE-T") only the maximum, 10G, is known, so the controller is offered the persona model's own speeds for it | layout and kind yes, on both units; capable speeds not compared |
 | Admin, link, speed, duplex | yes | yes | yes on both units, 10G full duplex on the 5406R included; half duplex not observed |
-| Autonegotiation | yes | only `PCM_AUTO` is read as "on"; other modes unknown | `autoneg` true in the controller for a linked 2530 port; not compared with the console |
+| Autonegotiation | yes | only `PCM_AUTO` is read as "on"; other modes unknown: none of the cited sources (28-31) lists the other `config_mode` values, so none is read as "off" | `autoneg` true in the controller for a linked 2530 port; not compared with the console |
 | Description (port name) | yes | yes | yes: a name written from UniFi and by `cx-write` was read back and seen on the console (2530) |
 | Byte, packet, error counters | yes | yes | bytes and errors yes (2530, against the console) |
 | Dropped packets | rx and tx | tx only: `port-statistics` has no rx drop field (29, 31) | not compared |
@@ -164,7 +164,7 @@ Run with `lab -live-switch aos-s` or `run`.
 
 ## First contact with a switch
 
-`probe-switch` reads the switch once through the connector, with no controller involved, and prints the part number, the port counts, the persona that would be chosen and one line per port. It prints no client address, neighbour name or host name.
+`probe-switch` reads the switch once through the connector, with no controller involved, and prints the part number, the port counts, the persona that would be chosen and one line per port: state, PoE, counters, trunk group and LACP, what was read of a transceiver (its part, and the words "serial" and "DOM" when those were read), and the VLAN membership ("?" when it was not read, which is the case for an operator login). It prints no client address, neighbour name, host name or serial number.
 
 ```sh
 controller-sidecar probe-switch -config <file> -type aos-s -ack-read-only-access

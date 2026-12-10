@@ -774,6 +774,7 @@ func TestChassisPoEComesFromTheLineCards(t *testing.T) {
 		blades[0].(map[string]any)["is_poe_supported"] = true
 		blades[1].(map[string]any)["is_poe_supported"] = false
 		blades[1].(map[string]any)["data_ports"].([]any)[0].(map[string]any)["oper_mode"] = "OM_10_GIG_FD"
+		blades[1].(map[string]any)["data_ports"].([]any)[1].(map[string]any)["sub_type"] = "10GbE-T"
 		m["blades"] = append(blades, map[string]any{"slot_id": "D"})
 	})
 	f.set(t, "ports", func(m map[string]any) {
@@ -791,6 +792,12 @@ func TestChassisPoEComesFromTheLineCards(t *testing.T) {
 		id, err := r.Identify(t.Context())
 		if err != nil || id.PoE == nil || *id.PoE != want {
 			t.Fatalf("slots %q: %v PoE=%v, want %v", slots, err, id.PoE, want)
+		}
+		for _, sp := range id.Layout {
+			// the sub_type names the top rate only: no list of speeds is claimed
+			if sp.NativeID == "B2" && (sp.CapableMbps != 10000 || sp.SpeedsMbps != nil) {
+				t.Fatalf("B2: capable %d speeds %v", sp.CapableMbps, sp.SpeedsMbps)
+			}
 		}
 		if slots == "B" {
 			_ = r.Close(t.Context())

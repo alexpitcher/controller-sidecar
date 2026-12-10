@@ -143,6 +143,12 @@ func layoutOf(st switchStatus, slots []string) ([]model.PortSpec, map[string]dat
 					spec.CapableMbps = spec.SpeedsMbps[n-1]
 				}
 			}
+			// "10GbE-T" (seen on a 5406R's 10GBASE-T card) names only the top
+			// rate: the port linked at 1000 there, so the list of speeds stays
+			// unknown and only the informational maximum is set
+			if dp.SubType == "10GbE-T" {
+				spec.CapableMbps = 10000
+			}
 			byName[dp.PortName] = dp
 			layout = append(layout, spec)
 		}
