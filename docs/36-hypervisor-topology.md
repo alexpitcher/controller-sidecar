@@ -1,6 +1,6 @@
 # A hypervisor and its guests in the topology (issue #5)
 
-Status: **a first version is built, off by default, and has run only against the fake controller in the tests.** The maintainer answered the proposal on 2026-12-10: lab-test the design, then build the first version with a port named in the configuration and no Proxmox credential; no Proxmox source for now (D-130). The design was seen working once with synthetic devices on an isolated controller (docs/11, 2026-12-08, `R-PVE-1`), with a probe that was never committed. Nothing here has been seen with a real hypervisor, a real switch, a real UniFi gateway, or in the controller's web page. The lab request is filed and held (section 7).
+Status: **a first version is built, off by default, and has run only against the fake controller in the tests.** The maintainer answered the proposal on 2026-12-10: lab-test the design, then build the first version with a port named in the configuration and no Proxmox credential; no Proxmox source for now (D-130). The design was seen working once with synthetic devices on an isolated controller (docs/11, 2026-12-08, `R-PVE-1`), with a probe that was never committed. Nothing here has been seen with a real hypervisor, a real switch, a real UniFi gateway, or in the controller's web page. The lab request is with the lab tester and has not been run (section 7).
 
 ## What is seen, what is wanted
 
@@ -320,7 +320,7 @@ To undo: remove the block and the flag, restart, and forget that device in UniFi
 
 ## 7. Lab request
 
-Filed as `agent-inbox/open/2026-12-10-hypervisor-topology-probe.md`, **held**: the lab tester's queue is full and the isolated controller is in use by another run. The coordinating session says when it is sent. It uses `cmd/topoprobe` with synthetic devices only and contacts no switch, access point, hypervisor or vendor cloud.
+Filed as `agent-inbox/open/2026-12-10-hypervisor-topology-probe.md`, released to the lab tester on 2026-12-10 (build from `next` at `05bfe0d` or later); not yet run. It uses `cmd/topoprobe` with synthetic devices only and contacts no switch, access point, hypervisor or vendor cloud.
 
 The runs, ordered so the first ones answer the most:
 
