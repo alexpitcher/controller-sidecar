@@ -34,6 +34,10 @@ type writerAPI interface {
 }
 
 type intentWorker struct {
+	// device is the switch persona's MAC. The worker acts only on what the
+	// controller sent to that device: with no MAC set, or for any other
+	// device, a message is ignored here, whatever routed it (issue #5).
+	device         string
 	gate           func() bool              // when set, nothing is processed until it returns true
 	uplinkWritable func(native string) bool // lab-owned: persona uplink (cage) ports the scope allows
 	pm             *render.PortMap
@@ -114,6 +118,9 @@ type workItem struct {
 
 // Command implements emu.CommandSink: only power-cycle is acted on.
 func (iw *intentWorker) Command(mac, name string, body []byte) {
+	if !iw.mine(mac) {
+		return
+	}
 	if name == "power-cycle" {
 		iw.enqueue(workItem{power: body})
 	}
@@ -181,11 +188,29 @@ func (iw *intentWorker) enqueue(w workItem) {
 }
 
 // Setstate implements emu.SetstateSink: it must not block the inform loop.
-func (iw *intentWorker) Setstate(mac string, body []byte) { iw.enqueue(workItem{body: body}) }
+func (iw *intentWorker) Setstate(mac string, body []byte) {
+	if !iw.mine(mac) {
+		return
+	}
+	iw.enqueue(workItem{body: body})
+}
+
+// mine is true only for the switch persona's own MAC. Anything else is counted
+// and never queued.
+func (iw *intentWorker) mine(mac string) bool {
+	if sameDevice(iw.device, mac) {
+		return true
+	}
+	iw.count("ignored")
+	return false
+}
 
 // SystemCfg implements emu.SystemCfgSink. Without rules the text is dropped on
 // the spot (it can hold secrets); with rules only matching lines are kept.
 func (iw *intentWorker) SystemCfg(mac, text string) {
+	if !iw.mine(mac) {
+		return
+	}
 	if iw.rules == nil && iw.vlan == nil && iw.link == nil {
 		return
 	}

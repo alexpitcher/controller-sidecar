@@ -52,10 +52,14 @@ type apAction struct {
 }
 
 type apWorker struct {
-	ops   apOps
-	apply bool
-	logf  func(string, ...any)
-	path  string // persisted last desired state (0600), "" = none
+	// device is the access point persona's MAC. The worker acts only on what
+	// the controller sent to that device: with no MAC set, or for any other
+	// device, a message is ignored here, whatever routed it (issue #5).
+	device string
+	ops    apOps
+	apply  bool
+	logf   func(string, ...any)
+	path   string // persisted last desired state (0600), "" = none
 
 	mu         sync.Mutex
 	prev       *apintent.State
@@ -141,6 +145,45 @@ func (w *apWorker) persistState() {
 	cp := *w.prev
 	w.mu.Unlock()
 	w.save(cp)
+}
+
+// sameDevice reports whether mac names the device own; an unset own matches nothing.
+func sameDevice(own, mac string) bool {
+	o, ok1 := model.NormalizeMAC(own)
+	m, ok2 := model.NormalizeMAC(mac)
+	return ok1 && ok2 && o == m
+}
+
+// SystemCfg, Setparam and Command are how controller messages reach the
+// worker; each refuses a message that was not sent to the access point persona.
+func (w *apWorker) SystemCfg(mac, text string) {
+	if w.mine(mac) {
+		w.enqueue(text)
+	}
+}
+
+func (w *apWorker) Setparam(mac string, ledEnabled *bool, blockedSta *string) {
+	if w.mine(mac) {
+		w.enqueueAction(apAction{kind: "setparam", led: ledEnabled, blockedSta: blockedSta})
+	}
+}
+
+func (w *apWorker) Command(mac, name string, body []byte) {
+	if !w.mine(mac) {
+		return
+	}
+	switch name {
+	case "set-locate", "unset-locate", "kick-sta", "block-sta", "unblock-sta":
+		w.enqueueAction(apAction{kind: "cmd", cmd: name, body: body})
+	}
+}
+
+func (w *apWorker) mine(mac string) bool {
+	if sameDevice(w.device, mac) {
+		return true
+	}
+	w.bump("ignored")
+	return false
 }
 
 func (w *apWorker) enqueueAction(a apAction) {
@@ -1067,6 +1110,9 @@ func (m *muxSink) Setstate(mac string, body []byte) {
 	if m.isPassive(mac) {
 		return
 	}
+	if n, ok := model.NormalizeMAC(mac); ok && n == m.apMAC {
+		return // a setstate for the access point is not the switch's
+	}
 	if m.sw != nil {
 		m.sw.Setstate(mac, body)
 	}
@@ -1078,7 +1124,7 @@ func (m *muxSink) SystemCfg(mac, text string) {
 	}
 	if n, ok := model.NormalizeMAC(mac); ok && n == m.apMAC {
 		if m.ap != nil {
-			m.ap.enqueue(text)
+			m.ap.SystemCfg(mac, text)
 		}
 		return
 	}
@@ -1090,7 +1136,7 @@ func (m *muxSink) SystemCfg(mac, text string) {
 func (m *muxSink) Setparam(mac string, ledEnabled *bool, blockedSta *string) {
 	if n, ok := model.NormalizeMAC(mac); ok && n == m.apMAC {
 		if m.ap != nil {
-			m.ap.enqueueAction(apAction{kind: "setparam", led: ledEnabled, blockedSta: blockedSta})
+			m.ap.Setparam(mac, ledEnabled, blockedSta)
 		}
 	}
 }
@@ -1101,10 +1147,7 @@ func (m *muxSink) Command(mac, name string, body []byte) {
 	}
 	if n, ok := model.NormalizeMAC(mac); ok && n == m.apMAC {
 		if m.ap != nil {
-			switch name {
-			case "set-locate", "unset-locate", "kick-sta", "block-sta", "unblock-sta":
-				m.ap.enqueueAction(apAction{kind: "cmd", cmd: name, body: body})
-			}
+			m.ap.Command(mac, name, body)
 		}
 		return
 	}

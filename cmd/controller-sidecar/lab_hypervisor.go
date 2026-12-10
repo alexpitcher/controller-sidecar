@@ -46,6 +46,22 @@ func hypervisorUplink(p emu.ModelProfile) int {
 	return up
 }
 
+const ackHypervisorPersona = "ack-hypervisor-persona-in-production"
+
+// allowHypervisors refuses personas.hypervisors in mode production: no
+// controller has seen such a persona yet (docs/36). The flag is for a test the
+// maintainer approved; it does nothing else.
+func allowHypervisors(cfg *config.Config, ack bool) error {
+	if len(cfg.Personas.Hypervisors) == 0 || !cfg.Production() {
+		return nil
+	}
+	if !ack {
+		return fmt.Errorf("personas.hypervisors is refused in mode production: it is an experiment that has not run against any controller (docs/36-hypervisor-topology.md). For a test the maintainer approved, add -%s", ackHypervisorPersona)
+	}
+	log.Printf("WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER (-%s): %d hypervisor persona(s) will ask to be adopted, and once adopted the clients on their switch ports are shown below them. They stand for no device and nothing is written for them. To undo: remove personas.hypervisors and the flag, restart, and forget those devices in the controller (docs/36)", ackHypervisorPersona, len(cfg.Personas.Hypervisors))
+	return nil
+}
+
 // planHypervisors resolves personas.hypervisors against the switch persona.
 // Every refusal is made here, before anything is contacted.
 func planHypervisors(cfg *config.Config, seedFile string, pm *render.PortMap, taken map[string]string) ([]*hvPlan, error) {

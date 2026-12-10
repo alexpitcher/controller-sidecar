@@ -136,6 +136,7 @@ func TestLabOwnedPinIsRequiredAndMustMatch(t *testing.T) {
 func TestMuxSinkRoutesByDevice(t *testing.T) {
 	f := &fakeAP{}
 	aw := newAPWorker(f, true, "", nil)
+	aw.device = "02:00:00:aa:00:02"
 	m := &muxSink{ap: aw, apMAC: "02:00:00:aa:00:02"}
 	m.SystemCfg("02:00:00:aa:00:02", apBase)
 	m.SystemCfg("02:00:00:aa:00:01", "switch.port.5.name=x") // the switch: no switch worker, dropped
