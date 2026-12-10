@@ -1448,7 +1448,7 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+ad0aa5
 | Network with VLAN 3900 created | **PASS** | `vlan intent: DRY RUN vlan-create vlan 3900`. |
 | Port 1 native network set to it | **FAIL (stop)** | The controller made port 1 untagged in 3900 **and tagged in every other network** (1, 26, 3000, 3901, 3902). Three `FAILED` lines: `port-access port 1 vlan 3900`, `port-trunk-add ... 3901`, `... 3902`, each "does not exist (create it first): <nil>". |
 | Native back to default, network deleted | not run | |
-| Nothing written | **PASS (service side)** | No `APPLIED` line, no audit file, `probe-switch` before and after identical for port 1. The lab's running-config comparison: asked for, not in yet. |
+| Nothing written | **PASS (service side)** | No `APPLIED` line, no audit file, `probe-switch` before and after identical for port 1. The lab's console afterwards: running-config identical to the earlier copy; port 1 unnamed, PoE enabled, untagged in VLAN 1 only; VLAN 3900 absent. The switch logged two REST sessions for the service (the reader's from the start, the writers' from the first controller change), both closed at the stop. |
 
 Findings:
 1. The controller accepts, stores and pushes PoE mode and native network for a `US24PRO` persona port (API; UI not observed).
