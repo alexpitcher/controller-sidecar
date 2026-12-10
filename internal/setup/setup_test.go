@@ -13,7 +13,6 @@ import (
 
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
@@ -45,11 +44,11 @@ func env(t *testing.T, script string) (Env, *bytes.Buffer) {
 		CXPorts: func(context.Context, string, string, string, string, string) ([]model.PortSpec, catalog.Fingerprint, error) {
 			return layout24(), catalog.FingerprintOf(layout24()), nil
 		},
-		MistSites: func(context.Context, string, string) ([]mist.Site, error) {
-			return []mist.Site{{ID: "11111111-2222-3333-4444-555555555555", Name: "Home", Org: "Org"}}, nil
+		MistSites: func(context.Context, string, string) ([]Site, error) {
+			return []Site{{ID: "11111111-2222-3333-4444-555555555555", Name: "Home", Org: "Org"}}, nil
 		},
-		MistAPs: func(context.Context, string, string, string) ([]mist.AP, error) {
-			return []mist.AP{{MAC: "02aabbccdd01", Name: "ap", Model: "AP47", IP: "192.0.2.12"}, {MAC: "02aabbccdd02", Name: "x", Model: "AP99", IP: "192.0.2.13"}}, nil
+		MistAPs: func(context.Context, string, string, string) ([]AP, error) {
+			return []AP{{MAC: "02aabbccdd01", Name: "ap", Model: "AP47", IP: "192.0.2.12"}, {MAC: "02aabbccdd02", Name: "x", Model: "AP99", IP: "192.0.2.13"}}, nil
 		},
 	}, &out
 }
@@ -144,7 +143,7 @@ func TestWizardSkipsUnsupportedAPsAndFallsBackWhenMistListingFails(t *testing.T)
 		t.Fatalf("%v %+v", err, r)
 	}
 	e, _ = env(t, "192.0.2.50\nn\n\nISOLATED\n192.0.2.11\nmonitor\npw\ny\ny\n1\ntok\nsite-id\n02aabbccdd09\n192.0.2.20\n1\n")
-	e.MistSites = func(context.Context, string, string) ([]mist.Site, error) { return nil, errors.New("boom") }
+	e.MistSites = func(context.Context, string, string) ([]Site, error) { return nil, errors.New("boom") }
 	r, err = Run(context.Background(), e)
 	if err != nil || r.MistSite != "site-id" || r.APIP != "192.0.2.20" {
 		t.Fatalf("%v %+v", err, r)
