@@ -60,12 +60,16 @@ func (p Policy) ValidateVLAN(o VLANOp) error {
 
 // VLANResult is the outcome of one VLAN operation.
 type VLANResult struct {
-	Op       VLANOp
-	DryRun   bool
-	Applied  bool
-	Verified bool
-	Reverted bool
-	Err      error
+	Op VLANOp
+	// Existed and BeforeName are what was read before deciding (for the
+	// operator's output; they change no decision).
+	Existed    bool
+	BeforeName string
+	DryRun     bool
+	Applied    bool
+	Verified   bool
+	Reverted   bool
+	Err        error
 }
 
 func (w *Writer) recordVLAN(phase string, r VLANResult) error {
@@ -114,6 +118,7 @@ func (w *Writer) DoVLAN(ctx context.Context, o VLANOp, dryRun bool) (res VLANRes
 		res.Err = fmt.Errorf("cannot read VLAN %d, not writing: %w", o.ID, err)
 		return
 	}
+	res.Existed, res.BeforeName = exists, curName
 	switch o.Action {
 	case "create":
 		if exists {
@@ -228,6 +233,11 @@ type PortVLANResult struct {
 	RevertAttempted bool
 	Reverted        bool
 	Err             error
+	// BeforeRead, BeforeNative and BeforeTagged are the port's membership as
+	// read before deciding (for the operator's output; they change no decision).
+	BeforeRead   bool
+	BeforeNative int
+	BeforeTagged []int
 
 	before map[string]json.RawMessage // the three VLAN properties exactly as read
 }
@@ -288,6 +298,7 @@ func (w *Writer) DoPortVLAN(ctx context.Context, o PortVLANOp, dryRun bool) (res
 		return
 	}
 	res.before = cur.Saved
+	res.BeforeRead, res.BeforeNative, res.BeforeTagged = true, cur.Native, append([]int(nil), cur.Tagged...)
 	if w.vw().PlanPortVLAN(cur, o.Mode, o.VLAN) {
 		res.Verified = true // already true: nothing to write, nothing to undo
 		return

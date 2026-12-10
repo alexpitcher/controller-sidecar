@@ -174,7 +174,7 @@ func TestAOSSWritersScope(t *testing.T) {
 // through the guard, inside the connector's scope, dry run unless -apply.
 func TestCXWriteThroughARegisteredConnector(t *testing.T) {
 	var puts []string
-	name, logins := "", 0
+	name, logins, vlanName := "", 0, ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/rest/v4/login-sessions" && r.Method == http.MethodPost:
@@ -185,6 +185,18 @@ func TestCXWriteThroughARegisteredConnector(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		case r.URL.Path == "/rest/v4/ports" && r.Method == http.MethodGet:
 			_, _ = w.Write([]byte(`{"port_element":[{"id":"5","trunk_group":""},{"id":"24","trunk_group":""}]}`))
+		case r.URL.Path == "/rest/v4/vlans/3900" && r.Method == http.MethodGet && vlanName != "":
+			_ = json.NewEncoder(w).Encode(map[string]any{"vlan_id": 3900, "name": vlanName})
+		case r.URL.Path == "/rest/v4/vlans/3900" && r.Method == http.MethodGet:
+			http.NotFound(w, r)
+		case r.URL.Path == "/rest/v4/vlans" && r.Method == http.MethodPost:
+			vlanName = "hpen-test"
+			w.WriteHeader(http.StatusCreated)
+		case r.URL.Path == "/rest/v4/vlans/3900" && r.Method == http.MethodDelete:
+			vlanName = ""
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/rest/v4/vlans-ports" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"vlan_port_element":[{"vlan_id":1,"port_id":"5","port_mode":"POM_UNTAGGED"}]}`))
 		case r.URL.Path == "/rest/v4/ports/5" && r.Method == http.MethodPut:
 			var in struct{ Name string }
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -247,6 +259,19 @@ func TestCXWriteThroughARegisteredConnector(t *testing.T) {
 	}
 	if len(puts) != 2 {
 		t.Fatalf("writes after the refusals: %q", puts)
+	}
+	// VLAN steps say what was there before, and a delete names what it deletes
+	if out, err := run("-set", "vlan-create=3900:hpen-test", "-apply"); err != nil || !strings.Contains(out, "vlan 3900: before=absent") {
+		t.Fatalf("create: %v %q", err, out)
+	}
+	if out, err := run("-port", "5", "-set", "vlan-trunk-add=3900"); err != nil || !strings.Contains(out, "port 5: before=untagged 1, tagged []") || !strings.Contains(out, "DRY RUN") {
+		t.Fatalf("membership dry run: %v %q", err, out)
+	}
+	if out, err := run("-set", "vlan-delete=3900"); err != nil || !strings.Contains(out, `vlan 3900: before="hpen-test"`) || !strings.Contains(out, `would vlan delete 3900 "hpen-test"`) {
+		t.Fatalf("delete dry run: %v %q", err, out)
+	}
+	if out, err := run("-set", "vlan-delete=3900", "-apply"); err != nil || !strings.Contains(out, `APPLIED and verified by read-back: vlan delete 3900 "hpen-test"`) {
+		t.Fatalf("delete: %v %q", err, out)
 	}
 	if b, err := os.ReadFile(audit); err != nil || !strings.Contains(string(b), "desk") {
 		t.Fatalf("audit log: %v %q", err, b)
