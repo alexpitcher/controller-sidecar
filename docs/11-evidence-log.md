@@ -1629,7 +1629,7 @@ Other findings: the line saying CPU is not reported for a chassis was printed ag
 
 ### 2026-12-10: `aos-s` controller-driven run on the lab J9854A, phase B (applying): **PASS, eight writes, all port 1 or VLAN 3900, each read back**
 
-Run by the lab test session on the lab owner's word, at the lab's start time 15:45:00Z; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+4b46ad0`, `lab -live-switch aos-s -cx-writes -cx-vlans -cx-writes-apply`, manager account, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh on the isolated controller. Service stopped 15:59:00Z. 8 `APPLIED`, 0 `FAILED`, 0 `reconciling`, no `ignored`, `already set` or `DRIFT` line; 15 audit lines; two logins and two logouts. The lab's console reads agree at every action (table below). **Not yet observed: the switch's log lines for the account's sessions.**
+Run by the lab test session on the lab owner's word, at the lab's start time 15:45:00Z; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+4b46ad0`, `lab -live-switch aos-s -cx-writes -cx-vlans -cx-writes-apply`, manager account, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh on the isolated controller. Service stopped 15:59:00Z. 8 `APPLIED`, 0 `FAILED`, 0 `reconciling`, no `ignored`, `already set` or `DRIFT` line; 15 audit lines; two logins and two logouts. The lab's console reads agree at every action (table below). The switch's log for the account: two REST sessions (logins 15:44:54 and 15:45:30, logouts 15:58:54 and 15:58:55), nothing else.
 
 | # | Change in UniFi | Verdict | Log line |
 |---|---|---|---|
@@ -1660,3 +1660,5 @@ Console side, the lab's own timed reads (show commands only):
 | 15:57:50 | only VLAN 1 | 7 |
 | 15:59:51 | as before the run | end |
 | 16:00:01 | running-config before against after: no difference | end |
+
+A finding from the switch's log, reported by the lab: seven lines "Startup configuration changed by SNMP", one per action (15:47:59 to 15:57:05). The lab reads them as the switch saving its startup configuration for each REST change. The connector sends no save request, so if that is what they mean, the switch does it by itself. **Not observed: the startup configuration itself, before or during the run**, and whether the operator-command write test earlier that day logged the same. Until it is, a write through `aos-s` is to be treated as persistent (docs/29).

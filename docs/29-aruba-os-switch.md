@@ -201,6 +201,7 @@ Scope. The guard's policy is the usual one; the connector adds:
 - `settings.write_ports`: a comma list of the ports that may be written. There is no default, and writers are not built without it.
 - Never written, even if listed: the ports in `personas.switch.uplink_ports`, members of a trunk group, and trunk groups themselves.
 - VLANs 3900 to 3999 only; VLAN 1 never. `settings.write_vlans` ("3900" or "3900-3905") narrows that further and cannot widen it. A port can be put back on a VLAN outside that range only if it was read as a member of it (the revert).
+- **Treat every write as persistent.** The connector never asks the switch to save its configuration (it sends no save request, and its transport would refuse one). Yet during the controller-driven run on the lab J9854A (YA.16.11) the switch logged "Startup configuration changed by SNMP" once per action, seven times, and the lab reads that as the switch saving its startup configuration for each REST change. Whether the startup configuration really changed was not checked (the run ended with the switch as it began). So assume a change written through this connector survives a reboot, including one left behind by a run that stopped halfway; a revert is a second write, not a discarded draft.
 - The write session's transport enforces the same list by itself: any other method, path, port, VLAN or body field is refused before it is sent. Firmware, reboot, the CLI resource, users, routing and spanning tree have no request shape in the code at all.
 
 ```yaml
