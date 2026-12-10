@@ -38,9 +38,8 @@ import (
 // HardDeniedPorts are never writable through this client: the single real
 // uplink and the LAG members (owner records, docs/10 §7). A wrong write there
 // takes the production network or the management path down.
-var HardDeniedPorts = map[string]bool{"1/1/25": true, "1/1/26": true, "1/1/27": true, "1/1/28": true}
-
-var writablePort = regexp.MustCompile(`^1/1/([1-9]|1[0-9]|2[0-4])$`) // physical access ports of member 1
+// The list is policy and is defined once, in internal/connector.
+var HardDeniedPorts = connector.HomeDeniedPorts
 
 // UplinkSet is the set of ports that must never be written, learned over time:
 // it starts with what is configured and is refreshed whenever the switch's own
@@ -119,17 +118,7 @@ func ProductionScopeSet(set *UplinkSet, mgmtVLANs []int) Scope {
 
 // HomeScopeWith adds the site's configured uplink ports (personas.switch.uplink_ports)
 // to the ports that are never writable, whatever number they have.
-func HomeScopeWith(uplinks []string) Scope {
-	deny := map[string]bool{}
-	for _, u := range uplinks {
-		deny[u] = true
-	}
-	return Scope{
-		VLANMin: TestVLANMin, VLANMax: TestVLANMax,
-		Writable: func(p string) bool { return writablePort.MatchString(p) },
-		Denied:   func(p string) bool { return HardDeniedPorts[p] || deny[p] },
-	}
-}
+func HomeScopeWith(uplinks []string) Scope { return connector.HomeScopeWith(uplinks) }
 
 var anyMemberPort = regexp.MustCompile(`^1/1/[1-9][0-9]?$`)
 
@@ -278,14 +267,15 @@ func (s *Session) Patch(ctx context.Context, path string, body []byte) error {
 // asks. Which ports may be touched is policy in internal/writeguard.
 
 // TestVLANMin and TestVLANMax bound the VLANs this project may create or delete.
+// The values are policy and are defined once, in internal/connector.
 const (
-	TestVLANMin = 3900
-	TestVLANMax = 3999
-	VLANPrefix  = "hpen-"
+	TestVLANMin = connector.TestVLANMin
+	TestVLANMax = connector.TestVLANMax
+	VLANPrefix  = connector.VLANPrefix
 )
 
 // VLANInRange reports whether id is in the project's reserved range.
-func VLANInRange(id int) bool { return id >= TestVLANMin && id <= TestVLANMax }
+func VLANInRange(id int) bool { return connector.VLANInRange(id) }
 
 // VLANCreateAllowed admits the one POST that creates a VLAN in the range.
 func VLANCreateAllowed(version string) func(*http.Request) bool {

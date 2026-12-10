@@ -49,8 +49,8 @@ func (p Policy) ValidateVLAN(o VLANOp) error {
 	}
 	switch o.Action {
 	case "create":
-		if !strings.HasPrefix(o.Name, aoscx.VLANPrefix) || len(o.Name) > 32 {
-			return fmt.Errorf("%w: a test VLAN name must start with %q and be at most 32 bytes", ErrDenied, aoscx.VLANPrefix)
+		if !strings.HasPrefix(o.Name, connector.VLANPrefix) || len(o.Name) > 32 {
+			return fmt.Errorf("%w: a test VLAN name must start with %q and be at most 32 bytes", ErrDenied, connector.VLANPrefix)
 		}
 	case "delete":
 	default:
@@ -126,8 +126,8 @@ func (w *Writer) DoVLAN(ctx context.Context, o VLANOp, dryRun bool) (res VLANRes
 			res.Err = fmt.Errorf("VLAN %d does not exist: nothing to delete", o.ID)
 			return
 		}
-		if !strings.HasPrefix(curName, aoscx.VLANPrefix) {
-			res.Err = fmt.Errorf("%w: VLAN %d is named %q, not %s*: this project did not create it", ErrDenied, o.ID, curName, aoscx.VLANPrefix)
+		if !strings.HasPrefix(curName, connector.VLANPrefix) {
+			res.Err = fmt.Errorf("%w: VLAN %d is named %q, not %s*: this project did not create it", ErrDenied, o.ID, curName, connector.VLANPrefix)
 			return
 		}
 		users, err := w.vw().VLANUsers(ctx, o.ID)

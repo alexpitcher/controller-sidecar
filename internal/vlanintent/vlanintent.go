@@ -9,7 +9,7 @@
 //	switch.port.<p>.pvid=<native vlan id>
 //	switch.vlan.<n>.port.<p>.mode=exclude|untagged|tagged
 //
-// Only VLAN ids in the reserved range (aoscx.VLANInRange) ever become
+// Only VLAN ids in the reserved range (connector.VLANInRange) ever become
 // operations; everything else is counted and ignored. The first text is a
 // baseline: only CHANGES between two texts produce operations. Nothing else
 // from the text is kept.
@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
 )
 
 var (
@@ -52,7 +52,7 @@ type State struct {
 // Parse reads the VLAN lines of a system_cfg. inRange says which VLAN ids the
 // writer may carry (default: the reserved test range 3900-3999).
 func Parse(text string, inRange ...func(int) bool) State {
-	vlanOK := aoscx.VLANInRange
+	vlanOK := connector.VLANInRange
 	if len(inRange) > 0 && inRange[0] != nil {
 		vlanOK = inRange[0]
 	}
