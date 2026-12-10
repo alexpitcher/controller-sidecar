@@ -22,7 +22,8 @@ You need a Linux machine (a small VM or Raspberry Pi is fine) that can reach thr
 |---|---|
 | doctor: cannot read the switch | check address, password, REST enabled, certificate pin (re-run setup if the switch certificate was replaced) |
 | doctor: cannot read Mist | token expired or wrong region; make a new token and re-run setup |
-| doctor: WARN, a persona reports an address reserved for documentation | the configured address is a placeholder: set `service.device_ip` (switch) or `service.ap_ip` (AP) to the real one and restart. Before doing so, read issue #3: on a controller that also sees the real device as a client, a persona showing the device's real address raised a "Device IP Address Conflict" alarm |
+| UniFi shows an address in `192.0.2.x` or `198.51.100.x` for a device | on purpose: a placeholder, until the real address cannot raise a "Device IP Address Conflict" alarm (issue #3). `doctor` says which case applies. To show the real address, attach the real device's MAC to the persona (`docs/34-device-identity.md`); it follows 15 minutes later |
+| doctor: WARN, a persona reports an address reserved for documentation | only with `telemetry.real_address: always`, or after the wait: the configured address itself is a placeholder. Set `service.device_ip` (switch) or `service.ap_ip` (AP) to the real one and restart |
 | doctor: access point model not supported | that AP model has no UniFi persona yet; the switch still works without it |
 | Devices never appear in UniFi | doctor's controller line; the controller must be reachable on port 8080 from this machine |
 | The switch is "larger than any supported persona" | 24 access + 4 uplink ports is the largest verified panel so far |

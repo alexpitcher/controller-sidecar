@@ -219,10 +219,20 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 	// the address each persona reports: what the running service says it sends when it
 	// answers, what the config would make it send otherwise
 	running, answered := serviceAddresses("http://" + metrics + "/metrics")
+	// without the service's own word, the config decides: unless real_address is
+	// "always" a persona starts on a placeholder, which is not a fault
+	heldByConfig := func(dev string) bool { return running[dev] == nil && cfg.Telemetry.RealAddressMode() != "always" }
+	holdLine := func(persona string) addressReport {
+		return addressReport{OK: "the " + persona + " persona starts on a placeholder address and reports its real one only once that is safe (telemetry.real_address: " + cfg.Telemetry.RealAddressMode() + ", issue #3); the running service did not say which it reports now"}
+	}
 	hasAP := cfg.Sources.Mist.Enabled && cfg.Sources.Mist.APMAC != ""
 	hasSwitch := cfg.Sources.AOSCX.Enabled || (cfg.Sources.Mist.Enabled && cfg.Sources.Mist.SwitchMAC != "")
 	if _, ok := running["switch"]; ok || hasSwitch {
-		report(personaAddress("switch", cfg.Service.DeviceIP, "", false, fromEnv, running["switch"], answered, metrics))
+		if heldByConfig("switch") {
+			report(holdLine("switch"))
+		} else {
+			report(personaAddress("switch", cfg.Service.DeviceIP, "", false, fromEnv, running["switch"], answered, metrics))
+		}
 	}
 	if _, ok := running["ap"]; ok || hasAP {
 		// the source's address counts only when the service is told to report it
@@ -230,7 +240,11 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 		if !follow {
 			mistIP = ""
 		}
-		report(personaAddress("access point", cfg.Service.APIP, mistIP, hasAP && follow, fromEnv, running["ap"], answered, metrics))
+		if heldByConfig("ap") {
+			report(holdLine("access point"))
+		} else {
+			report(personaAddress("access point", cfg.Service.APIP, mistIP, hasAP && follow, fromEnv, running["ap"], answered, metrics))
+		}
 	}
 
 	// the running service: the health port is the truth; systemd is only asked when it does not answer
@@ -279,6 +293,10 @@ type addressReport struct{ OK, Warn, Fix, Note string }
 type serviceAddress struct {
 	FromSource    bool
 	Documentation bool
+	// Held: a placeholder is reported on purpose (issue #3); Release is
+	// "pending" (the real address follows) or "never".
+	Held    bool
+	Release string
 }
 
 var addressLine = regexp.MustCompile(`^` + addressMetric + `\{(.*)\} 1$`)
@@ -308,7 +326,7 @@ func serviceAddresses(url string) (out map[string]*serviceAddress, answered bool
 			l[p[1]] = p[2]
 		}
 		if l["device"] != "" {
-			out[l["device"]] = &serviceAddress{FromSource: l["origin"] == "source", Documentation: l["documentation"] == "true"}
+			out[l["device"]] = &serviceAddress{FromSource: l["origin"] == "source", Documentation: l["documentation"] == "true", Held: l["origin"] == "held", Release: l["release"]}
 		}
 	}
 	return out, true
@@ -332,6 +350,14 @@ func personaAddress(persona, configured, live string, hasLive, fromEnv bool, run
 		liveIP = ip.String()
 	}
 	var r addressReport
+	if running != nil && running.Held {
+		r.OK = "the " + persona + " persona reports a placeholder address to UniFi for now (the running service says so): its real address follows once the real device's MAC has been attached to the persona for long enough that UniFi no longer lists the device as a separate client (issue #3)"
+		if running.Release == "never" {
+			r.OK = "the " + persona + " persona reports a placeholder address to UniFi, on purpose (the running service says so): UniFi would see the real address on two devices and raise an alarm (issue #3)"
+			r.Note = "to show the " + persona + "'s real address, attach the real device's MAC to the persona: docs/34-device-identity.md"
+		}
+		return r
+	}
 	// what is reported (an address, or words for one doctor cannot see), where it
 	// comes from, and whether it is a documentation address
 	var reported, where string

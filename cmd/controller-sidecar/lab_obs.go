@@ -260,8 +260,15 @@ func registerClientCounts(reg *obs.Registry, latest func() (model.SwitchSnapshot
 // label: no identifier appears in metrics.
 const addressMetric = "sidecar_persona_address"
 
-func registerAddress(reg *obs.Registry, role string, address func() (string, bool)) {
+// status is bridge.AddressGate.Status: when it is not "real" the persona reports
+// a placeholder on purpose (issue #3), origin is "held" and the label release
+// says whether the real address will follow ("pending") or not ("never").
+func registerAddress(reg *obs.Registry, role string, address func() (string, bool), status func() string) {
 	reg.AddCollector(func() []obs.Sample {
+		const help = "Where the IPv4 address the persona reports to the controller comes from (origin: source, configured, or held: a placeholder until the real address is safe to report) and whether it is in a range reserved for documentation."
+		if st := status(); st != "real" {
+			return []obs.Sample{g(addressMetric, help, 1, "device", role, "origin", "held", "documentation", "true", "release", st)}
+		}
 		ip, fromSource := address()
 		if ip == "" {
 			return nil
@@ -270,7 +277,7 @@ func registerAddress(reg *obs.Registry, role string, address func() (string, boo
 		if fromSource {
 			origin = "source"
 		}
-		return []obs.Sample{g(addressMetric, "Where the IPv4 address the persona reports to the controller comes from (origin: source or configured) and whether it is in a range reserved for documentation.", 1,
+		return []obs.Sample{g(addressMetric, help, 1,
 			"device", role, "origin", origin, "documentation", strconv.FormatBool(config.IsDocumentationIP(ip)))}
 	})
 }

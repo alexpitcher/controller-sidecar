@@ -45,6 +45,12 @@ type Switch struct {
 	// resolves the switch's uplink ("Connected To"); empty = not sent.
 	MAC, IP string
 
+	// Gate, when set, decides whether IP (the real address) is reported or the
+	// gate's placeholder (issue #3). IdentityDevice says the persona's MAC is
+	// the real switch's own, so every inform carries it.
+	Gate           *AddressGate
+	IdentityDevice bool
+
 	// ChassisIface also lists the real switch's base MAC as a second interface
 	// of the persona. A real UniFi device upstream holds that MAC in its own
 	// LLDP table, and the controller numbers the upstream end of the link only
@@ -59,6 +65,19 @@ type Switch struct {
 // decompile). Reported only when an uplink port is observed up. chassis is the
 // real switch's base MAC ("" = not read), added as eth1 when ChassisIface is set.
 func (s *Switch) uplinkIfTable(rows []map[string]any, chassis string) []map[string]any {
+	return s.uplinkIfTableAt(rows, chassis, s.IP)
+}
+
+// address is what the switch persona reports as its own now: the real address
+// once the gate allows it, the placeholder until then.
+func (s *Switch) address(now time.Time, joined bool) string {
+	if s.Gate.Allow(now, joined || s.IdentityDevice) {
+		return s.IP
+	}
+	return s.Gate.Placeholder
+}
+
+func (s *Switch) uplinkIfTableAt(rows []map[string]any, chassis, ip string) []map[string]any {
 	if s.MAC == "" {
 		return nil
 	}
@@ -69,7 +88,7 @@ func (s *Switch) uplinkIfTable(rows []map[string]any, chassis string) []map[stri
 		if l, _ := r["up"].(bool); !l {
 			continue
 		}
-		row := map[string]any{"name": "eth0", "mac": s.MAC, "ip": s.IP, "up": true, "num_port": 1, "full_duplex": true}
+		row := map[string]any{"name": "eth0", "mac": s.MAC, "ip": ip, "up": true, "num_port": 1, "full_duplex": true}
 		switch sp := r["speed"].(type) {
 		case int64:
 			if sp > 0 {
@@ -113,7 +132,7 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 			}
 			rows = append(rows, keep)
 		}
-		return inform.Telemetry{Ports: rows, System: &inform.SystemObs{}} // health is as unknown as the ports
+		return inform.Telemetry{Ports: rows, System: &inform.SystemObs{}, IP: s.address(now, false)} // health is as unknown as the ports
 	}
 	if s.Peer != nil {
 		s.Peer.set(0)
@@ -132,7 +151,12 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 	if v, ok := snap.PoEBudgetW.Get(); ok {
 		t.TotalMaxPower = &v
 	}
-	if ift := s.uplinkIfTable(res.Rows, snap.ChassisMAC); ift != nil {
+	// The declared MAC is sent before the address is decided: the first inform
+	// that carries it starts the gate's clock.
+	ift := s.uplinkIfTableAt(res.Rows, snap.ChassisMAC, "")
+	t.IP = s.address(now, len(ift) > 1)
+	if ift != nil {
+		ift[0]["ip"] = t.IP
 		t.Extra = map[string]any{"if_table": ift}
 	}
 	return t

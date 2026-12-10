@@ -12,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -298,6 +299,37 @@ type Telemetry struct {
 	// controller that also sees the real access point as a client, a persona
 	// reporting that address raised a CLIENT_IP_CONFLICT alarm.
 	APAddressFromSource bool `yaml:"ap_address_from_source"`
+	// RealAddress says when a persona reports its device's real address
+	// (service.device_ip, service.ap_ip or the source's) instead of a
+	// placeholder (issue #3):
+	//   "safe" (default): only once the persona has been connected, with the
+	//     real MAC attached to it (personas.<role>.identity: device, or
+	//     uplink_chassis_mac / ap_device_mac), for RealAddressHoldMinutes. A
+	//     persona without one of those keeps the placeholder.
+	//   "always": from the start, as before 0.3.0. Only for a controller that
+	//     cannot see the real devices (an isolated one).
+	//   "never": the placeholder for good.
+	RealAddress string `yaml:"real_address"`
+	// RealAddressHoldMinutes is the wait in "safe" (default 15). The client
+	// record for the real device left a production controller about five
+	// minutes after the MAC was attached (docs/11, 2026-12-09).
+	RealAddressHoldMinutes int `yaml:"real_address_hold_minutes"`
+}
+
+// RealAddressMode is RealAddress with its default.
+func (t Telemetry) RealAddressMode() string {
+	if t.RealAddress == "" {
+		return "safe"
+	}
+	return t.RealAddress
+}
+
+// RealAddressHold is the wait before a persona reports its real address in mode "safe".
+func (t Telemetry) RealAddressHold() time.Duration {
+	if t.RealAddressHoldMinutes <= 0 {
+		return 15 * time.Minute
+	}
+	return time.Duration(t.RealAddressHoldMinutes) * time.Minute
 }
 
 // JoinAP reports whether the AP is joined to the switch topology (the default).
@@ -455,6 +487,14 @@ func (c *Config) Validate() error {
 		bad("controller.api_key_ref, site and the certificate settings do nothing without controller.api_url")
 	}
 	c.validateIdentity(bad)
+	switch c.Telemetry.RealAddress {
+	case "", "safe", "always", "never":
+	default:
+		bad("telemetry.real_address %q must be \"safe\", \"always\" or \"never\"", c.Telemetry.RealAddress)
+	}
+	if m := c.Telemetry.RealAddressHoldMinutes; m < 0 || m > 1440 {
+		bad("telemetry.real_address_hold_minutes must be between 1 and 1440")
+	}
 	if len(c.Personas.AP.TakeoverSSIDs) > 0 {
 		if !c.Production() {
 			bad("personas.ap.takeover_ssids is only used in mode production")

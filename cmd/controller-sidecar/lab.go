@@ -640,11 +640,14 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		opts = append(opts, emu.WithRecorder(capRec))
 	}
 	e := emu.New(informURL, opts...)
+	var swGate *bridge.AddressGate
 	if !plan.noSwitch {
 		if config.IsDocumentationIP(o.IP) && (o.LiveAOSCX || o.LiveMistSwitch || o.LiveSwitch != "") {
 			log.Printf("warning: the switch persona reports an address reserved for documentation (service.device_ip / -device-ip), so UniFi shows an address the switch does not have")
 		}
-		swSpec := emu.DeviceSpec{MAC: plan.mac, Model: plan.modelID, IP: o.IP, Name: "controller-sidecar-switch", ResyncOnStart: plan.cfg.LabOwned.CXSerial != "" || plan.cfg.Production()}
+		_, swDevice := plan.cfg.SwitchDeviceMAC()
+		swGate = newAddressGate(plan.cfg, e, "switch", plan.mac, o.IP, o.StateDir, swDevice || plan.cfg.Telemetry.UplinkChassisMAC)
+		swSpec := emu.DeviceSpec{MAC: plan.mac, Model: plan.modelID, IP: startAddress(swGate, o.IP), Name: "controller-sidecar-switch", ResyncOnStart: plan.cfg.LabOwned.CXSerial != "" || plan.cfg.Production()}
 		if o.ExpSwitchFeatureCaps != 0 {
 			v := o.ExpSwitchFeatureCaps
 			swSpec.SwitchFeatureCaps = &v
@@ -662,7 +665,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	reg := &obs.Registry{}
 	if !plan.noSwitch {
 		registerDevice(reg, "switch", e, plan.mac)
-		registerAddress(reg, "switch", func() (string, bool) { return o.IP, false })
+		registerAddress(reg, "switch", func() (string, bool) { return o.IP, false }, swGate.Status)
 	}
 	if iw != nil {
 		registerIntent(reg, iw)
@@ -748,6 +751,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	if !plan.noSwitch {
 		tel := &bridge.Switch{
 			Peer: peer, MAC: plan.mac, IP: o.IP,
+			Gate: swGate, IdentityDevice: swGate != nil && swIdentityDevice(plan.cfg),
 			ChassisIface: plan.cfg.Telemetry.UplinkChassisMAC,
 			Snapshot:     snapshot, Map: plan.pm, MaxAge: swMaxAge,
 			OnStale: func(stale bool, age time.Duration) {
@@ -785,7 +789,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		defer ah.stop()
 		apLatest = ah.latest
 		registerDevice(reg, "ap", e, plan.ap.mac)
-		registerAddress(reg, "ap", ah.address)
+		registerAddress(reg, "ap", ah.address, ah.addressStatus)
 		registerAPView(reg, ah.latest, ah.client)
 		if ah.status != nil {
 			srcName := "mist"

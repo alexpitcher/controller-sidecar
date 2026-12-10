@@ -51,14 +51,30 @@ func TestPersonaAddress(t *testing.T) {
 // doctor reads back exactly what the service publishes.
 func TestServiceAddressesReadsTheServicesMetrics(t *testing.T) {
 	reg := &obs.Registry{}
-	registerAddress(reg, "switch", func() (string, bool) { return "192.0.2.11", false })
-	registerAddress(reg, "ap", func() (string, bool) { return "10.0.0.9", true })
-	registerAddress(reg, "none", func() (string, bool) { return "", false })
+	registerAddress(reg, "switch", func() (string, bool) { return "192.0.2.11", false }, func() string { return "real" })
+	registerAddress(reg, "ap", func() (string, bool) { return "10.0.0.9", true }, func() string { return "real" })
+	registerAddress(reg, "none", func() (string, bool) { return "", false }, func() string { return "real" })
 	srv := httptest.NewServer(reg.Handler())
 	defer srv.Close()
 	got, answered := serviceAddresses(srv.URL + "/metrics")
 	if !answered || len(got) != 2 || *got["switch"] != (serviceAddress{Documentation: true}) || *got["ap"] != (serviceAddress{FromSource: true}) {
 		t.Fatalf("answered=%v got=%v", answered, got)
+	}
+	// a persona held on a placeholder says so, and doctor does not call it a fault
+	held := &obs.Registry{}
+	registerAddress(held, "switch", func() (string, bool) { return "10.0.0.2", false }, func() string { return "pending" })
+	registerAddress(held, "ap", func() (string, bool) { return "10.0.0.9", true }, func() string { return "never" })
+	hs := httptest.NewServer(held.Handler())
+	defer hs.Close()
+	got, _ = serviceAddresses(hs.URL + "/metrics")
+	if *got["switch"] != (serviceAddress{Documentation: true, Held: true, Release: "pending"}) || *got["ap"] != (serviceAddress{Documentation: true, Held: true, Release: "never"}) {
+		t.Fatalf("held: %v %v", *got["switch"], *got["ap"])
+	}
+	for dev, want := range map[string]string{"switch": "for now", "ap": "on purpose"} {
+		r := personaAddress(dev, "10.0.0.2", "", false, false, got[dev], true, "127.0.0.1:9109")
+		if r.Warn != "" || !strings.Contains(r.OK, want) || (dev == "ap") != (r.Note != "") {
+			t.Fatalf("%s: %+v", dev, r)
+		}
 	}
 	down := httptest.NewServer(http.NotFoundHandler())
 	down.Close()
