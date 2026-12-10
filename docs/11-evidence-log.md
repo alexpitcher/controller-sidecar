@@ -1576,7 +1576,7 @@ Restore, read back by the tester: test objects gone from UniFi, the test VLAN no
 
 ### 2026-12-10: `aos-s` controller-driven run on the lab J9854A, phase A2 (second dry run): **PASS, nothing written; every intended write is port 1 or VLAN 3900**
 
-Run by the lab test session; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+ca6b99f`, `lab -live-switch aos-s -cx-writes -cx-vlans` without `-cx-writes-apply`, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh. Service 15:03:17Z-15:14:46Z. 0 `APPLIED`, 0 `reconciling`, no audit file; the before and after probes agree. **Not yet observed: the lab's running-config comparison for this pass.**
+Run by the lab test session; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+ca6b99f`, `lab -live-switch aos-s -cx-writes -cx-vlans` without `-cx-writes-apply`, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh. Service 15:03:17Z-15:14:46Z. 0 `APPLIED`, 0 `reconciling`, no audit file; the before and after probes agree. The lab's console read of the running-config at 15:20Z-15:23Z against the copy from before the pass: no difference.
 
 | # | Change in UniFi | Verdict | Log line |
 |---|---|---|---|
