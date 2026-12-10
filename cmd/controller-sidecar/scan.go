@@ -143,8 +143,15 @@ func scanMain(args []string, out io.Writer) error {
 	return fmt.Errorf("%d finding(s): remove them, or (for public/test values only) add a scoped allowlist entry", len(findings))
 }
 
+// scanGitEnv is the environment of the scanner's git calls; nil means this
+// process's own, which is right for the command: under a hook or a rebase exec,
+// GIT_DIR names the repository being scanned. The tests set it, so that the
+// scanner reads their scratch repository whatever the caller exported.
+var scanGitEnv []string
+
 func gitLines(args ...string) ([]string, error) {
 	cmd := exec.Command("git", args...)
+	cmd.Env = scanGitEnv
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	b, err := cmd.Output()
