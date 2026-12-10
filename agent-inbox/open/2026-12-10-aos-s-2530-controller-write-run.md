@@ -58,9 +58,11 @@ Send me the phase A2 lines and wait for my go before phase B.
 
 ## Phase B: the same sequence, applying
 
-Same command plus `-cx-writes-apply`, the SAME state directory as phase A2, the persona still adopted.
+Phase A2 ran on 2026-12-10 (build `ca6b99f`, docs/11): four `DRY RUN` lines, all for port 1 or VLAN 3900; `block_all` works, the controller asked for no tagged VLAN. The persona was forgotten afterwards, so phase B starts as A2 did.
 
-4. Start; wait three minutes. Expected: no `APPLIED` line.
+Build `next` at ca6b99f or later. Same command plus `-cx-writes-apply`, a NEW empty state directory, the persona adopted afresh. Wait at least 60 s after each action's log line before the next (the controller shows the persona as provisioning for 20-25 s after every change; that is normal).
+
+4. Start, adopt, wait three minutes. Expected: the "NOTHING is written" notice and the two `baseline taken` lines; no `APPLIED` line.
 5. Actions 1 to 7, one at a time. After each: the `APPLIED ... verified by read-back` line(s) of the table, and the lab session's console read (port 1's name; `show power-over-ethernet brief`; `show vlans`; `show vlans ports 1 detail`) agreeing. Do not take the next action until both are in. After action 2 check on the console that port 1's name is EMPTY, not "Port 1".
 6. After action 7: stop the service; lab session compares `show running-config` with the "before" copy (expected identical) and reads the account's log lines. Forget the persona.
 

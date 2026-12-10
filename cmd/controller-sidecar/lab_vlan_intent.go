@@ -248,6 +248,17 @@ func (h *vlanHandler) exec(ctx context.Context, op vlanintent.Op) {
 		}
 		report(op.String(), r.Err, r.Applied)
 	case "vlan-delete":
+		h.mu.Lock()
+		pending := dry && h.dryCreated[op.VLAN]
+		delete(h.dryCreated, op.VLAN)
+		h.mu.Unlock()
+		if pending {
+			// the VLAN exists only as this dry run's unapplied create: the
+			// switch has nothing to delete, and saying FAILED would mislead
+			h.bump("dry_run")
+			h.logf("vlan intent: DRY RUN %s (the VLAN itself was only created in this dry run); run with -cx-writes-apply to write", op)
+			return
+		}
 		r := h.w.DoVLAN(ctx, writeguard.VLANOp{Action: "delete", ID: op.VLAN}, dry)
 		report(op.String(), r.Err, r.Applied)
 	case "port-access", "port-trunk-add", "port-trunk-remove":

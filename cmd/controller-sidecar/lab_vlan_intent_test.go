@@ -135,6 +135,13 @@ func TestDryRunMembershipOfAVLANOnlyADryRunCreated(t *testing.T) {
 	if h.Counts()["dry_run"] != 2 || h.Counts()["failed"] != 0 {
 		t.Fatalf("counts = %v", h.Counts())
 	}
+	// Seen on the same 2530 in the second dry pass: removing the network again
+	// printed FAILED, because the dry run had never created the VLAN.
+	n := len(w.calls)
+	h.handle(context.Background(), vbase)
+	if len(w.calls) != n || h.Counts()["failed"] != 0 {
+		t.Fatalf("deleting a VLAN only a dry run created reached the switch or failed: %v %v", w.calls[n:], h.Counts())
+	}
 }
 
 // A connector whose scope is narrower than the test range: a VLAN outside it

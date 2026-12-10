@@ -1574,3 +1574,25 @@ Also reported: the controller keeps a port override when sent an empty list, so 
 
 Restore, read back by the tester: test objects gone from UniFi, the test VLAN not on the switch, the test network not in Mist, the switch with 0 differences against the start, the usual pair running with its 11 overrides and radio widths put back. The usual pair's older, lab-owned build again wrote on its own re-adoption (PoE on one port on, then off when the overrides returned; the 6 GHz width changed, then back).
 
+### 2026-12-10: `aos-s` controller-driven run on the lab J9854A, phase A2 (second dry run): **PASS, nothing written; every intended write is port 1 or VLAN 3900**
+
+Run by the lab test session; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+ca6b99f`, `lab -live-switch aos-s -cx-writes -cx-vlans` without `-cx-writes-apply`, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh. Service 15:03:17Z-15:14:46Z. 0 `APPLIED`, 0 `reconciling`, no audit file; the before and after probes agree. **Not yet observed: the lab's running-config comparison for this pass.**
+
+| # | Change in UniFi | Verdict | Log line |
+|---|---|---|---|
+| 0 | adoption | **PASS** | the "NOTHING is written" notice; `vlan intent: baseline taken (0 test VLAN(s), 0 port(s))`; `intent: system_cfg baseline taken (50 matching line(s))` |
+| 1 | port 1 name | **PASS** | `intent: DRY RUN 1 description="sidecar-ui" (currently "")` |
+| 2 | port 1 PoE off (the name dropped) | **PASS** | `intent: ignored: port 1: setting removed but this tool never changed it, nothing to restore`; `intent: DRY RUN 1 poe="off" (currently "on")`; later a `DRIFT:` line, which in a dry run is the unapplied change itself |
+| 3 | PoE auto | **PASS** | `intent: 1 poe="on" already set, nothing written`; `drift cleared` |
+| 4 | a network for VLAN 3900 | **PASS** | `vlan intent: DRY RUN vlan-create vlan 3900` |
+| 5 | port 1 native network 3900 with `tagged_vlan_mgmt: block_all` | **PASS** | `vlan intent: DRY RUN port-access port 1 vlan 3900 (the VLAN itself would be created first)`; one line only |
+| 6 | native network back to the default | **PASS** | `vlan intent: ignored: no saved pre-change state for port 1 (not changed by this process); not restored` |
+| 7 | the network deleted | **PASS with a wrong word** | `vlan intent: FAILED vlan-delete vlan 3900: VLAN 3900 does not exist: nothing to delete`: the dry run never created it. Fixed afterwards: such a delete is now a `DRY RUN` line (test on a fake) |
+
+What else it showed:
+
+- **`tagged_vlan_mgmt: block_all` keeps the controller from tagging the other networks** (issue #10): for action 5 it pushed `pvid=3900`, VLAN 3900 `untagged` and every other VLAN `exclude` on port 1, and stored `forward: "native"`.
+- **The worker accepts its own persona's messages** after the change that makes workers act only on messages addressed to their MAC: every expected line appeared.
+- **The provisioning state is not stuck.** After every change the controller shows the persona as provisioning (state 5) for 20-23 s and then connected: the persona's next inform carrying the new configuration version arrives 20-24 s after the controller's `setparam`. The persona informed about every 27 s (25 informs in 11 min 21 s) although the interval asked for was 10 s; why was not established. While provisioning, the record's top-level `uptime` read 0 in five of seven reads.
+- **The SNMP values reach the controller's record**: memory 43.6-43.8 %, uptime rising correctly, PoE budget 195 W. CPU over 25 informs: 0 twenty times, 1 twice, 30 twice (two consecutive informs before any action). So the read-first order gives the low figure expected, with one unexplained 30 % episode.
+- Two REST logins and two logouts (reader and writers), as in the first dry run.
