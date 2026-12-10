@@ -291,6 +291,14 @@ func runCXVLANWrite(ctx context.Context, cfg *config.Config, o cxWriteOpts, out 
 	defer done()
 	if vop != nil {
 		res := w.DoVLAN(ctx, *vop, !o.Apply)
+		if res.Existed {
+			fmt.Fprintf(out, "vlan %d: before=%q\n", vop.ID, res.BeforeName)
+			if vop.Action == "delete" {
+				vop.Name = res.BeforeName // say which VLAN is being deleted
+			}
+		} else if res.Err == nil || res.Applied {
+			fmt.Fprintf(out, "vlan %d: before=absent\n", vop.ID)
+		}
 		switch {
 		case res.Err != nil:
 			fmt.Fprintf(out, "FAILED %s: %v (applied=%v reverted=%v)\n", vop, res.Err, res.Applied, res.Reverted)
@@ -303,6 +311,9 @@ func runCXVLANWrite(ctx context.Context, cfg *config.Config, o cxWriteOpts, out 
 		return nil
 	}
 	res := w.DoPortVLAN(ctx, *pop, !o.Apply)
+	if res.BeforeRead {
+		fmt.Fprintf(out, "port %s: before=untagged %d, tagged %v\n", pop.Port, res.BeforeNative, res.BeforeTagged)
+	}
 	switch {
 	case res.Err != nil:
 		fmt.Fprintf(out, "FAILED %s: %v (applied=%v reverted=%v)\n", pop, res.Err, res.Applied, res.Reverted)
