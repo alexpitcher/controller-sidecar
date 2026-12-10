@@ -260,6 +260,11 @@ func renderPoE(row map[string]any, poe *model.PoE) {
 		// UI; lab #3 17:40Z); AOS-CX measures amperes.
 		row["poe_current"] = strconv.FormatFloat(a*1000, 'f', 2, 64)
 	}
+	if c, ok := poe.Class.Get(); ok && c >= 0 && c <= 8 {
+		// "Class 4": the form in a third party's recordings of real UniFi
+		// switches (docs/SOURCES.md 58); not seen from one by this project
+		row["poe_class"] = "Class " + strconv.Itoa(c)
+	}
 	if w, ok := poe.DrawnWatts.Get(); ok {
 		row[poeKeys.Power] = strconv.FormatFloat(w, 'f', 2, 64) // a string with two decimals, as real UniFi gear reports it (lab ground truth, 11.1.61)
 	}

@@ -381,6 +381,11 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 					if ps.DrawnWatts != nil {
 						poe.DrawnWatts = optF(ps.DrawnWatts)
 					}
+					// only for a port that is delivering: the class of a
+					// port with no device attached means nothing
+					if ps.PowerClass != nil && status == "delivering" {
+						poe.Class = model.Some(*ps.PowerClass)
+					}
 				}
 			}
 			port.PoE = poe

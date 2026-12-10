@@ -322,6 +322,14 @@ func TestPoECurrentIsMilliamps(t *testing.T) {
 	}
 	row = map[string]any{}
 	renderPoE(row, &model.PoE{})
+	if _, has := row["poe_class"]; has {
+		t.Fatal("a class that was not read was rendered")
+	}
+	renderPoE(row, &model.PoE{Class: model.Some(4)})
+	if row["poe_class"] != "Class 4" {
+		t.Fatalf("poe_class = %v", row["poe_class"])
+	}
+	delete(row, "poe_class")
 	if _, has := row["poe_current"]; has {
 		t.Fatal("an unmeasured current must be absent, not zero")
 	}

@@ -16,7 +16,7 @@ Written 2026-12-06 from the HPE AOS-CX REST reference (v10.13 pages fetched that
 | throughput now | `rate_statistics` (keys undocumented) | `rx_bps`, `tx_bps` | `rx_bytes-r`, `tx_bytes-r` known | **no** |
 | broadcast/multicast | - | `rx_bcast_pkts`, `rx_mcast_pkts`, ... | `rx_broadcast`, `rx_multicast` known | no |
 | PoE state, draw | `poe_interface` (`status`, `measurements`) | `poe_on`, `power_draw`, `poe_disabled` | `poe_enable`, `poe_good`, `poe_power` verified | yes |
-| PoE class, voltage, current, PD type | `poe_interface.pd_type`, `pd_information`, `measurements` | `poe_mode` (802.3af/at/bt), `poe_priority` | `poe_class`, `poe_voltage`, `poe_current` known | **no** |
+| PoE class, voltage, current, PD type | `poe_interface.pd_type`, `pd_information`, `measurements` | `poe_mode` (802.3af/at/bt), `poe_priority` | `poe_class`, `poe_voltage`, `poe_current` known | voltage and current yes; class from `aos-s` only (model field `PoE.Class`, the AOS-CX reader does not fill it) |
 | link aggregation | `lacp_current`, `lacp_status`, `bond_status`; Port `interfaces`/`lacp`; LAG ports `lagN` | (LAG as a port) | `aggregated_by`, `lacp` ... **unknown** | **no** (read into the model, not sent) |
 | STP state/role | `stp_instances`, `mstp_force_shutdown` | `stp_state`, `stp_role` | `stp_state` known | **no** |
 | loop protect | `loop_detected` | - | unknown | no |

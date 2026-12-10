@@ -72,6 +72,7 @@ Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX swit
 | Throughput (`rx_bytes-r`, `tx_bytes-r`) | yes | yes, from the switch's own `throughput_*_bps` | present and non-zero in the controller; not compared with the console |
 | PoE status | yes | yes | yes: searching (2530), delivering (5406R B1), both as the console |
 | PoE drawn power, voltage | yes | yes, for ports that are not searching or disabled (one request per such port) | yes on the 5406R: 6.8-6.9 W and 54 V in the controller, console 6.7-6.8 W and 54.7 V |
+| PoE class | no (the AOS-CX reader does not fill it) | yes: `power_class` of `poe/stats` for a port that is delivering, sent as `poe_class` "Class N" (58) | the switch gave class 4 for the AP on the 5406R; the value in the controller **not run** |
 | PoE current, allocated power | yes | no: `poe/stats` as documented has neither (29); `allocated_power_in_watts` of `ports/<id>/poe` is a configured limit, not a measurement | n/a |
 | PoE budget | yes | not in REST; with the SNMP supplement: `pethMainPsePower` (49) | yes in the controller: 195 W (2530), 873 W (5406R, the whole chassis), as the console |
 | MAC table, client attribution | yes | yes; no static flag in the API | yes on the 5406R: the AP on B1 appears as one wired client of the persona on that port; on the 2530 the table was read, no client on an access port |
@@ -231,7 +232,7 @@ Seen when cards B and A were adopted (docs/11, 2026-12-10), and to expect of a s
 - The persona has the UniFi model's ports, not the card's: card B's persona shows ten ports, its eight plus the model's two SFP+ cages, which carry no state.
 - A card that does not hold the switch's uplink has no uplink in the controller, so it sits in the topology with nothing upstream. Card A, which holds it, shows the uplink with its LLDP source.
 - The PoE budget is the whole chassis's (873 W here), not the card's share (443 W for card B on the console), which this connector cannot read. It is shown only when the card has PoE ports.
-- No CPU figure (see the SNMP section). PoE class is not reported: the model carries no such field.
+- No CPU figure (see the SNMP section). PoE class was not reported in that run; it is read since (not yet run on a switch).
 
 The persona's copper ports are multi-gigabit in all three; the speed shown is what the real port negotiated. If the blades do not report their own part numbers, a single card is matched by port count and PoE instead of by its row.
 

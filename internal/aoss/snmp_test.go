@@ -96,13 +96,16 @@ func TestSNMPIsReadBeforeThePollsRESTRequests(t *testing.T) {
 		a.Int(cpu, 99) // what the object would say once the poll's work has begun
 		inner.ServeHTTP(w, req)
 	})
-	f.set(t, "ports/1/poe/stats", func(m map[string]any) { m["actual_power_drawn_in_watts"] = 6.7 })
+	f.set(t, "ports/1/poe/stats", func(m map[string]any) { m["actual_power_drawn_in_watts"] = 6.7; m["power_class"] = 4 })
 	snap, err := r.Fetch(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, _ := snap.Ports[0].PoE.DrawnWatts.Get(); w != 6.7 {
 		t.Errorf("drawn watts %v, want the finer figure 6.7", w)
+	}
+	if c, ok := snap.Ports[0].PoE.Class.Get(); !ok || c != 4 {
+		t.Errorf("PoE class %v %v, want 4", c, ok)
 	}
 	if v, ok := snap.CPUPct.Get(); !ok || v != 7 {
 		t.Fatalf("CPU %v %v, want the value from before the REST requests", v, ok)
