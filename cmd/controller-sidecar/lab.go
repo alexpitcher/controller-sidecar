@@ -49,6 +49,7 @@ type labOpts struct {
 	IP, MAC, SeedFile                string
 	AckUnadopted, AckIsolated        bool
 	AckDeviceIdentity                bool
+	AckHypervisorPersona             bool
 	Production                       bool // controller.home_production_ack: the maintainer's home controller, write scope only
 	LiveAOSCX, AckReadOnly           bool
 	// LiveSwitch names a registered switch connector other than the built-in
@@ -98,6 +99,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.StringVar(&o.MAC, "mac", "", "virtual MAC (locally administered unicast)")
 	fs.StringVar(&o.SeedFile, "seed-file", "", "file holding an identity seed; derives a stable virtual MAC (alternative to -mac)")
 	fs.BoolVar(&o.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts and configs still run): a model code the controller database lists is allowed, with a warning, until the project has adopted it")
+	fs.BoolVar(&o.AckHypervisorPersona, ackHypervisorPersona, false, "mode production only: allow personas.hypervisors, an experiment (docs/36); for a test the maintainer approved")
 	fs.BoolVar(&o.AckDeviceIdentity, ackDeviceIdentity, false, "mode production only: allow personas.<role>.identity: device, an experiment (docs/34); for a test the maintainer approved")
 	fs.BoolVar(&o.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, not the production UDM SE")
 	fs.BoolVar(&o.AckPublicController, "ack-public-controller", false, "allow a controller address outside private/loopback ranges (an isolated lab controller normally is not on a public address)")
@@ -383,6 +385,9 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 			taken[n] = "access point"
 		}
 	}
+	if err := allowHypervisors(cfg, o.AckHypervisorPersona); err != nil {
+		return nil, err
+	}
 	if plan.hv, err = planHypervisors(cfg, o.SeedFile, plan.pm, taken); err != nil {
 		return nil, err
 	}
@@ -538,6 +543,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			wr = cxGuard(ws, policy, o.IntentAudit)
 		}
 		iw = newIntentWorker(plan.pm, wr, o.CXWritesApply, o.IntentJournal)
+		iw.device = plan.mac
 		if uplinks != nil && (isLab || plan.cfg.Production()) {
 			iw.gate = uplinks.Learned
 		}
@@ -611,6 +617,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			}
 		}
 		aw = newAPWorker(mp, o.APManagedApply, statePath, func(f string, a ...any) { log.Printf(f, a...) })
+		aw.device = plan.ap.mac
 		if plan.cfg.Production() {
 			handed := map[string]bool{}
 			for _, n := range plan.cfg.Personas.AP.TakeoverSSIDs {

@@ -290,6 +290,23 @@ So an aggregate works with an AOS-CX switch only. On the others the persona logs
 
 **The controller's side.** The persona is adopted like the others and keeps its adoption state per MAC. Whatever the controller sends it, port settings included, is acknowledged and dropped before any worker sees it (`muxSink` in `cmd/controller-sidecar`): the switch worker does not look at which device a setting was sent to, so without this a port setting made on the hypervisor persona would have been written to the real switch. Covered by a test. There is no write path for this persona and none can be configured.
 
+The workers no longer rely on that router. Each is told the MAC of its own persona and itself ignores a message addressed to any other device, to an unknown MAC or to none; a worker that was not told its MAC accepts nothing. Tested for both workers, with the same setting addressed to the right persona as the control (`TestSwitchWorkerActsOnlyOnTheSwitchPersona`, `TestAPWorkerActsOnlyOnTheAPPersona`).
+
+| Worker | Accepted before | Accepted now |
+|---|---|---|
+| Switch (`intentWorker`): `setstate`, `system_cfg`, `power-cycle` | Whatever the router passed on, without looking at the device: every `setstate` of every persona (the access point's included), and every `system_cfg` and command not addressed to the access point persona | Only messages addressed to the switch persona's MAC |
+| Access point (`apWorker`): `system_cfg`, `setparam`, the client and locate commands | What the router passed on; the router compared the MAC, the worker did not | Only messages addressed to the access point persona's MAC |
+
+One effect on existing installs: a `setstate` the controller sends to the access point persona used to be queued for the switch worker, which ignored it for having no port overrides. It is now not queued at all.
+
+**Mode production: refused, with one override.** `personas.hypervisors` in `mode: production` stops the service at start until the lab run has been made and the maintainer lifts the guard. For a test he has approved there is one flag, `-ack-hypervisor-persona-in-production`, on `run` and `lab`. It does nothing else, and with it the service logs a `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` line at start that says how to undo it. What an operator of a production-mode install adds to try it:
+
+1. In the config file, the `personas.hypervisors` block above. It is not offered through the container's `SIDECAR_*` variables: a container configured by environment needs a config file instead (docs/22, "A config file instead of the environment").
+2. The flag on the `run` command: at the end of `ExecStart` in the systemd unit (then `systemctl daemon-reload` and restart), or as the container's command (`command: ["run", "-ack-hypervisor-persona-in-production", ...]` with the flags it already has).
+3. In UniFi, adopt the new device that appears with the hypervisor's name. Nothing changes in the topology until it is adopted.
+
+To undo: remove the block and the flag, restart, and forget that device in UniFi. The clients then return to where the controller places them without it; how long that takes is not observed.
+
 **Refused at start:** no switch, `telemetry.client_insights: false`, no identity seed, a port that is an uplink, a model that is not a switch or has PoE ports, a name or port used twice.
 
 **Unverified: everything about a controller.** Tested against the fake controller only (`cmd/controller-sidecar/lab_hypervisor_test.go`, `internal/bridge/hypervisor_test.go`): what the personas send. Not observed on any controller:

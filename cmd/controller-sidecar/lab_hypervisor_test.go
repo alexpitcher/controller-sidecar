@@ -216,23 +216,154 @@ func TestPlanHypervisorsRefusals(t *testing.T) {
 	}
 }
 
-// Nothing the controller sends to a hypervisor persona may reach a worker:
-// the switch worker does not look at which device a setting was meant for.
-func TestControllerSettingsForAHypervisorPersonaAreDropped(t *testing.T) {
-	iw := &intentWorker{ch: make(chan workItem, 8), logf: func(string, ...any) {}}
-	iw.rules = nil
-	const hv, sw = "02:00:00:00:00:aa", "02:00:00:00:00:bb"
-	m := &muxSink{sw: iw, passive: passiveMACs([]*hvPlan{{mac: "02:00:00:00:00:AA"}})}
-	m.Setstate(hv, []byte(`{"_type":"setstate","port_overrides":[{"port_idx":1,"name":"x"}]}`))
-	m.SystemCfg(hv, "switch.port.1.name=x")
-	m.Setparam(hv, nil, nil)
-	m.Command(hv, "power-cycle", []byte(`{"cmd":"power-cycle","port":1}`))
-	if n := len(iw.ch); n != 0 {
-		t.Fatalf("%d message(s) for the hypervisor persona reached the switch worker", n)
+const (
+	swPersonaMAC = "02:00:00:aa:00:01"
+	apPersonaMAC = "02:00:00:aa:00:02"
+	hvPersonaMAC = "02:00:00:aa:00:03"
+)
+
+// notTheSwitch are the devices a controller setting can be addressed to that
+// are not the switch persona; notTheAP likewise for the access point persona.
+var (
+	notTheSwitch = map[string]string{"hypervisor persona": hvPersonaMAC, "unknown device": "02:00:00:aa:00:99", "access point persona": apPersonaMAC, "no MAC": "", "not a MAC": "m"}
+	notTheAP     = map[string]string{"hypervisor persona": hvPersonaMAC, "unknown device": "02:00:00:aa:00:99", "switch persona": swPersonaMAC, "no MAC": "", "not a MAC": "m"}
+)
+
+// The switch worker itself refuses what was not sent to the switch persona
+// (issue #5): no router in front of it is relied on. The same setting sent to
+// the switch persona is written, so the refusals are not an accident.
+func TestSwitchWorkerActsOnlyOnTheSwitchPersona(t *testing.T) {
+	sw := newWriteSwitch(t)
+	sw.desc["1/1/5"] = "original"
+	iw, ls := newWorker(t, sw, true)
+	ctx := context.Background()
+	iw.handle(ctx, setstate()) // the baseline
+	change := setstate(map[string]any{"port_idx": 5.0, "name": "Desk", "poe_mode": "off"})
+	power := []byte(`{"_type":"cmd","cmd":"power-cycle","port":5}`)
+	send := func(mac string) {
+		iw.Setstate(mac, change)
+		iw.SystemCfg(mac, "t.port.5.name=Desk")
+		iw.Command(mac, "power-cycle", power)
 	}
-	m.Setstate(sw, []byte(`{"_type":"setstate"}`))
-	m.Command(sw, "power-cycle", []byte(`{"cmd":"power-cycle","port":1}`))
-	if n := len(iw.ch); n != 2 {
-		t.Fatalf("the switch persona's own messages must still arrive: %d", n)
+	for who, mac := range notTheSwitch {
+		send(mac)
+		// and through the router, with and without its own knowledge of the device
+		for _, m := range []*muxSink{{sw: iw}, {sw: iw, apMAC: apPersonaMAC, passive: map[string]bool{hvPersonaMAC: true}}} {
+			m.Setstate(mac, change)
+			m.SystemCfg(mac, "t.port.5.name=Desk")
+			m.Command(mac, "power-cycle", power)
+		}
+		if len(iw.ch) != 0 || sw.patches() != 0 || sw.desc["1/1/5"] != "original" {
+			t.Fatalf("a setting addressed to the %s reached the switch worker (%d queued, %d writes)\n%s", who, len(iw.ch), sw.patches(), ls.text())
+		}
+	}
+	unset, _ := newWorker(t, sw, true)
+	unset.device = ""
+	unset.Setstate(swPersonaMAC, change)
+	if len(unset.ch) != 0 {
+		t.Fatal("a worker that was not told its device accepts nothing")
+	}
+	// positive control: the same setting, addressed to the switch persona (any spelling of its MAC)
+	(&muxSink{sw: iw, apMAC: apPersonaMAC}).Setstate(strings.ToUpper(swPersonaMAC), change)
+	if len(iw.ch) != 1 {
+		t.Fatalf("the switch persona's own setting must be queued: %d", len(iw.ch))
+	}
+	iw.handle(ctx, (<-iw.ch).body)
+	if sw.desc["1/1/5"] != "Desk" || !sw.poeOff["1/1/5"] {
+		t.Fatalf("the switch persona's own setting must be written: %q\n%s", sw.desc["1/1/5"], ls.text())
+	}
+}
+
+// The access point worker likewise.
+func TestAPWorkerActsOnlyOnTheAPPersona(t *testing.T) {
+	f := &fakeAP{}
+	w := newAPWorker(f, true, "", nil)
+	w.device = apPersonaMAC
+	ctx := context.Background()
+	w.handle(ctx, apWLAN) // the baseline
+	change := strings.Replace(apWLAN, "radio.2.channel=auto", "radio.2.channel=44", 1)
+	off, sta := false, "02:00:00:aa:01:01"
+	send := func(mac string) {
+		w.SystemCfg(mac, change)
+		w.Setparam(mac, &off, &sta)
+		w.Command(mac, "block-sta", []byte(`{"cmd":"block-sta","mac":"02:00:00:aa:01:01"}`))
+	}
+	for who, mac := range notTheAP {
+		send(mac)
+		for _, m := range []*muxSink{{ap: w}, {ap: w, apMAC: apPersonaMAC, passive: map[string]bool{hvPersonaMAC: true}}} {
+			m.SystemCfg(mac, change)
+			m.Setparam(mac, &off, &sta)
+			m.Command(mac, "block-sta", nil)
+		}
+		if len(w.ch) != 0 || len(w.actCh) != 0 || len(f.calls) != 0 {
+			t.Fatalf("a setting addressed to the %s reached the access point worker: %d %d %v", who, len(w.ch), len(w.actCh), f.calls)
+		}
+	}
+	unset := newAPWorker(f, true, "", nil)
+	unset.SystemCfg(apPersonaMAC, change)
+	if len(unset.ch) != 0 {
+		t.Fatal("a worker that was not told its device accepts nothing")
+	}
+	// positive control
+	m := &muxSink{ap: w, apMAC: apPersonaMAC}
+	m.SystemCfg(strings.ToUpper(apPersonaMAC), change)
+	m.Setparam(apPersonaMAC, &off, nil)
+	if len(w.ch) != 1 || len(w.actCh) != 1 {
+		t.Fatalf("the access point persona's own settings must be queued: %d %d", len(w.ch), len(w.actCh))
+	}
+	w.handle(ctx, <-w.ch)
+	if got := strings.Join(f.calls, "|"); !strings.Contains(got, "radio 5 44") {
+		t.Fatalf("the access point persona's own setting must be written: %v", f.calls)
+	}
+}
+
+// Mode production refuses the block until the lab run, with one override that
+// does nothing else; without the block the mode is not affected.
+func TestHypervisorPersonasRefusedInProduction(t *testing.T) {
+	with := func(mode string, n int) *config.Config {
+		c := &config.Config{Mode: mode}
+		for i := 0; i < n; i++ {
+			c.Personas.Hypervisors = append(c.Personas.Hypervisors, config.HypervisorPersona{Name: "pve", SwitchPort: "1/1/5"})
+		}
+		return c
+	}
+	if err := allowHypervisors(with("production", 1), false); err == nil || !strings.Contains(err.Error(), "-"+ackHypervisorPersona) || !strings.Contains(err.Error(), "docs/36") {
+		t.Fatalf("production without the flag must be refused and name the flag: %v", err)
+	}
+	for name, c := range map[string]struct {
+		cfg *config.Config
+		ack bool
+	}{
+		"production with the flag": {with("production", 1), true},
+		"production, no block":     {with("production", 0), false},
+		"lab":                      {with("lab", 1), false},
+	} {
+		if err := allowHypervisors(c.cfg, c.ack); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// and the plan itself makes the check: the same options plan in mode lab,
+	// are refused in mode production, and plan again with the flag.
+	tmp := t.TempDir()
+	b, _ := os.ReadFile("../../config.lab.example.yaml")
+	lab := strings.Replace(string(b), "\npersonas:\n", "\npersonas:\n  hypervisors:\n    - {name: \"pve1\", switch_port: \"1/1/5\"}\n", 1)
+	seed := filepath.Join(tmp, "seed")
+	os.WriteFile(seed, []byte(hvSeed), 0o600)
+	plan := func(mode string, ack bool) error {
+		p := filepath.Join(tmp, mode+".yaml")
+		os.WriteFile(p, []byte(strings.Replace(lab, "mode: lab", "mode: "+mode, 1)), 0o600)
+		o := goodOpts(t)
+		o.ConfigPath, o.MAC, o.SeedFile, o.AckHypervisorPersona, o.Production = p, "", seed, ack, mode == "production"
+		_, err := planLab(o)
+		return err
+	}
+	if err := plan("lab", false); err != nil {
+		t.Fatalf("mode lab: %v", err)
+	}
+	if err := plan("production", false); err == nil || !strings.Contains(err.Error(), ackHypervisorPersona) {
+		t.Fatalf("mode production must be refused by the plan: %v", err)
+	}
+	if err := plan("production", true); err != nil {
+		t.Fatalf("mode production with the flag: %v", err)
 	}
 }

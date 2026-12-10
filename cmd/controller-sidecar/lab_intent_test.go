@@ -36,6 +36,7 @@ func newWorker(t *testing.T, sw *writeSwitch, apply bool) (*intentWorker, *logSi
 	}
 	w := cxGuard(sw.session(t, true), writeguard.DefaultPolicy(), filepath.Join(t.TempDir(), "a.jsonl"))
 	iw := newIntentWorker(pm, w, apply, "")
+	iw.device = swPersonaMAC
 	ls := &logSink{}
 	iw.logf = ls.f
 	return iw, ls
@@ -122,7 +123,7 @@ func TestWorkerIsNonBlockingAndUnderstandsOnlyWhatItKnows(t *testing.T) {
 	sw := newWriteSwitch(t)
 	iw, ls := newWorker(t, sw, true)
 	for i := 0; i < 40; i++ {
-		iw.Setstate("m", setstate()) // nobody drains: must not block
+		iw.Setstate(swPersonaMAC, setstate()) // nobody drains: must not block
 	}
 	if !strings.Contains(ls.text(), "queue full") {
 		t.Error("overflow is reported, not blocking")
@@ -257,7 +258,7 @@ func TestWorkerSystemCfgWithRules(t *testing.T) {
 	}
 	// without rules a SystemCfg message is dropped on the spot
 	iw2, _ := newWorker(t, sw, true)
-	iw2.SystemCfg("m", "t.port.5.name=X")
+	iw2.SystemCfg(swPersonaMAC, "t.port.5.name=X")
 	if len(iw2.ch) != 0 {
 		t.Fatal("no rules, no queueing of config text")
 	}
