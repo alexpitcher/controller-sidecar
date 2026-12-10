@@ -22,6 +22,8 @@ Three parts, each with its own reads. **Do not start a part unless the one befor
 
 **Report to the requesting session after each part, and at once on any stop.**
 
+**The address hold and restarts** (found in part 2): on the build this test runs, a restart of the service starts the 15-minute hold again, so the real address begins about 15 minutes after the last restart, not after the adoption. Read through +30 minutes after the hold actually ends, and say in each report when the real address began.
+
 ## Reads, the same throughout
 
 1. Device list: which devices exist for the switch and the access point, with which kind of MAC (virtual or the real device's).
@@ -65,10 +67,10 @@ Stop and restore the 0.2.1 binary if: an applied write, a new alarm, a persona n
        identity: device
        device_mac: "<the real switch's MAC: the one the gateway's LLDP row names>"
    ```
-   In the unit: add `-ack-device-identity-in-production`; set `-device-ip` to the switch's real management address; **remove the switch apply flag** (`-cx-writes-apply`), leaving the other managed flags as they are. Managed mode stays on for the switch; it logs what it would write and writes nothing.
+   In the unit: add `-ack-device-identity-in-production`; **replace `-mac <virtual>` with `-seed-file <the state directory's identity.seed>`** (`-mac` is refused with `identity: device`, and `lab` wants one of the two; keep `-ap-mac` until part 3); set `-device-ip` to the switch's real management address; **remove the switch apply flag** (`-cx-writes-apply`), leaving the other managed flags as they are. Managed mode stays on for the switch; it logs what it would write and writes nothing.
 3. **Start.** **Check the start-up banner first: the line about controller port settings must say `DRY RUN`, not `APPLY`.** If it says `APPLY` (the config can also turn applying on: `service.managed_apply`), stop the service at once and report; adopt nothing. Expected then: one `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` line and one `identity:` line for the switch; an `address:` line saying it reports a placeholder until the real MAC has been attached for 15 minutes.
 4. **Adopt** the new device (its MAC is the real switch's). Expected: the "another adoption ... NOTHING is written" notice, then the VLAN, link and `system_cfg` baseline lines. No `DRY RUN` line. Reads at +2, +5 and +10 minutes.
-5. **Put back in UniFi** what you recorded: the name, then the two port overrides with exactly the recorded values, the trunk port last. Expected for each: "already in place" or "already set". **Any `DRY RUN` line means the value entered differs from what the switch has: correct it in UniFi until the line no longer appears.** Nothing is written while the apply flag is off.
+5. **Put back in UniFi** what you recorded: the name, then the two port overrides with exactly the recorded values, the trunk port last. Expected for each: "already in place" or "already set". **Read the audit rows, not the log lines** (corrected 2026-12-10: the log prints `DRY RUN` for a setting whether or not the switch already has the value). A dry-run audit row with `verified: true, applied: false` means the switch already has it. One with `verified: false` means the value entered differs: correct it in UniFi until the row for it is `verified: true`. Nothing is written while the apply flag is off.
 6. **Stop**, put `-cx-writes-apply` back, **start.** Expected: no "another adoption" notice (same adoption), no applied write. Reads at +2 and +10 minutes after this start, and at +30 minutes after the adoption in step 4.
 
 Expected at the +30 read: one device for the switch, with the real MAC; no client record for the real switch; `ip` is the switch's real address (a placeholder before about +15); `uplinkPortNumber` is the gateway's port; no alarm; the audit logs with no new `"applied":true` line; the switch identical to the reference; the gateway and the other devices unchanged; the access point persona unchanged.
@@ -81,7 +83,7 @@ Only if every read of part 2 passed. The same, for the access point:
 2. Stop. In the config add `personas.ap.identity: device` and, under `telemetry:`, `ap_address_from_source: true`. In the unit remove the access point apply flag (`-ap-managed-apply`).
 3. Start; check the banner as in part 2: the access point line must say `DRY RUN`. Then: the second warning line and `identity:` line. For each household network: "already in place, nothing written", or a `DRY RUN` line if UniFi and Mist differ (they did not in "Before anything" 3; if one appears, stop).
 4. Adopt the new device. Expected: the notice, the access point and LED baseline lines, the household networks listed again as in place. The two household networks belong to the site in UniFi and return to the new device by themselves: there is nothing to put back for them. Reads at +2, +5, +10.
-5. Put back in UniFi: the name; each radio's channel, width and power as recorded; the LED. Expected: `DRY RUN` lines may appear here, because the new device starts with UniFi's default radio settings and the recorded ones differ from those. Each must name a value **equal to what Mist already has** for that radio (read 8). One that names a different value: correct it in UniFi.
+5. Put back in UniFi: the name; each radio's channel, width and power as recorded; the LED. Read the audit rows as in part 2: each must be `verified: true, applied: false`, or name a value **equal to what Mist already has** for that radio (read 8). One that names a different value: correct it in UniFi.
 6. Stop, put `-ap-managed-apply` back, start. Expected: no applied write, or radio writes whose value equals what Mist already had. Reads as in part 2.
 
 Expected at the +30 read, in addition: both port numbers on the switch-to-access-point edge; the wireless clients attributed to the new access point device; its `ip` the address Mist has for it; no `CLIENT_IP_CONFLICT`.

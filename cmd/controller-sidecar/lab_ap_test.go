@@ -294,7 +294,7 @@ func TestStartAddressWithTheDefaultsIsNeverTheRealOne(t *testing.T) {
 		if got := startAddress(g, "10.0.0.9"); got == "10.0.0.9" || !config.IsDocumentationIP(got) {
 			t.Errorf("%s starts on %q", role, got)
 		}
-		if g.Allow(time.Now().Add(24*time.Hour), true) {
+		if g.Allow(time.Now().Add(24*time.Hour), "02:00:00:00:00:99") {
 			t.Errorf("%s: a persona the controller has not adopted reports no real address", role)
 		}
 	}

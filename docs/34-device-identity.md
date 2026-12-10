@@ -59,7 +59,8 @@ personas:
 
 - Default `virtual`: nothing changes for an existing install until the operator edits the config.
 - Refused in `mode: production`. The guard stays until the maintainer lifts it. For a test he has approved there is one override, the flag `-ack-device-identity-in-production` on `run` and `lab`: it does nothing else, must be added on purpose, and makes the service log a `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` line at start, per persona, with how to undo it.
-- A `-mac` or `-ap-mac` flag together with `identity: device` is refused: they contradict each other.
+- A `-mac` or `-ap-mac` flag together with `identity: device` is refused: they contradict each other. A unit that runs `lab` with `-mac` must therefore give `-seed-file` in its place when the switch persona takes `identity: device` (and keep `-ap-mac` while the access point persona stays virtual): `lab` wants one of the two. Found on the home bed, 2026-12-10.
+- When checking a setting in a dry run, read the audit row, not the log line: the log prints `DRY RUN` for a setting whether or not the device already has that value; the audit row says `verified: true, applied: false` when it does.
 - With the access point persona on the real AP's MAC, `telemetry.join_ap_to_switch` has nothing to rewrite: the switch persona's tables already hold that MAC.
 - Not offered through the container's `SIDECAR_*` variables yet.
 
@@ -72,7 +73,7 @@ Attaching the real MAC to the persona is not enough by itself: the controller's 
 - A persona reports a **placeholder** (a documentation address; the configured one if that already is one) until it has been in the controller's connected state, with the real MAC attached, for `telemetry.real_address_hold_minutes` (default 15). Then it reports the real address.
 - "Attached" means: the identity is the device's MAC (way A), or an inform has carried the declared MAC (way B).
 - A persona with neither never reports the real address. This is the state of every install made by `setup` or the container today, so their defaults cannot raise the alarm.
-- The clock survives a restart (a file in the state directory) and restarts when the persona leaves the connected state: a forgotten and re-adopted persona has lost what the controller attached to it.
+- The clock belongs to one adoption of the persona and one attached MAC. It is kept in the state directory and survives a restart: a restart mid-hold keeps the time already served, and one after the hold ended reports the real address at once. It starts again, in full, when the persona is adopted anew (a forgotten and re-adopted persona has lost what the controller attached to it) or when another real MAC is attached. A restart never shortens a hold. (Until 2026-12-10 every restart started the hold again, because a restored persona is briefly not yet connected: seen on the home bed, where the hold ended 15 minutes after a restart instead of after the adoption. Fixed; the first start of the fixed build also starts a full hold once, since the saved clock carries no adoption yet.)
 
 **Why time and not a condition.** The right condition is "the controller no longer lists the real MAC as a client", and the service cannot see that: it speaks the inform protocol, and the controller API is configured only in production installs that chose to give a key. Fifteen minutes is about three times the longest wait observed. It rests on two observations on one controller version; if the controller's ageing is longer elsewhere, the alarm can still appear, and the setting is there to raise. Reading the client list when an API key is configured would be the better gate and is not built.
 

@@ -21,11 +21,12 @@ func newAddressGate(cfg *config.Config, e *emu.Emu, role, mac, configured, state
 		Always: mode == "always", Never: mode == "never",
 		Hold:        cfg.Telemetry.RealAddressHold(),
 		Placeholder: bridge.HeldAddress(role, mac),
-		Connected: func() bool {
-			st, ok := e.State(mac)
-			return ok && st == emu.StateConnected
-		},
-		OnRelease: func() {
+		Adoption:    func() string { return e.AdoptionID(mac) },
+		OnRelease: func(resumed bool) {
+			if resumed {
+				log.Printf("address: the %s persona reports its real address to UniFi (the hold of %s had ended before this start; the same adoption and attached MAC)", role, cfg.Telemetry.RealAddressHold())
+				return
+			}
 			log.Printf("address: the %s persona now reports its real address to UniFi (the real MAC has been attached to it for %s)", role, cfg.Telemetry.RealAddressHold())
 		},
 	}

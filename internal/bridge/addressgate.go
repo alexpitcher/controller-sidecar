@@ -21,38 +21,55 @@ import (
 // the real MAC attached ("joined"), for Hold. Until then, and for a persona
 // that never attaches the real MAC, Placeholder is reported.
 //
-// The clock restarts when the persona leaves the connected state, because a
-// persona that was forgotten and adopted again has lost what the controller
-// attached to it. A controller that merely stops answering does not change
-// that state. The clock survives a restart of the service (Path).
+// The clock belongs to one adoption of the persona and one attached MAC. It
+// restarts only when the persona is adopted anew (Adoption returns another id:
+// a forgotten and re-adopted persona has lost what the controller attached to
+// it) or when another real MAC is attached. It survives a restart of the
+// service (Path): a restart mid-hold keeps the time already served, and one
+// after the hold ended reports the real address at once. A persona that is
+// not adopted reports the placeholder, and that alone does not touch the clock
+// (after a restart a restored persona is briefly not yet connected: resetting
+// then made every restart start the hold again, seen on the home bed
+// 2026-12-10). A hold is never shortened: a saved start in the future, or one
+// for another adoption or MAC, is not used.
 type AddressGate struct {
 	// Always reports the real address from the start (telemetry.real_address:
 	// always); Never keeps the placeholder for good.
 	Always, Never bool
 	Hold          time.Duration
 	Placeholder   string
-	// Connected reports whether the controller has adopted the persona and is
-	// connected to it. nil = yes.
-	Connected func() bool
-	// Path, if set, keeps the time the clock started across restarts (0600).
+	// Adoption identifies the persona's current adoption ("" = not adopted),
+	// e.g. emu.AdoptionID. nil = one adoption for the life of the gate.
+	Adoption func() string
+	// Path, if set, keeps the clock across restarts (0600).
 	Path string
-	// OnRelease, if set, is called once when the real address is first reported.
-	OnRelease func()
+	// OnRelease, if set, is called when the real address is first reported in
+	// this process; resumed is true when the hold had already ended before
+	// this process started.
+	OnRelease func(resumed bool)
 
 	mu       sync.Mutex
 	loaded   bool
-	since    time.Time
+	st       gateFile
 	released bool
 	joined   bool
 }
 
+// attachedIdentity is what a persona whose identity is the real device's MAC
+// passes as "attached": the MAC itself is in the persona's identity, and a
+// change of it is a new adoption.
+const attachedIdentity = "identity"
+
 type gateFile struct {
-	Since time.Time `json:"since"`
+	Since    time.Time `json:"since"`
+	Adoption string    `json:"adoption,omitempty"`
+	Attached string    `json:"attached,omitempty"`
 }
 
-// Allow reports whether the real address may be reported now. joined says
-// whether this inform carries the real MAC as the persona's own.
-func (g *AddressGate) Allow(now time.Time, joined bool) bool {
+// Allow reports whether the real address may be reported now. attached names
+// the real MAC this inform carries as the persona's own ("" = none): the
+// declared MAC, or any fixed word when the persona's identity is that MAC.
+func (g *AddressGate) Allow(now time.Time, attached string) bool {
 	if g == nil || g.Always {
 		return true
 	}
@@ -61,41 +78,45 @@ func (g *AddressGate) Allow(now time.Time, joined bool) bool {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	fromDisk := false
 	if !g.loaded {
 		g.loaded = true
 		if b, err := os.ReadFile(g.Path); g.Path != "" && err == nil {
 			var f gateFile
-			if json.Unmarshal(b, &f) == nil && !f.Since.After(now) {
-				g.since = f.Since
+			if json.Unmarshal(b, &f) == nil && !f.Since.IsZero() && !f.Since.After(now) {
+				g.st, fromDisk = f, true
 			}
 		}
 	}
-	g.joined = g.joined || joined
-	if g.Connected != nil && !g.Connected() {
-		// not adopted (again): whatever the controller had attached is gone
-		if !g.since.IsZero() || g.released {
-			g.since, g.released = time.Time{}, false
-			if g.Path != "" {
-				os.Remove(g.Path)
-			}
+	g.joined = g.joined || attached != ""
+	adoption := "-"
+	if g.Adoption != nil {
+		if adoption = g.Adoption(); adoption == "" {
+			return false // not adopted: the placeholder; the clock is left alone
 		}
-		return false
 	}
-	if g.since.IsZero() {
-		if !joined {
+	if !g.st.Since.IsZero() && (g.st.Adoption != adoption || (attached != "" && g.st.Attached != attached)) {
+		// another adoption, or another MAC: what the controller had attached is gone
+		g.st, g.released, fromDisk = gateFile{}, false, false
+		if g.Path != "" {
+			os.Remove(g.Path)
+		}
+	}
+	if g.st.Since.IsZero() {
+		if attached == "" {
 			return false
 		}
-		g.since = now
+		g.st = gateFile{Since: now, Adoption: adoption, Attached: attached}
 		if g.Path != "" {
-			if b, err := json.Marshal(gateFile{Since: now}); err == nil {
+			if b, err := json.Marshal(g.st); err == nil {
 				os.WriteFile(g.Path, b, 0o600)
 			}
 		}
 	}
-	if !g.released && now.Sub(g.since) >= g.Hold {
+	if !g.released && now.Sub(g.st.Since) >= g.Hold {
 		g.released = true
 		if g.OnRelease != nil {
-			g.OnRelease()
+			g.OnRelease(fromDisk)
 		}
 	}
 	return g.released
@@ -113,7 +134,7 @@ func (g *AddressGate) Status() string {
 	switch {
 	case g.released:
 		return "real"
-	case g.Never || (!g.joined && g.since.IsZero()):
+	case g.Never || (!g.joined && g.st.Since.IsZero()):
 		return "never"
 	}
 	return "pending"

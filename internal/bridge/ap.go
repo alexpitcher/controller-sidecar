@@ -144,11 +144,14 @@ func (a *AP) Telemetry(now time.Time) inform.Telemetry {
 	// The uplink tables are built first: an inform that declares the real MAC
 	// starts the gate's clock, and the address follows the gate's answer.
 	extra := a.uplinkTables(snap, res.Stale)
-	joined := a.IdentityDevice
-	if ift, _ := extra["if_table"].([]map[string]any); len(ift) > 1 {
-		joined = true
+	attached := ""
+	if a.IdentityDevice {
+		attached = attachedIdentity
 	}
-	held := !a.Gate.Allow(now, joined)
+	if ift, _ := extra["if_table"].([]map[string]any); len(ift) > 1 {
+		attached, _ = ift[1]["mac"].(string)
+	}
+	held := !a.Gate.Allow(now, attached)
 	a.addrMu.Lock()
 	a.held = held
 	a.addrMu.Unlock()

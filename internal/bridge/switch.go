@@ -74,8 +74,11 @@ func (s *Switch) uplinkIfTable(rows []map[string]any, chassis string) []map[stri
 
 // address is what the switch persona reports as its own now: the real address
 // once the gate allows it, the placeholder until then.
-func (s *Switch) address(now time.Time, joined bool) string {
-	if s.Gate.Allow(now, joined || s.IdentityDevice) {
+func (s *Switch) address(now time.Time, attached string) string {
+	if attached == "" && s.IdentityDevice {
+		attached = attachedIdentity
+	}
+	if s.Gate.Allow(now, attached) {
 		return s.IP
 	}
 	return s.Gate.Placeholder
@@ -139,7 +142,7 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 		for _, d := range s.Downlinks {
 			d.set(downlinkState{}, "unknown: the switch's data is stale")
 		}
-		return inform.Telemetry{Ports: rows, System: &inform.SystemObs{}, IP: s.address(now, false)} // health is as unknown as the ports
+		return inform.Telemetry{Ports: rows, System: &inform.SystemObs{}, IP: s.address(now, "")} // health is as unknown as the ports
 	}
 	if s.Peer != nil {
 		s.Peer.set(0)
@@ -164,7 +167,11 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 	// The declared MAC is sent before the address is decided: the first inform
 	// that carries it starts the gate's clock.
 	ift := s.uplinkIfTableAt(res.Rows, snap.ChassisMAC, "")
-	t.IP = s.address(now, len(ift) > 1)
+	declared := ""
+	if len(ift) > 1 {
+		declared, _ = ift[1]["mac"].(string)
+	}
+	t.IP = s.address(now, declared)
 	if ift != nil {
 		ift[0]["ip"] = t.IP
 		t.Extra = map[string]any{"if_table": ift}
