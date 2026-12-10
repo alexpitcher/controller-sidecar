@@ -2,7 +2,7 @@
 
 **For:** an AI assistant acting for the owner of an HP 1910-24G switch (or another 24-port HP 1910) on the owner's own network. You do not need to know anything else about the project that wrote this.
 
-**Status of everything below: written from documents, never run on a 1910.** The SNMP objects are standard ones; whether this switch answers each of them is exactly what is being asked. Stage B's commands come from a command reference for a related switch series from another vendor (H3C S5120-SI, the same operating system family). Expect differences; recording them is the point.
+**Status of everything below: written from documents, never run on a 1910 by the project.** (The owner of one 1910-24G has returned a summary of Stage A; Stage C's reader has been changed for one thing it showed, the type number of the ports.) The SNMP objects are standard ones; whether this switch answers each of them is exactly what is being asked. Stage B's commands come from a command reference for a related switch series from another vendor (H3C S5120-SI, the same operating system family). Expect differences; recording them is the point.
 
 ## 1. Purpose
 
@@ -10,6 +10,7 @@ An open-source tool (controller-sidecar) shows non-UniFi network devices in a Un
 
 - **Stage A (sections 6 and 7):** standard SNMP read requests. This is the whole of the approved test.
 - **Stage B (section 8), optional, only with the owner's explicit agreement:** the text a handful of `display` commands print on the switch's command line, so that parsers can be checked against real output.
+- **Stage C (section 8C), optional, only with the owner's explicit agreement, and independent of Stage B:** the project's own reader run once against the switch. It sends SNMP read requests only, like Stage A; it does not log in to the switch and uses no command line. It shows whether the reader, as built, understands this switch.
 
 The scrubbed results become test fixtures and a record of what the model supports.
 
@@ -21,6 +22,7 @@ The scrubbed results become test fixtures and a record of what the model support
 
 - Stage A: SNMP **read** requests only (`snmpget`, `snmpwalk`, `snmpbulkwalk`), version 2c, with a **read-only** community, to the switch's own management address, for the object identifiers listed in section 6.
 - Stage B: the commands listed in section 8.2, typed exactly, and nothing else.
+- Stage C: the one command of section 8C.3, which sends SNMP **read** requests (Get, GetNext, GetBulk), version 2c, with the same read-only community, to the switch's own management address.
 
 ### 2.2 What must never be sent
 
@@ -155,7 +157,7 @@ Every command is `snmpbulkwalk -On -t 5 -r 1 SW <object>`.
 
 Answer in the results:
 
-- How many interfaces have ifType `6` (Ethernet)? The label says 24 ports plus 4 SFP: is it exactly 28?
+- How many interfaces have ifType `6` (Ethernet)? The label says 24 ports plus 4 SFP: is it exactly 28? (The owner of one 1910-24G has since reported that its 28 ports are typed `117`, gigabit Ethernet, and none `6`. Count the ports whichever of `6`, `62` or `117` they carry, and say which.)
 - Their names in B3, as a pattern (for example "GigabitEthernet1/0/1 to GigabitEthernet1/0/28").
 - **Port order.** Are the interface numbers (the last number of each identifier) in the same order as the front panel, with the SFP ports last? Check with one port the owner knows is in use: its B5 value is `1` (up) and its B7 speed is right.
 - Which other interface types appear (numbers from B2) and how they are named.
@@ -243,6 +245,82 @@ For each command: the exact text, from the line with the prompt and the command 
 - what the hidden command's exchange looked like, **in words only** (for example "asked Y/N, then asked for a password"), with none of its text;
 - for E1, send only the names of the fields it prints, not their values.
 
+## 8C. Stage C (optional): the project's own reader, read-only
+
+**Only if the owner explicitly agrees to this stage, after reading this section. It is separate from Stage B: it needs no login to the switch, no command line and no hidden command, and declining Stage B does not matter here.** Like everything in this pack it has never been run on a 1910; that is why it is being asked.
+
+### 8C.1 What it does and sends
+
+One run of the tool's `probe-switch` command. It reads the switch once through the same code the tool uses in service, prints a summary, and exits. No UniFi controller is involved and nothing is contacted but the switch.
+
+- It sends SNMPv2c **Get, GetNext and GetBulk** requests to the switch's management address on UDP port 161, with the read-only community. The tool's SNMP code has no Set request at all.
+- It reads the same standard objects as Stage A: the system group, ENTITY-MIB, the interface tables, the Ethernet and MAU objects, the bridge and VLAN tables, LLDP and PoE. With the configuration below, that includes the MAC address table and the LLDP neighbours; the summary prints only how many there are per port, not the addresses or names.
+- Size: against the project's imitation of a 1910-24G one run is about 80 requests; a real switch with a full address table will take more. It stops by itself after two minutes at the latest.
+- It does not use SSH, Telnet or the web interface, changes nothing, and saves nothing on the switch.
+
+The side effect is the same as Stage A's: the switch's management processor does some work for a few seconds.
+
+### 8C.2 Getting the tool
+
+The source is public. Build it on the computer used for Stage A (Go 1.24 or newer is needed; building downloads the tool's Go dependencies from the public Go module proxy):
+
+```sh
+git clone https://github.com/alexpitcher/controller-sidecar
+cd controller-sidecar
+git checkout <the commit named in the request you were given>
+go build -o controller-sidecar ./cmd/controller-sidecar
+git rev-parse HEAD
+```
+
+Record the commit the last command prints.
+
+### 8C.3 Configuration and the one command
+
+Put the read-only community, alone on one line, in a file only the owner's account can read (mode 600), for example `~/hp1910-community`. It must not appear in the configuration file, in a command or in anything sent back. Then save this as `probe.yaml`, with the switch's address and the path of that file filled in:
+
+```yaml
+mode: research
+read_only: true
+controller:
+  inform_url: "http://192.0.2.1:8080/inform"   # required by the file format; never contacted by this command
+polling:
+  aoscx_seconds: 60
+  mist_seconds: 60
+  backoff_on_429: true
+telemetry:
+  redact_sensitive_log_fields: true
+sources:
+  devices:
+    - type: hp1910
+      enabled: true
+      credential_ref: "file:/home/<user>/hp1910-community"
+      settings:
+        address: "<the switch's management address>"
+        client_tables: "true"
+```
+
+Run it once:
+
+```sh
+./controller-sidecar probe-switch -config probe.yaml -type hp1910 -ack-read-only-access > raw/F1.txt 2>&1
+```
+
+The last flag is the tool's own check that the owner has agreed to this read-only test. Do not add other flags, do not run any other command of the tool, and do not run it in a loop.
+
+### 8C.4 What it prints and what to send back
+
+`raw/F1.txt` then holds, in order: one line with the part number, the port counts and whether it has PoE; one line naming the UniFi model the tool would present it as; possibly lines beginning with a date and `hp1910 partial:` saying what it could not read; a table with one row per port (name, kind, admin and link state, speed, duplex, PoE columns, byte and error counters); a line saying whether the host name, uptime, CPU and memory were read; and the number of addresses and neighbours per port. If it fails, it prints one error line instead.
+
+Send back `scrubbed/F1.txt` and the Stage C part of the results template.
+
+- The summary is designed to contain no MAC address, IP address, host name or neighbour name. Check anyway (section 3.3). **An error line can contain the switch's address**: replace it as in section 3.2.
+- Keep the port names, states, speeds and counters as printed.
+- Answer in the results: does the port table have exactly the switch's 28 ports, with the four SFP ports last and marked `uplink`; for two or three ports the owner knows (in use, empty, an SFP port), do link state and speed match what the front panel shows; and the time the command took.
+
+### 8C.5 Stop conditions
+
+Those of section 2.5. In addition: if the command has not returned after three minutes, stop it (Ctrl-C), record that, and do not run it again; if it prints an error, send the error line (scrubbed) and do not retry with other settings unless asked.
+
 ## 9. Results template
 
 Copy this into `results.md`, fill it in, and return it with the `scrubbed/` folder.
@@ -328,6 +406,19 @@ Copy this into `results.md`, fill it in, and return it with the `scrubbed/` fold
 | E10 | - | | |
 | E11 | - | | |
 | E12 | - | | |
+
+## Stage C (only if run)
+- Owner agreed to Stage C: yes / no
+- Commit built (from `git rev-parse HEAD`):
+- Only the one command of section 8C.3 was run, once: yes / no
+- Community kept in its own file, absent from the configuration, the command and the output: yes / no
+- Result: summary printed / error (the scrubbed error line):
+- Time taken (s):
+- First line (part number, port counts, PoE), as printed:
+- Port table has exactly the 28 ports, SFP ports last and marked uplink: yes / no (what differs)
+- Ports checked against the front panel (role, and whether link and speed match):
+- `hp1910 partial:` lines, as printed:
+- File: scrubbed/F1.txt
 ```
 
 ## 10. Where this comes from

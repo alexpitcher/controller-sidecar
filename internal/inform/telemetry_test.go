@@ -346,6 +346,39 @@ func TestObservedHealthReplacesInventedHealth(t *testing.T) {
 	}
 }
 
+// A source that knows the uptime but neither CPU nor memory (a switch read
+// over SNMP without those objects) sends the uptime in system-stats, as the
+// numeric string real devices use, and no other health key: not a zero.
+func TestUptimeAloneIsSentInSystemStats(t *testing.T) {
+	d := Descriptor{MAC: "02:00:00:aa:00:07", Type: "usw", Model: "USWF001", Ports: []Port{{IfName: "eth0", Name: "Port 1", PortIdx: 1, Media: "GE"}}}
+	s := NewSession(d, testInformURL, testClock)
+	s.adopted = true
+	up := int64(86400)
+	s.SetTelemetry(&Telemetry{System: &SystemObs{UptimeSec: &up}})
+	var m map[string]any
+	json.Unmarshal(s.BuildPayload(testClock), &m)
+	ss, ok := m["system-stats"].(map[string]any)
+	if !ok || len(ss) != 1 || ss["uptime"] != "86400" {
+		t.Fatalf("system-stats %v, want only uptime \"86400\"", m["system-stats"])
+	}
+	if m["uptime"] != float64(86400) {
+		t.Errorf("top-level uptime %v", m["uptime"])
+	}
+	for _, k := range []string{"sys_stats", "general_temperature", "temperatures"} {
+		if _, has := m[k]; has {
+			t.Errorf("%s must not be sent: nothing was observed for it", k)
+		}
+	}
+	// memory alone: no cpu key and no uptime key appear from nowhere
+	mem := 40.0
+	s.SetTelemetry(&Telemetry{System: &SystemObs{MemPct: &mem}})
+	m = nil
+	json.Unmarshal(s.BuildPayload(testClock), &m)
+	if ss, _ := m["system-stats"].(map[string]any); len(ss) != 1 || ss["mem"] != "40.0" {
+		t.Errorf("memory alone: %v", m["system-stats"])
+	}
+}
+
 func TestSanitizeHostname(t *testing.T) {
 	for in, want := range map[string]string{
 		"core-sw-01":            "core-sw-01",

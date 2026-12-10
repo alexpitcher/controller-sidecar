@@ -249,7 +249,9 @@ func (s *Session) applySystemObs(m map[string]any) {
 	if o.UptimeSec != nil {
 		m["uptime"] = *o.UptimeSec
 	}
-	if o.CPUPct != nil || o.MemPct != nil {
+	// system-stats carries only what was observed: a source that knows the
+	// uptime but not CPU or memory sends the uptime alone, never a zero.
+	if o.CPUPct != nil || o.MemPct != nil || o.UptimeSec != nil {
 		ss := map[string]any{}
 		if o.CPUPct != nil {
 			ss["cpu"] = strconv.FormatFloat(*o.CPUPct, 'f', 1, 64)

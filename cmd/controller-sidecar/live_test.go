@@ -193,8 +193,8 @@ func TestLiveLabReportsRealSwitchStateEndToEnd(t *testing.T) {
 	if _, has := p["sys_stats"]; has {
 		t.Errorf("the placeholder sys_stats must not be sent when telemetry is observed: %v", p["sys_stats"])
 	}
-	if _, has := p["system-stats"]; has {
-		t.Errorf("no CPU or memory was observed (CX direct), so system-stats must be absent, not invented: %v", p["system-stats"])
+	if ss, _ := p["system-stats"].(map[string]any); len(ss) != 1 || ss["uptime"] != "5400" {
+		t.Errorf("no CPU or memory was observed (CX direct), so system-stats must carry the observed uptime and nothing invented: %v", p["system-stats"])
 	}
 	if up, _ := p["uptime"].(float64); up < 5300 || up > 5700 {
 		t.Errorf("uptime must be the real switch's (~5400 s), got %v", p["uptime"])
