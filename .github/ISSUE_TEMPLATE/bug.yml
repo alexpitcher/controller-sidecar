@@ -42,7 +42,7 @@ body:
     attributes:
       label: controller-sidecar version
       description: Output of `controller-sidecar version` (or the image tag).
-      placeholder: 0.2.0
+      placeholder: 0.2.1
     validations:
       required: true
   - type: dropdown

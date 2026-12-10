@@ -55,6 +55,10 @@ type intentWorker struct {
 	prevCfg intent.CfgState // nil until a baseline exists
 	cfgPath string          // when set, prevCfg is saved here so a restart sees changes made while it was down
 
+	// binding, when set, discards the remembered state when the persona's
+	// adoption is not the one it belongs to (adoption_binding.go).
+	binding *adoptionBinding
+
 	// outcome counters (metrics): result label values are fixed words
 	counts map[string]*atomic.Int64
 }
@@ -203,6 +207,11 @@ func (iw *intentWorker) run(ctx context.Context) {
 				case <-time.After(2 * time.Second):
 				}
 			}
+			if !iw.sameAdoption() {
+				iw.count("ignored")
+				iw.logf("intent: ignored a controller message: the persona is not adopted")
+				continue
+			}
 			if w.power != nil {
 				iw.handlePowerCycle(ctx, w.power)
 			} else if w.body != nil {
@@ -212,6 +221,37 @@ func (iw *intentWorker) run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// sameAdoption reports whether the persona is adopted, after discarding what
+// is remembered of the controller's configuration if this adoption is another
+// one than it belongs to. The pre-change values kept for a later restore stay:
+// they describe the real switch, not the controller.
+func (iw *intentWorker) sameAdoption() bool {
+	ok, reset := iw.binding.check()
+	if !ok || !reset {
+		return ok
+	}
+	iw.mu.Lock()
+	iw.prev, iw.prevCfg = nil, nil
+	if iw.cfgPath != "" {
+		os.Remove(iw.cfgPath)
+	}
+	iw.mu.Unlock()
+	if iw.vlan != nil {
+		iw.vlan.mu.Lock()
+		iw.vlan.prev = nil
+		iw.vlan.saveLocked()
+		iw.vlan.mu.Unlock()
+	}
+	if iw.link != nil {
+		iw.link.mu.Lock()
+		iw.link.prev = nil
+		iw.link.saveLocked()
+		iw.link.mu.Unlock()
+	}
+	iw.logf(newAdoptionNotice, "switch")
+	return true
 }
 
 // handle processes one setstate body.

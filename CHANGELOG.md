@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
+One fix for managed mode, and nothing else in the service. Found by reading the code; not observed on a device; not yet run on hardware (issue #8).
+
+- **Managed mode could write to the real switch or access point because a persona was forgotten and adopted again in UniFi.** Managed mode writes the difference between what the controller wanted last and what it wants now, and what it remembered was kept for the install, not for one adoption. A persona that is adopted again comes back with the controller's defaults, and the service read that as every setting having been removed: ports renamed back and moved off their VLANs, PoE and link settings restored, radio settings changed, and in production a Wi-Fi network deleted in Mist. Now what is remembered belongs to one adoption. After a re-adoption the controller's current configuration is taken as a new baseline and nothing is written; the log says so once.
+- Two things follow. The first start of this version on a managed install takes a new baseline once, so a change made in UniFi while the service was stopped for the upgrade is not applied: make it again. And after a re-adoption UniFi and the device disagree until the settings are put back in UniFi; settings UniFi no longer holds are not removed from the device.
+- Read-only installs are not affected.
 - Repository: one mandatory issue format (checked by a workflow), contributing, security and conduct files, a documentation index (`docs/README.md`), early research moved to `docs/archive/`, three documents renumbered (`10b`, `11b`, `22b`), a shorter README.
 - New installs send `controller-sidecar-switch` / `controller-sidecar-ap` as the placeholder hostname before the first read (was `hpen-lab` / `hpen-lab-ap`; both are still recognised by the rename).
 

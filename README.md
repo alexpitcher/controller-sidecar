@@ -39,7 +39,7 @@ name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.2.0
+    image: ghcr.io/alexpitcher/controller-sidecar:0.2.1
     network_mode: host          # required, see below
     restart: unless-stopped
     read_only: true

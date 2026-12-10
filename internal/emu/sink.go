@@ -7,8 +7,12 @@ package emu
 // emu cannot import vendor adapters).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
+
+	"github.com/alexpitcher/controller-sidecar/internal/inform"
 )
 
 // SetstateSink receives every setstate reply for a device. Implementations
@@ -104,6 +108,33 @@ func (e *Emu) ProvisionedConfig(mac string) map[string]json.RawMessage {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.session.State().Setstate
+}
+
+// AdoptionID identifies the device's current adoption: a digest of its MAC and
+// the adoption key the controller issued, never the key itself. "" while the
+// device is not adopted. The controller issues a new key at every adoption, so
+// a device that was forgotten and adopted again has another id
+// (controller-sidecar, issue #8: managed mode must not carry what it remembers
+// of the controller's configuration across adoptions).
+func (e *Emu) AdoptionID(mac string) string {
+	norm, err := normalizeMAC(mac)
+	if err != nil {
+		return ""
+	}
+	e.mu.Lock()
+	d, ok := e.devices[norm]
+	e.mu.Unlock()
+	if !ok {
+		return ""
+	}
+	d.mu.Lock()
+	st := d.session.State()
+	d.mu.Unlock()
+	if !st.Adopted || st.Key == "" || st.Key == inform.DefaultKey {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("controller-sidecar/adoption/v1\x00" + norm + "\x00" + st.Key))
+	return hex.EncodeToString(sum[:8])
 }
 
 // CommandSink is an optional extension of SetstateSink: a sink that implements it

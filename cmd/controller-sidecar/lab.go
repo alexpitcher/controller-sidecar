@@ -813,6 +813,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		} else {
 			fmt.Fprintf(out, "  UniFi-managed lab-owned AP: %s; the first system_cfg after startup is a baseline\n", mode)
 		}
+		aw.binding = newAdoptionBinding(e, plan.ap.mac, o.StateDir, "ap")
 		go aw.run(ctx)
 	}
 	if o.StateDir != "" {
@@ -827,6 +828,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	}
 	if iw != nil {
 		iw.SetBaseline(e.ProvisionedConfig(plan.mac)) // restored provisioning is the baseline
+		iw.binding = newAdoptionBinding(e, plan.mac, o.StateDir, "switch")
 		mode := "DRY RUN (logs what would change)"
 		if o.CXWritesApply {
 			mode = "APPLY (writes to the REAL CX, allowlisted ports and settings only)"
