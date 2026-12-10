@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
+	"github.com/alexpitcher/controller-sidecar/internal/tlspin"
 )
 
 type fake struct {
@@ -64,7 +64,7 @@ func setup(t *testing.T, f *fake) *Client {
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
 	sum := sha256.Sum256(srv.Certificate().Raw)
-	c, err := NewClient(srv.URL, "", "k", hex.EncodeToString(sum[:]), "", aoscx.PinnedTLS)
+	c, err := NewClient(srv.URL, "", "k", hex.EncodeToString(sum[:]), "", tlspin.Named)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,12 +149,12 @@ func TestRefusedKeyAndWrongPin(t *testing.T) {
 	srv := httptest.NewTLSServer(f)
 	defer srv.Close()
 	sum := sha256.Sum256(srv.Certificate().Raw)
-	c, _ := NewClient(srv.URL, "", "wrong", hex.EncodeToString(sum[:]), "", aoscx.PinnedTLS)
+	c, _ := NewClient(srv.URL, "", "wrong", hex.EncodeToString(sum[:]), "", tlspin.Named)
 	if _, err := c.Get(context.Background(), "aa:bb:cc:00:00:01"); err == nil || !strings.Contains(err.Error(), "API key") {
 		t.Fatalf("want key error, got %v", err)
 	}
 	bad := strings.Repeat("00", 32)
-	c, _ = NewClient(srv.URL, "", "k", bad, "", aoscx.PinnedTLS)
+	c, _ = NewClient(srv.URL, "", "k", bad, "", tlspin.Named)
 	if _, err := c.Get(context.Background(), "aa:bb:cc:00:00:01"); err == nil || !strings.Contains(err.Error(), "pinned") {
 		t.Fatalf("want pin error, got %v", err)
 	}
@@ -162,7 +162,7 @@ func TestRefusedKeyAndWrongPin(t *testing.T) {
 
 func TestURLAndNameRules(t *testing.T) {
 	for _, u := range []string{"http://x", "https://u:p@x", "", "https://x?a=b"} {
-		if _, err := NewClient(u, "", "k", "", "", aoscx.PinnedTLS); err == nil {
+		if _, err := NewClient(u, "", "k", "", "", tlspin.Named); err == nil {
 			t.Errorf("%q accepted", u)
 		}
 	}
@@ -198,7 +198,7 @@ func TestCheckReportsSuperAdmin(t *testing.T) {
 	}))
 	defer srv.Close()
 	sum := sha256.Sum256(srv.Certificate().Raw)
-	c, _ := NewClient(srv.URL, "", "k", hex.EncodeToString(sum[:]), "", aoscx.PinnedTLS)
+	c, _ := NewClient(srv.URL, "", "k", hex.EncodeToString(sum[:]), "", tlspin.Named)
 	if super, err := c.Check(context.Background()); err != nil || !super {
 		t.Fatalf("super=%v err=%v", super, err)
 	}
@@ -244,7 +244,7 @@ func TestVersionReadsSysinfoAndFailsQuietly(t *testing.T) {
 	}))
 	defer srv.Close()
 	sum := sha256.Sum256(srv.Certificate().Raw)
-	c, _ := NewClient(srv.URL, "default", "k", hex.EncodeToString(sum[:]), "", aoscx.PinnedTLS)
+	c, _ := NewClient(srv.URL, "default", "k", hex.EncodeToString(sum[:]), "", tlspin.Named)
 	if v, err := c.Version(context.Background()); err != nil || v != "11.1.61" {
 		t.Fatalf("%q %v", v, err)
 	}

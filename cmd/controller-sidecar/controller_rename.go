@@ -17,11 +17,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
+	"github.com/alexpitcher/controller-sidecar/internal/tlspin"
 	"github.com/alexpitcher/controller-sidecar/internal/unifictl"
 )
 
@@ -71,7 +71,7 @@ func newControllerClient(cfg *config.Config) (*unifictl.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return unifictl.NewClient(k.APIURL, k.Site, key, k.APIPinnedCertSHA, k.APICAFile, aoscx.PinnedTLS)
+	return unifictl.NewClient(k.APIURL, k.Site, key, k.APIPinnedCertSHA, k.APICAFile, tlspin.Named)
 }
 
 // startWLANIDs reads the controller's Wi-Fi network ids every five minutes (read-only)
