@@ -1599,7 +1599,7 @@ What else it showed:
 
 ### 2026-12-10: `aos-s` on the lab 5406R zl2, two line cards adopted one at a time on the isolated controller: **PASS, read-only, with findings**
 
-Run by the lab test session; changes to nothing; the whole-chassis persona was never adopted. Build `0.3.0-alpha.1+ca6b99f`, operator account, `lab -live-switch aos-s`, UniFi Network 11.1.61 (isolated). Values read from the controller's API. **Not yet observed: the lab's console lines for the account's logins and logouts.**
+Run by the lab test session; changes to nothing; the whole-chassis persona was never adopted. Build `0.3.0-alpha.1+ca6b99f`, operator account, `lab -live-switch aos-s`, UniFi Network 11.1.61 (isolated). Values read from the controller's API. The switch's log, read by the lab at 20:10Z (the buffer starts at the reload of 13:43Z): 16 REST logins and 16 logouts between 13:45:57Z and 15:27:21Z, all by the read-only account, no other REST user, and no startup-configuration line. The count includes the lab's own proof of the account and every probe of the day; it was not reconciled one by one.
 
 Card B (`slots: "B"`, J9995A), REST session 14:56:50Z-15:16:55Z:
 
@@ -1677,3 +1677,14 @@ A read-only look at the maintainer's home switch (CX 6300M, REST v10.18), report
 `config.pd_class_override` was false on all of them. So neither field is the port's ceiling: the first is the device's own class, the second what the switch granted. That the granted class can be lower when a port is capped is an inference, not observed.
 
 Built on it: the AOS-CX reader fills the model's PoE class from `power_classification` for a port that is delivering (test on synthetic replies). **Not run on hardware.** Seen afterwards on the same switch, reported the same way: the reader's own request, `poe_interface` without a `depth` parameter, returns `pd_information` and `power_mgmt` inline, with `power_classification` present (`Class6` on the delivering port read). So the existing request carries the class.
+
+### 2026-12-10: "Startup configuration changed" lines on the lab 2530 for earlier write tests (the lab's read of the switch log, 20:10Z)
+
+| When | Our activity | Lines "Startup configuration changed by SNMP" |
+|---|---|---|
+| 2026-12-09 16:14-16:18Z | the write test in which every write was refused (HTTP 400, the session held at operator level); 9 logins and logouts | none |
+| 2026-12-10 about 09:40Z | operator-command write test (`cx-write -type aos-s`), port name and admin state with their reverts | 4 |
+| 2026-12-10 about 10:25Z | the same test resumed, PoE and the VLAN steps with their reverts | 8 |
+| 2026-12-10 15:47-15:57Z | controller-driven run, phase B | 7 |
+
+So the line appears with applied REST writes on both paths and not with refused ones. That is consistent with the switch saving its startup configuration for each applied REST change; the lines were not matched to writes one by one, and **the startup configuration itself is still not observed** (docs/19 V32, the console check the lab has agreed to arrange).
