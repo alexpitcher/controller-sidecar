@@ -1550,3 +1550,27 @@ Run by the lab test session, console reads by the lab. Single SNMPv2c GETs of `h
 | 5406R: the object alone matches the console | **FAIL**: 30 at 14:23:00 while all console windows read 1-2 in the same second. Whether the lab's own SSH session caused it is not established |
 
 Applied as agreed beforehand with the coordinating session: the reader reads the SNMP values before each poll's REST requests and keeps CPU for fixed switches; a modular chassis reports no CPU. Tested on a fake; the changed order and the withheld value have not yet run on a switch.
+
+### 2026-12-10: issues #3 and #8, the lab pair in `mode: production`, **non-applying pass** (`0.3.0-alpha.1+c13e612`): no switch write intended by a re-adoption or a change of identity; one line outside the request's table
+
+Reported by the lab tester, 12:23Z to 14:55Z (idle 12:26Z to 13:51Z), following `agent-inbox/open/2026-12-10-managed-readoption-production-mode-lab-test.md`. Lab-owned Aruba CX and Mist access point, isolated controller, `mode: production`, managed without the apply flags. `validate-config` printed `config OK: PRODUCTION MODE`. The switch and access point the config pointed at were read from the devices and equal the lab's pins. **Nothing was written:** the audit files were never created, no `APPLIED` line, and the switch and Mist were identical to the start after every step.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| A. Start, adopt | PASS, with **one intended write outside the table** | Per persona the "another adoption ... NOTHING is written" notice; the VLAN, link, `system_cfg`, access point and LED baseline lines as predicted; **no `reconciling` line**. But also, for a test-prefixed network the lab's usual pair already has in UniFi and in Mist: "is already in UniFi at first start: bringing it to Mist" and a `DRY RUN wlan-create` for it. |
+| B. Set the test settings | PASS for what a dry pass can show | `DRY RUN vlan-create` and `DRY RUN ... description=` for the test port: in the table. The port's VLAN and the Wi-Fi network never appeared as DRY RUN lines: `FAILED port-access ... VLAN does not exist (create it first)` and `FAILED wlan-create ... no WLAN named ...` (five tries, then "giving up"), because in a dry pass the VLAN and the network were never created. |
+| C. Forget and re-adopt, same identity | **PASS** for the switch | Switch: the notice, the baselines, **no DRY RUN line**. Access point: the notice, the baselines, and the same two "bringing it to Mist" lines (the run's network: FAILED as in B; the usual pair's network: `DRY RUN wlan-create` again). |
+| D. Put the port back | PASS | The description DRY RUN; the same `FAILED port-access`. |
+| E. Change of identity (`identity: device`, the production override) | **PASS** for the switch | The two `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` lines; the notice per persona; the baselines; **no switch DRY RUN line**; the access point lines as in C. |
+| F. Put the port back on the new device | PASS | As D. |
+| G. Clean up | no DRY RUN | "left alone ... not present in Mist", "no saved pre-change state ... not restored", "this tool never changed it, nothing to restore", `FAILED vlan-delete ... does not exist`: all because nothing had been applied. |
+
+What this shows:
+- In production mode, a start, a re-adoption under the same identity and a change of identity made the switch side intend **no write**, and there was no reconcile. This is the first run of the production path through a forget and re-adopt, and of `identity: device` with the production override, on real devices. Intentions only: nothing was applying.
+- **The request's table was wrong for the access point.** At every start and every new adoption the service wants to bring to Mist **every** test-prefixed (or handed-over) network UniFi holds, not only the run's own. And for one that already exists in Mist it does not stop at two settings: after the refused create it sets `enabled`, `hide_ssid`, the VLAN, the bands, the passphrase (for a PSK network), isolation, U-APSD and the roaming mode to what UniFi holds (`cmd/controller-sidecar/lab_ap_intent.go`, the "already exists" branch), each written only if it differs. Whether the passphrase can be compared, or is written every time, is **not known**.
+- A dry pass cannot show writes that depend on an earlier write having happened. Not seen, so untested before an applying pass: the port's VLAN write (the FAILED line does name it `port-access`, an access VLAN, not a trunk), the network create and its settings, and the undo in G.
+
+Also reported: the controller keeps a port override when sent an empty list, so removing one needs the port's row sent without settings; a network cannot be deleted while a port uses it as native; the lab's management address is on VLAN 1, which is never writable, so `personas.switch.management_vlans` was left empty; no logout line is logged in this mode (the empty session file after the stop is the evidence); the blocked-client sync line was not observed.
+
+Restore, read back by the tester: test objects gone from UniFi, the test VLAN not on the switch, the test network not in Mist, the switch with 0 differences against the start, the usual pair running with its 11 overrides and radio widths put back. The usual pair's older, lab-owned build again wrote on its own re-adoption (PoE on one port on, then off when the overrides returned; the 6 GHz width changed, then back).
+
