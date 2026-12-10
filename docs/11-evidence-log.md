@@ -1492,3 +1492,22 @@ What this shows: the production path of the fix, for the case "state written by 
 
 **Not observed there: a forget and re-adopt itself**, under the same identity or another. That is what the production-mode lab test is for (`agent-inbox/open/2026-12-10-managed-readoption-production-mode-lab-test.md`).
 
+
+### 2026-12-10: `aos-s` on a lab 5406R zl2 (J9850A, KB.16.11.0015), read-only probes: **layout, cards, state, tables and SNMP read; PoE not read (defect, fixed afterwards, fix not yet run)**
+
+Run by the lab test session on the lab owner's word; nobody in the developing session touched the switch. Build `0.3.0-alpha.1+8e61f9f`, operator account, API `v4`, `settings.snmp_community_ref` set, `probe-switch -config <file> -type aos-s -ack-read-only-access`, four probes 13:52:12Z-13:53:51Z. Pin: confirmed by two handshakes from different networks (lab host and test host) with the subject naming the unit, and at 13:53Z by the lab from the switch's CLI over SSH (`show crypto pki local-certificate local-cert-web` prints SHA-1 only on KB.16.11; matched through the served certificate's SHA-1). The probes signed in on the two-handshake confirmation, about a minute before the CLI read. TLS 1.2; ECDHE offered.
+
+| Probe | Verdict | Observed |
+|---|---|---|
+| Whole chassis, `uplink_ports: ["A8"]` | **PASS except PoE** | 6.0 s, exit 0, one login and logout. `J9850A`, 28 access + 12 cage ports, 40 port lines A1-A8, B1-B8, C1-C24, no management port. A and C21-C24 `uplink`, B and C1-C20 `access`. `persona: none`, naming the six cages the nearest model would show as copper and pointing to `settings.slots` (issue #6 behaviour). A8 up 10000; B1 up 1000 full; C23, C24 `Trk1`; the other 36 down. MAC table 8 addresses on 2 ports, LLDP 2 neighbours. These agree with the lab's stated facts; **the column-by-column console comparison is not yet observed**. |
+| PoE | **FAIL** | `PoE not reported` for the chassis and each card; B1 without PoE status, watts or volts, while the lab's own read has B1 delivering (about 5.4 W by LLDP). No `aos-s:` line explained it. |
+| `slots: "B"` | **PASS except PoE** | `J9995A`, 8 access + 0 cages, persona USW-Pro-XG-8-PoE (`USWED76`). |
+| `slots: "A"`, uplink A8 | **PASS** | `J9993A`, 0 access + 8 cages, UniFi Switch Aggregation (`USL8A`); A8 up, one neighbour. |
+| `slots: "C"` | **PASS** | `J9990A`, 20 access + 4 cages, USW-Pro-HD-24-PoE (`USWED72`); all down; C23/C24 `Trk1`, kind `uplink`. |
+| SNMP (UDP 161) | **answers; not yet compared with the console** | No `aos-s: SNMP:` line. Uptime 492, 532, 559, 585 s (the switch was reloaded at 13:43Z); memory 28 %; PoE budget 873 W; CPU 0, 0, 80, 5 %. |
+| Errors | **PASS** | No 405, 401 or timeout. The only 4xx: `vlans-ports` 400 "Access is unauthorized." once per probe (operator account), as on the 2530. |
+| Duplex of an up 10G port | **not read** | A8 printed `?`. |
+
+The switch's raw answers, read by the lab test session at 13:57Z with the same account (one session, five GETs, identifiers removed), give the cause. `system/status/switch` has **no `is_poe_supported` at the top level**; each blade carries `product_number`, `slot_id` and its own `is_poe_supported` (A false, B and C true); empty slots are blades with only `slot_id`. Data ports carry `poe_status` (`POES_DELIVERING` on B1, `POES_SEARCHING` on a down C port, none on A). An up 10G port has `oper_mode` `OM_10_GIG_FD`; a down port still reports `OM_1000_FDX`. The 10GBASE-T card: `sub_type` `10GbE-T`, `is_smartrate: true`. `ports/B1/poe/stats`: `PPDS_DELIVERING`, 54 V, `actual_power_drawn_in_watts` 6.7, class 4.
+
+Fix, built on those answers and tested on a fake only: PoE capability is taken from the top level where given, else from the shown line cards, else from a shown port carrying a PoE status; `OM_..._FD` is read as full duplex; the note about MAC rows left out now says they may be on line cards not shown. **The fix has not run on the switch.** Not yet run: the adoption of card B on the isolated controller, the transceiver keys, the console comparison.

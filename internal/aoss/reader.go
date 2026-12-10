@@ -150,6 +150,42 @@ func layoutOf(st switchStatus, slots []string) ([]model.PortSpec, map[string]dat
 	return layout, byName
 }
 
+// poeSupported is the switch's own statement of PoE for the ports shown. A
+// fixed switch gives is_poe_supported at the top level; a 5406R zl2 (KB.16.11,
+// lab run 2026-12-10) gives none there and one per line card. With neither, a
+// shown port that carries a PoE status is the switch saying it has PoE;
+// otherwise PoE stays unknown (nil).
+func poeSupported(st switchStatus, slots []string, shown map[string]dataPort) *bool {
+	if st.IsPoESupported != nil {
+		return st.IsPoESupported
+	}
+	yes, flagged := false, false
+	for _, b := range st.Blades {
+		if b.IsPoESupported == nil {
+			continue
+		}
+		for _, dp := range b.DataPorts {
+			if _, ok := shown[dp.PortName]; ok && inSlots(dp.PortName, slots) {
+				flagged = true
+				yes = yes || *b.IsPoESupported
+				break
+			}
+		}
+	}
+	if !yes {
+		for _, dp := range shown {
+			if dp.PoEStatus != "" {
+				yes, flagged = true, true
+				break
+			}
+		}
+	}
+	if !flagged {
+		return nil
+	}
+	return &yes
+}
+
 // slotOf is the letters a port name starts with ("A" of "A12"; "" of "12").
 func slotOf(port string) string {
 	i := 0
@@ -216,7 +252,8 @@ func (r *Reader) Identify(ctx context.Context) (connector.Identity, error) {
 	r.mu.Lock()
 	r.layout = layout
 	r.mu.Unlock()
-	return connector.Identity{Layout: append([]model.PortSpec(nil), layout...), PoE: st.IsPoESupported, SKU: partNumber(st, r.Slots)}, nil
+	_, hw := layoutOf(st, r.Slots)
+	return connector.Identity{Layout: append([]model.PortSpec(nil), layout...), PoE: poeSupported(st, r.Slots, hw), SKU: partNumber(st, r.Slots)}, nil
 }
 
 // Fetch reads one observation. The switch status, the ports and their
@@ -263,7 +300,8 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 		src = VendorName + "-live"
 	}
 	snap := model.SwitchSnapshot{Source: src, Provenance: "live ArubaOS-Switch REST API", ObservedAt: r.now(), Health: model.SourceOK}
-	poeCapable := st.IsPoESupported != nil && *st.IsPoESupported
+	poeFlag := poeSupported(st, r.Slots, hw)
+	poeCapable := poeFlag != nil && *poeFlag
 	var unmatched, notes []string
 	for _, spec := range layout {
 		port := model.Port{NativeID: spec.NativeID, Kind: spec.Kind}
@@ -292,7 +330,8 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 		dp := hw[spec.NativeID]
 		if up {
 			switch {
-			case strings.HasSuffix(dp.OperMode, "_FDX"):
+			// OM_1000_FDX on gigabit ports; OM_10_GIG_FD seen on an up 10G port of a 5406R
+			case strings.HasSuffix(dp.OperMode, "_FDX"), strings.HasSuffix(dp.OperMode, "_FD"):
 				port.FullDuplex = model.Some(true)
 			case strings.HasSuffix(dp.OperMode, "_HDX"):
 				port.FullDuplex = model.Some(false)
@@ -422,7 +461,7 @@ func (r *Reader) clients(ctx context.Context, layout []model.PortSpec, snap *mod
 		}
 		snap.MACsKnown = true
 		if other > 0 || bad > 0 {
-			notes = append(notes, fmt.Sprintf("MAC table: %d row(s) on ports outside the front panel (trunk groups) and %d unreadable address(es) left out", other, bad))
+			notes = append(notes, fmt.Sprintf("MAC table: %d row(s) on ports this persona does not show (trunk groups, or line cards left out by settings.slots) and %d unreadable address(es) left out", other, bad))
 		}
 	}
 	var lr lldpReply

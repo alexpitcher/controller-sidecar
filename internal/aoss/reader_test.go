@@ -762,3 +762,57 @@ func TestLoginRefusedWithManagerCredentialsTextSaysSo(t *testing.T) {
 		t.Error("the password is in the error")
 	}
 }
+
+// As a lab 5406R zl2 (KB.16.11) answered: no is_poe_supported at the top
+// level, one per line card, and an up 10G port with oper_mode OM_10_GIG_FD.
+func TestChassisPoEComesFromTheLineCards(t *testing.T) {
+	f := newFake(t)
+	chassis(t, f)
+	f.set(t, "system/status/switch", func(m map[string]any) {
+		delete(m, "is_poe_supported")
+		blades := m["blades"].([]any)
+		blades[0].(map[string]any)["is_poe_supported"] = true
+		blades[1].(map[string]any)["is_poe_supported"] = false
+		blades[1].(map[string]any)["data_ports"].([]any)[0].(map[string]any)["oper_mode"] = "OM_10_GIG_FD"
+		m["blades"] = append(blades, map[string]any{"slot_id": "D"})
+	})
+	f.set(t, "ports", func(m map[string]any) {
+		for _, e := range m["port_element"].([]any) {
+			if p := e.(map[string]any); p["id"] == "B1" {
+				p["is_port_up"] = true
+			}
+		}
+	})
+	for slots, want := range map[string]bool{"": true, "A": true, "B": false} {
+		r := f.reader(t)
+		if slots != "" {
+			r.Slots = []string{slots}
+		}
+		id, err := r.Identify(t.Context())
+		if err != nil || id.PoE == nil || *id.PoE != want {
+			t.Fatalf("slots %q: %v PoE=%v, want %v", slots, err, id.PoE, want)
+		}
+		if slots == "B" {
+			_ = r.Close(t.Context())
+			continue // the fixture has records for too few B ports to fetch that card alone
+		}
+		snap, err := r.Fetch(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range snap.Ports {
+			if p.NativeID == "A24" {
+				continue // the fixture gives this port no record in the ports resource
+			}
+			if card := p.NativeID[:1]; (p.PoE != nil) != (card == "A") {
+				t.Fatalf("slots %q: port %s PoE data present=%v", slots, p.NativeID, p.PoE != nil)
+			}
+			if p.NativeID == "B1" {
+				if d, ok := p.FullDuplex.Get(); !ok || !d {
+					t.Fatalf("B1 duplex not read from OM_10_GIG_FD")
+				}
+			}
+		}
+		_ = r.Close(t.Context())
+	}
+}
