@@ -411,6 +411,13 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	}
 	snap.UptimeSec, snap.CPUPct, snap.MemPct, snap.PoEBudgetW = health.UptimeSec, health.CPUPct, health.MemPct, health.PoEBudgetW
 	notes = append(notes, healthNotes...)
+	// On a lab 5406R zl2 the CPU object read 30 % with nothing running while
+	// the console's windows read 1-2 % (docs/11, 2026-12-10): a figure that
+	// does not match the switch's own is not reported.
+	if len(layout) > 0 && slotOf(layout[0].NativeID) != "" && snap.CPUPct.Known() {
+		snap.CPUPct = model.Optional[float64]{}
+		notes = append(notes, "SNMP: CPU is not reported for a modular chassis (its SNMP figure did not match the console's on the one chassis read)")
+	}
 	notes = append(notes, r.vlans(ctx, &snap)...)
 	notes = append(notes, r.transceivers(ctx, &snap)...)
 	if ctx.Err() != nil {

@@ -1528,3 +1528,25 @@ Console side, read by the lab on the switch's CLI (show commands only) at 14:00:
 | PoE on the other B and C copper ports | Searching, 0 W | nothing | **FAIL** on this build |
 
 **Repeat on the fixed build**, `0.3.0-alpha.1+12822fe`, same account and configs, 14:06:09Z-14:06:27Z, three probes, each exit 0 in 6 s with one login and logout: **PASS**. Whole chassis `PoE yes`; `slots: "B"` `J9995A`, `PoE yes`; `slots: "A"` `J9993A`, `PoE no`. B1 `delivering`, 6.0 W, 54.0 V; the other B and the C copper ports `searching`; A ports and the cages no PoE columns; A8 `10000 full`. The 6.0 W is the switch's whole-watt field; its finer `actual_power_drawn_in_watts` was 6.7 and the console 6.7-6.8 W, so the reader now prefers the finer field (tested on a fake, not yet run). The reworded MAC-rows note printed as intended. CPU over SNMP in these probes: 29, 24, 30 %, against the console's one-minute 4 % half a minute earlier: **the probe's CPU reading is high on both units**; the reader now reads the SNMP values before the poll's REST requests, and a lab read of the object alone, with nothing of ours running, is requested to decide whether the value is kept. Still not run: the adoption of card B, the transceiver keys.
+
+### 2026-12-10: the SNMP CPU object read alone on both lab units: **a momentary sample; matches the console on the 2530, not on the 5406R**
+
+Run by the lab test session, console reads by the lab. Single SNMPv2c GETs of `hpSwitchCpuStat.0` with a minimal client; nothing of this project touched either switch from 14:06:27Z to 14:22:00Z; one `probe-switch` (build `12822fe`, SNMP read after the REST requests) at 14:26:00Z.
+
+| | J9854A (YA.16.11) | 5406R zl2 (KB.16.11) |
+|---|---|---|
+| Quiet, 14:22, 14:23, 14:24 | 0, 0, 0 | 5, 30, 5 |
+| Quiet, every 10 s from 14:24:10 | 0, 0, 1, 0, 0 | 5, 9, 5, 0, 0 |
+| Console at 14:23:00 | `show cpu` 1 s 1, 5 s 1, 1 min 1; `show system` CPU Util 0 | 1 s 2, 5 s 1, 1 min 1; CPU Util 2 |
+| The probe's own figure | 30 | 7 |
+| At the probe's end | 44 | 7 |
+| Console at 14:26:10 | 1 s 41, 5 s 38, 1 min 20; CPU Util 41 | 1 s 2, 5 s 9, 1 min 1; CPU Util 2 |
+| +10 s, +30 s, +60 s | 0, 0, 0 | 0, 0, 0 |
+
+| Question | Verdict |
+|---|---|
+| 2530: the object alone matches the console | **PASS**: 0-1 against 0-1; it is the momentary figure `show system` shows |
+| 2530: the high probe readings are the probe's own work | **PASS**: 44 at its end, 0 ten seconds later |
+| 5406R: the object alone matches the console | **FAIL**: 30 at 14:23:00 while all console windows read 1-2 in the same second. Whether the lab's own SSH session caused it is not established |
+
+Applied as agreed beforehand with the coordinating session: the reader reads the SNMP values before each poll's REST requests and keeps CPU for fixed switches; a modular chassis reports no CPU. Tested on a fake; the changed order and the withheld value have not yet run on a switch.

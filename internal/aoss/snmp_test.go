@@ -108,3 +108,23 @@ func TestSNMPIsReadBeforeThePollsRESTRequests(t *testing.T) {
 		t.Fatalf("CPU %v %v, want the value from before the REST requests", v, ok)
 	}
 }
+
+// On the one chassis read, the CPU object did not match the console: a
+// chassis reports no CPU, and keeps the other SNMP values.
+func TestAChassisReportsNoCPU(t *testing.T) {
+	a := snmptest.New(t, "synthetic-ro")
+	a.Ticks("1.3.6.1.2.1.1.3.0", 500)
+	a.Int("1.3.6.1.4.1.11.2.14.11.5.1.9.6.1.0", 30)
+	f := newFake(t)
+	chassis(t, f)
+	r := f.reader(t)
+	defer r.Close(t.Context())
+	r.SNMP = health(t, a)
+	snap, err := r.Fetch(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.CPUPct.Known() || !snap.UptimeSec.Known() {
+		t.Fatalf("CPU known=%v uptime known=%v", snap.CPUPct.Known(), snap.UptimeSec.Known())
+	}
+}
