@@ -3,6 +3,7 @@ package poller
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -145,5 +146,50 @@ func TestOnErrorReportsScheduleAndRecoveryClearsError(t *testing.T) {
 	}
 	if st := p.Status(); st.ConsecutiveFailures != 0 || st.LastError != nil {
 		t.Fatalf("recovery must clear the failure state: %+v", st)
+	}
+}
+
+// A read that panics is a failed poll: the service keeps the last good value,
+// counts the panic, hands the stack to the process hook and polls again.
+func TestAPanicInFetchIsAFailedPollWithItsStack(t *testing.T) {
+	var gotName string
+	var gotStack []byte
+	var values atomic.Int64
+	SetHooks(Hooks{
+		Panic: func(name string, v any, stack []byte) { gotName, gotStack = name, stack },
+		Value: func(string, any) { values.Add(1) },
+	})
+	defer SetHooks(Hooks{})
+	var n atomic.Int64
+	var errs []error
+	p := &Poller[int]{Name: "sw", Interval: 2 * time.Millisecond, MaxBackoff: 4 * time.Millisecond,
+		Fetch: func(context.Context) (int, error) {
+			switch n.Add(1) {
+			case 1:
+				return 7, nil
+			case 2:
+				var m map[string]int
+				m["x"] = 1 // nil map write: a runtime panic
+			}
+			return 9, nil
+		},
+		OnError: func(_ string, err error, _ int, _ time.Duration) { errs = append(errs, err) }}
+	run(t, p, 100*time.Millisecond)
+	var pe *PanicError
+	if len(errs) != 1 || !errors.As(errs[0], &pe) {
+		t.Fatalf("the panic must reach OnError once as a PanicError: %v", errs)
+	}
+	if gotName != "sw" || !strings.Contains(string(gotStack), "poller_test.go") {
+		t.Fatalf("hook got name %q and a stack without the panicking frame:\n%s", gotName, gotStack)
+	}
+	st := p.Status()
+	if st.Panics != 1 || st.Failures != 1 || st.Successes < 2 {
+		t.Fatalf("%+v", st)
+	}
+	if v, ok := p.Latest(); !ok || v != 9 {
+		t.Fatalf("polling must go on after the panic: %v %v", v, ok)
+	}
+	if values.Load() != int64(st.Successes) {
+		t.Fatalf("the value hook must see each good read: %d of %d", values.Load(), st.Successes)
 	}
 }

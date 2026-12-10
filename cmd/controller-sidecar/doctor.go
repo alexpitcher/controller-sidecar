@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -35,14 +36,15 @@ func doctorMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(out)
 	cfgPath := fs.String("config", defaultConfigPath(), "the config written by setup, or built from the SIDECAR_* environment by the running service")
-	metrics := fs.String("metrics-addr", "127.0.0.1:9109", "where the running service answers /healthz")
+	metrics := fs.String("metrics-addr", defaultMetricsAddr(), "where the running service answers /healthz")
+	stateDir := fs.String("state-dir", defaultStateDir(), "the service's state directory (crash reports are looked for there)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	return runDoctor(context.Background(), *cfgPath, *metrics, out)
+	return runDoctor(context.Background(), *cfgPath, *metrics, *stateDir, out)
 }
 
-func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) error {
+func runDoctor(ctx context.Context, cfgPath, metrics, stateDir string, out io.Writer) error {
 	fails := 0
 	ok := func(f string, a ...any) { fmt.Fprintf(out, "  OK    "+f+"\n", a...) }
 	bad := func(what, fix string) { fails++; fmt.Fprintf(out, "  FAIL  %s\n        Fix: %s\n", what, fix) }
@@ -277,6 +279,8 @@ func runDoctor(ctx context.Context, cfgPath, metrics string, out io.Writer) erro
 		}
 	}
 
+	doctorCrashes(stateDir, time.Now(), ok, warn, note)
+
 	if fails > 0 {
 		fmt.Fprintf(out, "\n%d problem(s) found.\n", fails)
 		return errors.New("doctor found problems")
@@ -470,5 +474,41 @@ func mistWriteRoleNote(ctx context.Context, cfg *config.Config, note func(string
 	}
 	if role == "read" || role == "helpdesk" {
 		note("the Mist token's role is %q: it can read but not write, so managed mode's Wi-Fi changes will be refused; create a token with write access if you want managed mode", role)
+	}
+}
+
+// doctorCrashes says whether the service has crashed lately, and whether it is
+// in a crash loop: a supervisor restarts it, so nothing else shows it.
+func doctorCrashes(stateDir string, now time.Time, ok func(string, ...any), warn func(what, fix string), note func(string, ...any)) {
+	const send = "send the output of `controller-sidecar bundle` (in a container: `docker compose exec controller-sidecar controller-sidecar bundle -o - > bundle.txt`); it includes the reports, masked"
+	files := crashFiles(stateDir)
+	if _, err := os.Stat(crashDir(stateDir)); err != nil {
+		note("no crash reports can be looked for: %s is not readable from here (run doctor as the service's user, or with -state-dir)", crashDir(stateDir))
+		return
+	}
+	loop := readLoop(crashDir(stateDir))
+	if loop.Count >= crashLoopAfter {
+		warn(fmt.Sprintf("the service is in a crash loop: its last %d runs ended the same way soon after starting, so each start now waits before it signs in to a device (newest report: %s)", loop.Count, crashDir(stateDir)), send+"; after a change to the config the next start is immediate")
+		return
+	}
+	recent := 0
+	var newest crashFile
+	for _, f := range files {
+		if now.Sub(f.Mod) < 7*24*time.Hour {
+			if recent == 0 {
+				newest = f
+			}
+			recent++
+		}
+	}
+	switch {
+	case recent == 0 && len(files) == 0:
+		ok("no crash report: the service has not crashed")
+	case recent == 0:
+		ok("no crash in the last 7 days (%d older report(s) in %s)", len(files), crashDir(stateDir))
+	default:
+		what := map[string]string{"panic": "the service crashed", "fatal": "the service stopped on an error", "killed": "the service was killed without shutting down",
+			"read-panic": "a panic while reading a device was contained (the service kept running)", "write-panic": "a write worker panicked and was stopped"}[newest.Kind]
+		warn(fmt.Sprintf("%s %s ago; %d report(s) in the last 7 days, the newest %s", what, now.Sub(newest.Mod).Round(time.Minute), recent, newest.Path), send)
 	}
 }

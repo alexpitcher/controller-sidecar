@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/apintent"
@@ -70,6 +71,7 @@ type apWorker struct {
 	blockedSource func(ctx context.Context) ([]string, error)
 	// reconcile applies the first observation (see lab_owned.ap_reconcile_baseline).
 	reconcile bool
+	stopped   atomic.Bool // set when the worker panicked; it takes nothing more
 	ch        chan string
 	actCh     chan apAction
 	count     map[string]int
@@ -187,6 +189,10 @@ func (w *apWorker) mine(mac string) bool {
 }
 
 func (w *apWorker) enqueueAction(a apAction) {
+	if w.stopped.Load() {
+		w.bump("ignored") // fail closed: a worker that panicked writes nothing more
+		return
+	}
 	select {
 	case w.actCh <- a:
 	default:
@@ -206,6 +212,10 @@ func (w *apWorker) Counts() map[string]int {
 
 // enqueue never blocks the inform loop: when full, the OLDEST pending text is dropped.
 func (w *apWorker) enqueue(text string) {
+	if w.stopped.Load() {
+		w.bump("ignored")
+		return
+	}
 	for {
 		select {
 		case w.ch <- text:
@@ -247,6 +257,7 @@ func (w *apWorker) sameAdoption() bool {
 }
 
 func (w *apWorker) run(ctx context.Context) {
+	defer writeWorkerPanic("ap", &w.stopped)
 	every := w.retry
 	if every <= 0 {
 		every = 30 * time.Second

@@ -95,6 +95,14 @@ sudo docker compose exec controller-sidecar /usr/local/bin/controller-sidecar do
 
 Keep the `state` volume: it holds the identity of the two virtual devices, and deleting it means adopting them again.
 
+**When it crashes or misbehaves**, send the output of one command; it masks addresses, MAC addresses, names, serial numbers, SSIDs and secrets, and includes the crash report that survived the restart ([what it holds](docs/22-container.md#when-it-crashes)):
+
+```sh
+sudo docker compose exec -T controller-sidecar /usr/local/bin/controller-sidecar bundle -o - > bundle.txt
+```
+
+One instance serves one switch and one access point; [two switches are two instances](docs/22-container.md#more-than-one-switch-or-access-point).
+
 Every setting, secrets from files, building from source and troubleshooting: [docs/22-container](docs/22-container.md). Without Docker: download the binary from the [latest release](https://github.com/alexpitcher/controller-sidecar/releases/latest) and run `sudo ./controller-sidecar-linux-amd64 setup` ([docs/18](docs/18-install-and-run.md)).
 
 ## How it stays safe

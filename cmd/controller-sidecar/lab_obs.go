@@ -185,6 +185,7 @@ func registerAPView(reg *obs.Registry, latest func() (model.APSnapshot, bool), c
 // registerIntent exposes what the controller-intent worker did with port
 // settings the controller pushed. Fixed result words only.
 func registerIntent(reg *obs.Registry, iw *intentWorker) {
+	workerStopped(reg, "switch", &iw.stopped)
 	reg.AddCollector(func() []obs.Sample {
 		var out []obs.Sample
 		counts := iw.Counts()
@@ -198,6 +199,7 @@ func registerIntent(reg *obs.Registry, iw *intentWorker) {
 // registerAPManaged exposes what the AP managed-mode worker did with the
 // controller's AP configuration. Fixed result words only.
 func registerAPManaged(reg *obs.Registry, aw *apWorker) {
+	workerStopped(reg, "ap", &aw.stopped)
 	reg.AddCollector(func() []obs.Sample {
 		var out []obs.Sample
 		counts := aw.Counts()

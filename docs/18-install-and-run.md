@@ -28,6 +28,16 @@ You need a Linux machine (a small VM or Raspberry Pi is fine) that can reach thr
 | Devices never appear in UniFi | doctor's controller line; the controller must be reachable on port 8080 from this machine |
 | The switch is "larger than any supported persona" | 24 access + 4 uplink ports is the largest verified panel so far |
 
+**When it crashes or misbehaves**, run this and send the file it writes; nothing in it needs editing first:
+
+~~~sh
+sudo controller-sidecar bundle            # in a container: docker compose exec -T controller-sidecar /usr/local/bin/controller-sidecar bundle -o - > bundle.txt
+~~~
+
+It holds the version, the config as device types and models (no address, name or setting value), `doctor`, the newest crash reports, the log (the decisions, and every line around a panic or fatal error) and the audit logs. Addresses, MAC addresses, host names, serial numbers, SSIDs, client names, passwords, SNMP communities and Wi-Fi passphrases are masked; models, port numbers, versions and certificate fingerprints are not. A crash leaves a report in `/var/lib/controller-sidecar/crash/` that survives the restart, the next start logs `the previous run crashed ... Report: ...`, and `doctor` warns about it. After three identical crashes in a row each start waits (30 s up to 15 min) before signing in to a device again. The files, what is masked and what is not, and the two kinds of panic that do not end the service are described in [docs/22-container.md](22-container.md#when-it-crashes); they are the same without a container.
+
+**Two switches** means two instances, each with its own config, state directory and health port: a second unit with `StateDirectory=controller-sidecar-2` and `-config /etc/controller-sidecar/second.yaml -metrics-addr 127.0.0.1:9110` in its `ExecStart`, checked with `controller-sidecar doctor -config ... -state-dir /var/lib/controller-sidecar-2 -metrics-addr 127.0.0.1:9110` (`bundle` takes the same three flags). A config naming a second switch or access point is refused and says so. See [docs/22-container.md](22-container.md#more-than-one-switch-or-access-point).
+
 The rest of this page is the manual route (building from source, hand-written config) for developers.
 
 ---

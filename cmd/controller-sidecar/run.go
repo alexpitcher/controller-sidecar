@@ -31,6 +31,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -59,7 +60,7 @@ func runMain(args []string) error {
 	fs.StringVar(&rf.MappingDir, "mapping-dir", "", "directory holding the port-translation manifests (default: the copy built into the binary)")
 	fs.StringVar(&rf.DeviceIP, "device-ip", "", "IP address the emulated switch reports (required)")
 	fs.StringVar(&rf.APIP, "ap-ip", "", "IP address the emulated AP reports; with telemetry.ap_address_from_source only until Mist reports the AP's own, and when it reports none (required when the AP is configured)")
-	fs.StringVar(&rf.Metrics, "metrics-addr", "127.0.0.1:9109", "serve /metrics and /healthz here (loopback); \"off\" disables")
+	fs.StringVar(&rf.Metrics, "metrics-addr", defaultMetricsAddr(), "serve /metrics and /healthz here (loopback); \"off\" disables. Default: "+envMetricsAddr+", else 127.0.0.1:9109. A second instance on one host needs its own")
 	fs.BoolVar(&rf.AckHypervisorPersona, ackHypervisorPersona, false, "mode production only: allow personas.hypervisors, an experiment (docs/36); for a test the maintainer approved")
 	fs.BoolVar(&rf.AckDeviceIdentity, ackDeviceIdentity, false, "mode production only: allow personas.<role>.identity: device, an experiment (docs/34); for a test the maintainer approved")
 	fs.BoolVar(&rf.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, never the production UDM SE")
@@ -75,6 +76,37 @@ func runMain(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// From here on the run is recorded: its log is kept, and however it ends
+	// (an error, a panic in any goroutine, a kill) a report is left in the
+	// state directory (crash.go).
+	cr, err := startCrashReporting(rf.StateDir, rf.Config)
+	if errors.Is(err, errStateDirInUse) {
+		return err
+	}
+	if err != nil {
+		log.Printf("crash reports and the service's own log file are off or incomplete (the state directory %s): %v", rf.StateDir, err)
+	}
+	var out io.Writer = os.Stdout
+	if cr != nil && cr.tee != nil {
+		prev := log.Writer()
+		log.SetOutput(io.MultiWriter(prev, cr.tee))
+		defer log.SetOutput(prev)
+		out = io.MultiWriter(os.Stdout, cr.tee)
+	}
+	log.Printf("controller-sidecar %s (%s %s) starting", version, goVersion(), platform())
+	cr.announce()
+	err = cr.backoff(ctx)
+	if err == nil {
+		err = runService(ctx, rf, cr, out)
+	}
+	cr.finish(err, ctx.Err() != nil)
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		return nil // asked to stop while waiting or starting
+	}
+	return err
+}
+
+func runService(ctx context.Context, rf runFlags, cr *crashReporter, out io.Writer) error {
 	var err error
 	if rf.Config, err = resolveRunConfig(ctx, rf.Config, rf.StateDir, discovery(), os.Getenv); err != nil {
 		return err
@@ -83,6 +115,7 @@ func runMain(args []string) error {
 	if err != nil {
 		return err
 	}
+	cr.configure(rf.Config, cfg)
 	applyServiceConfig(cfg, &rf)
 	if rf.MappingDir == "" || !dirExists(rf.MappingDir) {
 		// No mapping directory on disk: use the copy built into the binary.
@@ -99,7 +132,7 @@ func runMain(args []string) error {
 	if err != nil {
 		return err
 	}
-	return runLab(ctx, o, os.Stdout)
+	return runLab(ctx, o, out)
 }
 
 // applyServiceConfig fills run flags from the config's service section; a flag
@@ -122,6 +155,18 @@ func applyServiceConfig(cfg *config.Config, rf *runFlags) {
 	rf.APManagedApply = rf.APManagedApply || (sv.ManagedAP && sv.ManagedApply)
 }
 
+// envMetricsAddr sets the health and metrics address without a flag, for a
+// container (whose command is fixed) and so that `healthcheck`, `doctor` and
+// `bundle` run in the same environment find the service they belong to.
+const envMetricsAddr = "SIDECAR_METRICS_ADDR"
+
+func defaultMetricsAddr() string {
+	if a := strings.TrimSpace(os.Getenv(envMetricsAddr)); a != "" {
+		return a
+	}
+	return "127.0.0.1:9109"
+}
+
 func dirExists(p string) bool { st, err := os.Stat(p); return err == nil && st.IsDir() }
 
 func defaultStateDir() string {
@@ -142,10 +187,26 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 	for _, d := range s.Other {
 		if d.Enabled && slices.Contains(connector.APTypes(), d.Type) {
 			if liveAP != "" || (s.Mist.Enabled && s.Mist.APMAC != "") {
-				return o, errors.New("more than one access point is configured; this release serves one switch and one AP")
+				return o, errors.New("more than one access point is configured. " + config.OneOfEach)
 			}
 			liveAP = d.Type
 		}
+	}
+	// every enabled switch, of any type: a second one is refused, never left out silently
+	var switches []string
+	if s.AOSCX.Enabled {
+		switches = append(switches, "aoscx")
+	}
+	if s.Mist.Enabled && s.Mist.SwitchMAC != "" {
+		switches = append(switches, "mist-switch")
+	}
+	for _, d := range s.Other {
+		if d.Enabled && slices.Contains(connector.SwitchTypes(), d.Type) {
+			switches = append(switches, d.Type)
+		}
+	}
+	if len(switches) > 1 {
+		return o, fmt.Errorf("more than one switch is configured (%s). %s", strings.Join(switches, ", "), config.OneOfEach)
 	}
 	switch {
 	case s.AOSCX.Enabled:
@@ -155,9 +216,8 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 	default:
 		// a registered switch connector other than the built-in two (docs/25)
 		for _, d := range s.Other {
-			if d.Enabled && slices.Contains(connector.SwitchTypes(), d.Type) {
+			if d.Enabled && slices.Contains(connector.SwitchTypes(), d.Type) && o.LiveSwitch == "" {
 				o.LiveSwitch = d.Type
-				break
 			}
 		}
 		if o.LiveSwitch == "" {

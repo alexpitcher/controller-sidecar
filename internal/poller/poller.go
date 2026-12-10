@@ -3,17 +3,48 @@
 // and Retry-After hints, nothing else.
 //
 // Failure policy (docs/04): a failed poll keeps the previous good value; it is
-// never replaced by an invented "everything down" value. Staleness is decided
+// never replaced by an invented "everything down" value. A fetch that panics
+// is a failed poll (PanicError), not the end of the process. Staleness is decided
 // by the consumer from the value's own timestamp.
 package poller
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
+	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+// PanicError is what a fetch that panicked becomes: a failed poll. A read must
+// not take the service down, so the panic is contained here, counted, and
+// handed to the process's panic hook with its stack. Only reads run in a
+// poller; nothing on the write path is recovered this way.
+type PanicError struct {
+	Value any
+	Stack []byte
+}
+
+func (e *PanicError) Error() string { return fmt.Sprintf("the read panicked (contained): %v", e.Value) }
+
+// Hooks are process-wide observers, set once at start by the command. Both are
+// optional and must not block.
+type Hooks struct {
+	// Panic receives each contained panic: the poller's name, the panic value
+	// and the stack of the goroutine that panicked.
+	Panic func(name string, value any, stack []byte)
+	// Value receives each successfully fetched value (to learn which
+	// identifiers a later report has to mask). It must not keep or change it.
+	Value func(name string, v any)
+}
+
+var hooks atomic.Pointer[Hooks]
+
+// SetHooks installs the process-wide observers.
+func SetHooks(h Hooks) { hooks.Store(&h) }
 
 // Hinter is implemented by errors that carry a server backoff hint
 // (for example mist.RateLimitedError for HTTP 429 Retry-After).
@@ -21,8 +52,10 @@ type Hinter interface{ BackoffHint() time.Duration }
 
 // Status is a snapshot of the poller's health for logs and metrics.
 type Status struct {
-	Successes           int
-	Failures            int
+	Successes int
+	Failures  int
+	// Panics counts the failures that were a contained panic in the fetch.
+	Panics              int
 	ConsecutiveFailures int
 	LastSuccess         time.Time
 	LastError           error
@@ -98,13 +131,32 @@ func (p *Poller[T]) next(err error, consecutive int) time.Duration {
 	return p.jitter(d)
 }
 
+// fetch runs Fetch once and turns a panic in it into a *PanicError.
+func (p *Poller[T]) fetch(ctx context.Context) (v T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			var zero T
+			v, err = zero, &PanicError{Value: r, Stack: debug.Stack()}
+		}
+	}()
+	return p.Fetch(ctx)
+}
+
 // Run fetches immediately, then repeatedly, until ctx is done. Fetches never
 // overlap: the next delay starts when the previous fetch returns.
 func (p *Poller[T]) Run(ctx context.Context) {
 	for {
-		v, err := p.Fetch(ctx)
+		v, err := p.fetch(ctx)
+		h := hooks.Load()
+		var pe *PanicError
+		if errors.As(err, &pe) && h != nil && h.Panic != nil {
+			h.Panic(p.Name, pe.Value, pe.Stack) // reported even while stopping
+		}
 		if ctx.Err() != nil {
 			return
+		}
+		if err == nil && h != nil && h.Value != nil {
+			h.Value(p.Name, v)
 		}
 		p.mu.Lock()
 		if err == nil {
@@ -115,6 +167,9 @@ func (p *Poller[T]) Run(ctx context.Context) {
 			p.st.LastError = nil
 		} else {
 			p.st.Failures++
+			if pe != nil {
+				p.st.Panics++
+			}
 			p.st.ConsecutiveFailures++
 			p.st.LastError = err
 		}

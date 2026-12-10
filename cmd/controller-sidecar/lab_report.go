@@ -51,6 +51,7 @@ func (r *runReport) add(role, model string) {
 	d := &deviceReport{Role: role, Model: model, TimeInStateSec: map[string]float64{}, ControllerReplies: map[string]int{}}
 	r.devs = append(r.devs, d)
 	r.byRol[role] = d
+	crashRep.Load().setPersona(role, model) // a crash report names the personas
 }
 
 // sample records the device's current state at time now. Call it regularly.

@@ -689,6 +689,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		}
 	}
 	reg := &obs.Registry{}
+	registerProcess(reg) // how the previous run ended (crash.go)
 	if !plan.noSwitch {
 		registerDevice(reg, "switch", e, plan.mac)
 		registerAddress(reg, "switch", func() (string, bool) { return o.IP, false }, swGate.Status)

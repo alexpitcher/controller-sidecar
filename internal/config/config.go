@@ -458,6 +458,10 @@ func Parse(b []byte) (*Config, error) {
 	return &c, nil
 }
 
+// OneOfEach is what to do about a second switch or access point: said wherever
+// one is refused.
+const OneOfEach = "One instance of the service serves one switch and one access point. For a further device run a further instance: its own config with that device, its own state directory (-state-dir; in a container its own volume) and its own health port (-metrics-addr, or SIDECAR_METRICS_ADDR). See \"More than one switch or access point\" in docs/22-container.md"
+
 // normalizeDevices converts the list form onto the fixed slots. This release
 // serves one switch and one AP, so a second device of any type is refused with
 // a plain message rather than silently ignored.
@@ -480,7 +484,7 @@ func (s *Sources) normalizeDevices() error {
 			return fmt.Errorf("config: %s: type %q must be one of %s, or the lowercase name of a registered connector", where, d.Type, strings.Join(DeviceTypes, ", "))
 		}
 		if seen[d.Type] {
-			return fmt.Errorf("config: %s: a second %q device; this release serves one switch and one AP", where, d.Type)
+			return fmt.Errorf("config: %s: a second %q device. %s", where, d.Type, OneOfEach)
 		}
 		seen[d.Type] = true
 		if d.PollSeconds != 0 && known {

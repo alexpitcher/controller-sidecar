@@ -65,6 +65,10 @@ type intentWorker struct {
 
 	// outcome counters (metrics): result label values are fixed words
 	counts map[string]*atomic.Int64
+
+	// stopped is set when the worker panicked: it never runs again in this
+	// process and takes nothing more (writeWorkerPanic, crash.go).
+	stopped atomic.Bool
 }
 
 var intentResults = []string{"applied", "dry_run", "failed", "ignored", "dropped"}
@@ -179,6 +183,10 @@ func (iw *intentWorker) handlePowerCycle(ctx context.Context, body []byte) {
 }
 
 func (iw *intentWorker) enqueue(w workItem) {
+	if iw.stopped.Load() {
+		iw.count("dropped") // fail closed: a worker that panicked writes nothing more
+		return
+	}
 	select {
 	case iw.ch <- w:
 	default:
@@ -218,6 +226,7 @@ func (iw *intentWorker) SystemCfg(mac, text string) {
 }
 
 func (iw *intentWorker) run(ctx context.Context) {
+	defer writeWorkerPanic("switch", &iw.stopped)
 	for {
 		select {
 		case <-ctx.Done():

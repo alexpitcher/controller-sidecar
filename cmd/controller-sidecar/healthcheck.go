@@ -12,7 +12,7 @@ import (
 // (Docker HEALTHCHECK / compose healthcheck). Loopback only, read-only.
 func healthcheckMain(args []string) error {
 	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
-	addr := fs.String("addr", "127.0.0.1:9109", "the service's -metrics-addr")
+	addr := fs.String("addr", defaultMetricsAddr(), "the service's -metrics-addr (default: "+envMetricsAddr+", else 127.0.0.1:9109)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

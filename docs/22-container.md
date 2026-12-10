@@ -87,9 +87,9 @@ The interactive `setup` still exists and is what the systemd install uses (it al
 docker compose logs -f controller-sidecar
 docker compose ps                # "healthy" only after you have adopted both devices in UniFi (until then `compose ps` shows `starting` for about 3.5 minutes and then `unhealthy`, /healthz is 503, and `doctor` reports the service unhealthy: all expected)
 docker compose restart controller-sidecar   # graceful on Docker (SIGTERM, exit 0); on Podman plain `restart` was killed (exit 137), so there use  stop  and then  up -d
-docker compose exec -T controller-sidecar /usr/local/bin/controller-sidecar bundle -hours 6 -o - > bundle.txt   # no service log inside a container: add `docker compose logs controller-sidecar`
+docker compose exec -T controller-sidecar /usr/local/bin/controller-sidecar bundle -o - > bundle.txt   # the one thing to send when something is wrong: see "When it crashes"
 ~~~
-State (adoption, identity seed, audit logs, AP write backups) lives in the named volume `controller-sidecar_state`. **Do not delete it**: it holds the identity seed, so the virtual MACs and the adoption would change.
+State (adoption, identity seed, audit logs, AP write backups, the service's own log and its crash reports) lives in the named volume `controller-sidecar_state`. **Do not delete it**: it holds the identity seed, so the virtual MACs and the adoption would change.
 
 ## When it does not start
 - A settings error makes the container restart in a loop (`restart: unless-stopped`); `docker compose logs controller-sidecar` names the variable.
@@ -98,8 +98,68 @@ State (adoption, identity seed, audit logs, AP write backups) lives in the named
 - A missing fingerprint or a wrong setting does restart the container, quickly at first (nine times in 28 s was seen), so the same message repeats in the log.
 - A state volume created with wrong permissions is repaired by the service itself if it owns it; otherwise remove the volume (`docker compose down -v` loses the identity seed, so only before first adoption).
 
+## When it crashes
+Run this and send the file. Nothing else is needed, and nothing in it has to be edited first:
+~~~sh
+docker compose exec -T controller-sidecar /usr/local/bin/controller-sidecar bundle -o - > bundle.txt
+~~~
+If the container is restarting so fast that `exec` finds nothing to run in, use a one-off container on the same volume instead: `docker compose run --rm -T controller-sidecar bundle -o - > bundle.txt`.
+
+What is kept, all in the `state` volume (the only writable place: the root filesystem is read-only):
+
+| Path in the volume | What | Kept |
+|---|---|---|
+| `crash/crash-<time>-panic.txt` | The service died on a Go panic or a runtime fatal error. The Go runtime writes its output (the message and every goroutine's stack) to a file as the process dies; the next start files it with the version, start time, uptime, device types, persona models and the last 200 log lines. | newest 5 of these three |
+| `crash/crash-<time>-fatal.txt` | The service stopped on an error (the `error:` line in the log). | |
+| `crash/crash-<time>-killed.txt` | The service ended without shutting down and without a panic: out of memory, `kill -9`, power loss, a stop that ran out of time. Only the last log lines are known. | |
+| `crash/crash-<time>-read-panic.txt`, `-write-panic.txt` | A panic that did not end the service (below). | newest 3 |
+| `log/service.log`, `service.log.1` | The service's own log, because a container has no journal. 2 MB, then one older file. | 4 MB at most |
+| `log/identifiers.json` | The names, serial numbers and SSIDs the service has read, so that they can be masked. Never part of a bundle; do not send it. | 5000 entries |
+
+`docker compose logs` still shows everything, unmasked, as before; it is not needed for a report.
+
+**What the bundle holds:** version, Go version and platform; the config as types and models only (device types, which settings are set by key name, poll intervals, persona models, the identity and address settings); the names and sizes of the state files; the newest crash reports; `doctor`; the log twice (decisions, warnings and errors only, and every line around a panic or fatal error plus the last 200 lines); the audit logs.
+
+**What is masked:** MAC addresses in every notation (the first byte stays), IPv4 and IPv6 addresses, host names and credentials in URLs, UUIDs (a Mist site), passwords, tokens, SNMP communities, Wi-Fi passphrases, and every host name, serial number, SSID, client name and port label the service read from its devices or found in its config. The log file is masked as it is written. **Not masked:** models and part numbers, port numbers, software versions, certificate fingerprints. One limit: a `crash-*-panic.txt` file itself holds the runtime's output as it was written, and its first line says so; send the bundle, which masks it, not that file. A name the service never read (in a panic message about a device it could not reach, say) cannot be recognised; read the bundle before you post it publicly.
+
+**A crash loop.** `restart: unless-stopped` starts a crashed service again within seconds, and every start signs in to the switch and the access point. After three runs in a row that ended the same way within ten minutes of starting, a start waits before it touches a device: 30 s, 1 min, 2 min and so on up to 15 min. The log says so, `doctor` reports it, and `/metrics` carries `sidecar_previous_run`, `sidecar_crashes_in_a_row`, `sidecar_start_time_seconds` and `sidecar_crash_reports`. A changed setting, secret file or image starts at once. Why it matters: an ArubaOS-Switch has five REST sessions and a crashed run cannot log out, the Nokia Beacon's behaviour after repeated sign-ins is unknown, and several vendors lock an account after failed ones.
+
+**A panic that does not end the service.** A panic while *reading* a device is a failed poll: logged with its stack as `PANIC CONTAINED`, counted (`sidecar_contained_panics_total`), reported once an hour per device, and tried again with the usual backoff. A panic in a worker that *writes* to a device is never carried on from: that worker stops for the rest of the run (`WRITE WORKER STOPPED`), nothing more is written, `/healthz` turns unhealthy and says why. The change it was making may be incomplete and is not reverted: compare the device with UniFi, then restart the service.
+
+## More than one switch or access point
+One instance serves one switch and one access point; a config with a second one is refused at start and says this. For two switches run two instances. Each needs:
+
+- its own config (one names the first switch and the access point, the other the second switch);
+- its own state: a second volume (or `-state-dir`). Two instances on one state directory are refused: the second says `another controller-sidecar is running on this state directory`. The state holds the identity seed, so each instance's devices keep their own virtual MACs;
+- its own health port: `SIDECAR_METRICS_ADDR=127.0.0.1:9110` (or `-metrics-addr`). The image's `healthcheck`, `doctor` and `bundle` read the same variable, so inside the second container they find the second service. Without it the second instance fails to start with `address already in use`;
+- in Compose, its own project name, because this file sets `name: controller-sidecar`: a copy of the compose file in another directory with another `name:`, or `docker compose -p sidecar-2 ...`.
+
+A second service in one compose file, with a config file for a connector the `SIDECAR_*` variables do not cover (they configure AOS-CX and Mist only; an `aos-s`, `hp1910` or `nokia-beacon` device needs a config file, see above):
+~~~yaml
+  sidecar-2530:
+    image: ghcr.io/alexpitcher/controller-sidecar:0.3.0-alpha.1
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    environment:
+      SIDECAR_METRICS_ADDR: "127.0.0.1:9110"
+    volumes:
+      - state-2530:/var/lib/controller-sidecar          # add  state-2530:  under the top-level  volumes:
+      - ./config-2530:/etc/controller-sidecar:ro        # config.yaml and its secret files, owned by uid 65532
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/controller-sidecar", "healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+~~~
+Send one bundle per instance. What the two do not share: the access point is joined to the switch's port only inside the instance that has both. Two instances on one host have been run by the tests only (two state directories, two ports), not on a deployment.
+
 ## What the container restricts
-Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image (`.dockerignore` excludes them). The only writable paths are the `state` volume and a `/tmp` tmpfs.
+Read-only root filesystem, all capabilities dropped, `no-new-privileges`, non-root user, no secrets in the image (`.dockerignore` excludes them). The only writable paths are the `state` volume and a `/tmp` tmpfs; the service's log file and crash reports are therefore in the volume.
 
 ## Verified so far, and what is still owed
 Verified with a config file written by `setup`, before environment configuration existed (lab tester, 2026-12-08): on a real Docker Engine 29.1.3 with Compose 2.40.3 (rootful) the whole path above, including setup past the switch login on a switch serving REST v10.17, a graceful restart, identity unchanged across restart, stop and up and a host reboot, and automatic restart after the reboot; on rootless Podman 4.9.3 with Compose v2.40.3 and v5.8.1: config, build, `up -d`, state volume, read-only root, no capabilities, host-networking port learning (only visible in managed mode with `uplink_ports` empty), state-directory tightening and the hidden password prompt in a TTY (not with piped input, which is read silently from the pipe). Compose may warn that it is `configured to build using Bake, but buildx isn't installed`; the build still works.
