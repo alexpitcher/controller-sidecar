@@ -33,7 +33,7 @@ Compared with the lab-owned scope you run today:
 |---|---|---|
 | Switch ports | Any front-panel port except the uplinks, the port facing the test host and LAG members | **Ports 2 to 24 only**, less the same, and less cages and any trunk that exists at start. Narrower |
 | VLANs | 2 to 4094 except VLAN 1 and the management VLAN | **The same range: any VLAN 2 to 4094**, not only 3900-3999. The run itself uses one VLAN in 3900-3999. VLANs are deleted only if this service created them |
-| Management VLAN | Never touched | Never created or deleted, but **it may be set as a port's VLAN**. And it is protected at all only if the config names it: `personas.switch.management_vlans` **must** list it |
+| Management VLAN | Never touched | Never created or deleted, but the mode would let it be set as a port's VLAN, and protects it at all only if `personas.switch.management_vlans` names it. **On the lab pair nothing is named there, and that is correct:** the lab's management address is on VLAN 1, which is never writable in any mode (seen in the non-applying pass). The owner's term stands: it is never created, deleted or set on a port |
 | Wi-Fi networks | Any name created or edited; one removed in UniFi is switched off | Any name UniFi creates is created; an existing one is never touched; only networks this service created, and `hpen-test-*`, are edited. **One of those removed in UniFi is deleted in Mist** |
 | Radios, LED, blocked clients | Yes | Yes |
 | Which devices | The switch whose serial is pinned; the access point whose MAC is pinned | **No pin is checked.** Production mode refuses every `lab_owned` setting. The switch is whatever `sources.aoscx.base_url` reaches and the access point whatever `sources.mist.ap_mac` and `site_id` name |
@@ -49,10 +49,14 @@ Never, in either mode: the uplink, the port facing the test host, LAG members, V
 |---|---|---|
 | B, D, F | The name of ONE port in 2 to 24 that is down with nothing connected, and that port's access VLAN set to ONE test VLAN in 3900-3999 (created if absent) | The lab-owned switch |
 | B | ONE Wi-Fi network named `hpen-test-<something>`, created, and the settings UniFi gives it (last time: one further `set` on that network) | Mist, the lab site, the lab-owned access point |
-| A restart or a new adoption while that network exists in UniFi (C, E) | On that same network only: one **refused** create ("already exists", not applied), then up to two `set` lines (`vlan_enabled`, `vlan_id`) that are applied only if Mist's value differs from UniFi's | Mist, that network |
+| Every start and every new adoption (A, C, E), for **each** `hpen-test-*` network UniFi holds: the run's own once it exists, and **the one test network the lab's usual pair already has** | One create that is refused because the network exists (not applied, **not audited**). Then each of these is read from Mist and compared with UniFi, and written **only if it differs**: enabled, hidden, VLAN on/off and id, bands, the passphrase and security class, client isolation, U-APSD, roaming mode. **Expected: nothing written and no audit line**, because the two sides agree (see below) | Mist, those networks |
 | G | The same undone: the port's name and VLAN restored, the test VLAN removed, the test network deleted | The same |
 
 Any applied write that is not in this table is a stop.
+
+**The lab's existing test network.** The non-applying pass showed the service wants to bring it to Mist at every start and adoption. You compared it in UniFi and in Mist on 2026-12-10: enabled, hidden, VLAN, bands, isolation, U-APSD, roaming and the passphrase all agree. So nothing is to be written to it. **Compare the two sides again just before each pass.** If they differ, stop before starting: the difference would be written. During a pass, **any audit line for that network, or in pass 1 any DRY RUN line saying a setting of it would change, is a stop.**
+
+How the comparison works, from the code: each setting is read from Mist and compared before anything is sent (`internal/writeguard/wlan.go:351`); the passphrase is read from Mist and compared in memory, never logged or audited (`wlan.go:530`, `internal/mist/wlanwriter.go:236`); it is written only if it differs. A result of "no change" and a create of a network that exists write no audit line (`wlan.go:263`). What a write of an unchanged passphrase would do in Mist is not known, and by this code it does not happen.
 
 ## What a start and a new adoption cause in this mode, from the code (not observed)
 
@@ -79,7 +83,7 @@ go build -ldflags "-X main.version=0.3.0-alpha.1+$(git rev-parse --short HEAD)" 
 
 **Pass 1, not applying:** managed mode without the apply flags (with `lab`: `-ack-write-access -cx-writes -cx-vlans -cx-links -ap-managed`; with `run`: `-ack-write-access -cx-managed -ap-managed`; or the config equivalents with `managed_apply` off). Fresh state directory. Do steps A to G in full. Nothing may reach the devices: after each step the devices are as recorded and no audit line says `applied true`. **Read every `DRY RUN` line. One that is not in the table is a stop, before anything applies.** Then forget the personas with the service running, and stop it.
 
-**Pass 2, applying:** the same with the apply flags, and another fresh state directory. Only if pass 1 showed nothing outside the table.
+**Pass 2, applying:** the same with the apply flags, and another fresh state directory. Only if pass 1 showed nothing outside the table, and only from the start time the lab coordinator gives. **Stop after step B and report the audit lines and the device reads to the requesting session; go on to step C only when it answers.** The non-applying pass could not show the port's VLAN write, the network create or the undo, so step B is the first time they are seen.
 
 After every step, in both passes, record: the audit logs (line counts and each new line), the devices read from the switch and from Mist (the test port, the test VLAN, the Wi-Fi network list, the radio settings; in pass 2 also compare every other port with the record of "Before starting"), and every service log line containing `managed mode:`, `intent:`, `APPLIED`, `DRY RUN`, `baseline` or `reconcil`.
 
@@ -89,7 +93,7 @@ After every step, in both passes, record: the audit logs (line counts and each n
 - **B. In UniFi:** name the chosen port, put it on the test VLAN, create the test network. Expected: the table's writes for B (pass 1: as DRY RUN lines).
 - **C. Forget and re-adopt, same identity, service running.** The switch persona first; wait 3 minutes; then the access point persona; wait 3 minutes. Expected: the "another adoption" line and the baseline lines for each; **no write to the switch; the port still named and on the test VLAN; on the access point only the table's row for a new adoption**; devices otherwise identical. UniFi shows the switch persona with defaults: expected.
 - **D. Put the port's settings back in UniFi,** the same values. (The Wi-Fi network is the site's and comes back by itself.) Expected: the port's name and VLAN written again with the same values, or reported as already set.
-- **E. Change of identity.** With the service running, forget both personas. Stop the service. In the config add, with the real devices' MACs,
+- **E. Change of identity.** This step needs the flag **`-ack-device-identity-in-production`** on the command line: without it the service refuses to start. With the service running, forget both personas. Stop the service. In the config add, with the real devices' MACs,
   ```yaml
   personas:
     switch: {identity: device, device_mac: "<the lab-owned switch's base MAC>"}
@@ -97,7 +101,7 @@ After every step, in both passes, record: the audit logs (line counts and each n
   ```
   and add `-ack-device-identity-in-production` to the command line. Start; record the two `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` lines; adopt the two new devices; wait 3 minutes. Expected: as C. The real MACs appear only in the informs to the isolated controller.
 - **F. Put the port's settings back in UniFi** on the new switch device. Expected: as D.
-- **G. Clean up through UniFi:** remove the port's name and VLAN override, delete the test network. Expected: the table's row for G. Confirm from the devices; remove anything left by your usual lab means and say so.
+- **G. Clean up through UniFi:** delete the test network; remove the port's name and VLAN override, then the test VLAN's network. (Seen in the non-applying pass: the controller keeps an override when sent an empty list, so send the port's row without settings; and it refuses to delete a network a port still uses as native, so the port first.) Expected: the table's row for G. Confirm from the devices; remove anything left by your usual lab means and say so.
 
 ## Stops
 
