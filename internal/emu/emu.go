@@ -26,6 +26,9 @@ type Emu struct {
 	sink      SetstateSink // controller-sidecar: see WithSetstateSink
 	store     StateStore   // controller-sidecar: see WithStateStore
 
+	// controller-sidecar: see WithKeyRejectedReset
+	keyReject keyRejectPolicy
+
 	mu      sync.Mutex
 	devices map[string]*device // keyed by normalized MAC
 	started bool
@@ -90,6 +93,7 @@ func (e *Emu) Add(specs ...DeviceSpec) error {
 		d.interval = e.interval
 		d.session.SetInformURLPolicy(e.informURLAllowed) // controller-sidecar
 		d.rec = e.rec                                    // controller-sidecar
+		d.keyReject = e.keyReject                        // controller-sidecar
 		d.sink = e.sink                                  // controller-sidecar
 		if e.store != nil {                              // controller-sidecar: restore adoption (after the URL policy is set)
 			if err := d.restoreState(e.store); err != nil {

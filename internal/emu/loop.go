@@ -193,6 +193,7 @@ func (d *device) informOnce(ctx context.Context) {
 	case resp.StatusCode != http.StatusOK:
 		// controller-sidecar: controller-supplied text is bounded and credential-redacted
 		log.Printf("[%s] inform got %s: %s", d.spec.MAC, resp.Status, sanitizeLog(string(body), 200))
+		d.resetIfKeyRejected() // controller-sidecar, issue #9 (rejected.go)
 		return
 	case len(body) == 0:
 		ok = true

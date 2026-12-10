@@ -168,6 +168,9 @@ type device struct {
 	// pendingNotifs are notification informs waiting for a settled session (loop.go).
 	pendingNotifs []map[string]any
 
+	// controller-sidecar: when a run of HTTP 400 gives up the key (rejected.go).
+	keyReject keyRejectPolicy
+
 	// controller-sidecar: optional live telemetry (see telemetry.go).
 	telemetry TelemetryProvider
 
