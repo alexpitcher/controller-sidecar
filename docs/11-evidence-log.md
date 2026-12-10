@@ -1662,3 +1662,18 @@ Console side, the lab's own timed reads (show commands only):
 | 16:00:01 | running-config before against after: no difference | end |
 
 A finding from the switch's log, reported by the lab: seven lines "Startup configuration changed by SNMP", one per action (15:47:59 to 15:57:05). The lab reads them as the switch saving its startup configuration for each REST change. The connector sends no save request, so if that is what they mean, the switch does it by itself. **Not observed: the startup configuration itself, before or during the run**, and whether the operator-command write test earlier that day logged the same. Until it is, a write through `aos-s` is to be treated as persistent (docs/29).
+
+### 2026-12-10: which AOS-CX field is the powered device's PoE class: **`pd_information.port.power_classification`**
+
+A read-only look at the maintainer's home switch (CX 6300M, REST v10.18), reported through the coordinating session; nobody in this session saw it. `poe_interface` read with `depth=2`.
+
+| Port | `pd_information.port.power_classification` | `power_mgmt.port.pse_assigned_class` |
+|---|---|---|
+| delivering to a Wi-Fi 7 access point (Type 3) | `Class6` | `Class6` |
+| delivering to a VoIP phone (Type 1) | `Class3` | `Class3` |
+| delivering to a sensor (Type 2) | `Class4` | `Class4` |
+| PoE enabled, nothing attached | absent: `pd_information` is `{"pair-a": {}, "pair-b": {}}` | absent: `power_mgmt` is `{}` |
+
+`config.pd_class_override` was false on all of them. So neither field is the port's ceiling: the first is the device's own class, the second what the switch granted. That the granted class can be lower when a port is capped is an inference, not observed.
+
+Built on it: the AOS-CX reader fills the model's PoE class from `power_classification` for a port that is delivering (test on synthetic replies). **Not run on hardware.** Not observed: that the reader's own request, which asks for `poe_interface` without a `depth` parameter, returns `pd_information` filled; it reads `measurements`, `power_mgmt` and `status` from that same reply today, and those have been seen in the controller.

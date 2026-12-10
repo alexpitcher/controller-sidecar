@@ -4,7 +4,7 @@
 
 - Internal, no change of behaviour (issue #7): the built-in AOS-CX source is one command file (`aoscx_builtin.go`); `lab.go`, `lab_obs.go` and `sources.go` import no vendor. The AOS-CX write scope is pinned value by value by a test and is unchanged. AOS-CX is still not looked up in the connector registry.
 - `hp1910`: the configured unlock command is refused when its first word is a documented command of the limited command line or a configuration command (`save`, `reboot`, `initialize` and the like). It is sent outside the allowlist because it is the operator's own, and its confirmation is answered yes.
-- The model carries a powered device's PoE class, sent to the controller as `poe_class` when a reader fills it; `aos-s` does, for ports that are delivering. The value's form ("Class 4") is taken from a third party's recordings of real UniFi switches.
+- The model carries a powered device's PoE class, sent to the controller as `poe_class` when a reader fills it; `aos-s` and the AOS-CX reader do, for ports that are delivering. The value's form ("Class 4") is taken from a third party's recordings of real UniFi switches.
 - `probe-switch` prints each port's LACP mode, what was read of its transceiver and its VLAN membership.
 - `aos-s`: a 10GBASE-T port's maximum speed (10G) is read from the switch; the speeds below it are not, so the controller is offered the persona model's own.
 

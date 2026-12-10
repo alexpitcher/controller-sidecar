@@ -121,6 +121,21 @@ type PoEInterface struct {
 	Status map[string]struct {
 		PoweringStatus string `json:"powering_status"`
 	} `json:"status"`
+	// PDInformation.port.power_classification is the powered device's own
+	// class, "Class0" to "Class8" (seen on a CX 6300M, docs/11 2026-12-10:
+	// Class3, Class4, Class6; a port with nothing attached has no such key).
+	PDInformation map[string]struct {
+		PowerClassification string `json:"power_classification"`
+	} `json:"pd_information"`
+}
+
+// pdClass reads "ClassN" as N; anything else is not a class.
+func pdClass(s string) (int, bool) {
+	rest, ok := strings.CutPrefix(s, "Class")
+	if !ok || len(rest) != 1 || rest[0] < '0' || rest[0] > '8' {
+		return 0, false
+	}
+	return int(rest[0] - '0'), true
 }
 
 // RawObservation is OUR fixture/test wrapper (not an AOS-CX envelope): each
@@ -298,6 +313,10 @@ func normalizePoE(in PoEInterface) *model.PoE {
 	}
 	if s, ok := in.Status["port"]; ok && s.PoweringStatus != "" {
 		out.Status = model.Some(model.PoEStatus(s.PoweringStatus))
+		// the class only of a port that is delivering
+		if c, ok := pdClass(in.PDInformation["port"].PowerClassification); ok && s.PoweringStatus == "delivering" {
+			out.Class = model.Some(c)
+		}
 	}
 	return out
 }

@@ -243,3 +243,27 @@ func TestUplinkSetIsLearnedAndNeverForgets(t *testing.T) {
 		t.Fatal("a later read that finds less must not forget the way out")
 	}
 }
+
+// As a CX 6300M answered (docs/11, 2026-12-10): the powered device's class is
+// pd_information.port.power_classification, "ClassN"; a port with nothing
+// attached has empty pair objects and no such key.
+func TestPoEClassOnlyForADeliveringPortWithAReadableClass(t *testing.T) {
+	for body, want := range map[string]int{
+		`{"status":{"port":{"powering_status":"delivering"}},"pd_information":{"port":{"power_classification":"Class6"}}}`:  6,
+		`{"status":{"port":{"powering_status":"delivering"}},"pd_information":{"port":{"power_classification":"Class3"}}}`:  3,
+		`{"status":{"port":{"powering_status":"delivering"}},"pd_information":{"port":{"power_classification":"unknown"}}}`: -1,
+		`{"status":{"port":{"powering_status":"delivering"}},"pd_information":{"port":{"power_classification":"Class12"}}}`: -1,
+		`{"status":{"port":{"powering_status":"delivering"}}}`:                                                              -1,
+		`{"status":{"port":{"powering_status":"searching"}},"pd_information":{"pair-a":{},"pair-b":{}},"power_mgmt":{}}`:    -1,
+		`{"status":{"port":{"powering_status":"searching"}},"pd_information":{"port":{"power_classification":"Class4"}}}`:   -1,
+	} {
+		var in PoEInterface
+		if err := json.Unmarshal([]byte(body), &in); err != nil {
+			t.Fatal(err)
+		}
+		c, ok := normalizePoE(in).Class.Get()
+		if (want < 0) == ok || (ok && c != want) {
+			t.Errorf("%s: class %d known=%v, want %d", body, c, ok, want)
+		}
+	}
+}
