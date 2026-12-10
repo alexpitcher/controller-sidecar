@@ -161,7 +161,7 @@ The persona's copper ports are multi-gigabit; the speed shown is what the real p
 
 ## Writes
 
-**Status: built offline, never sent to a switch.** Not approved on the lab unit. Everything in this section is unverified.
+**Status: run once on one real switch** (the lab J9854A, port 1, 2026-12-10, docs/11) with the operator command `cx-write -type aos-s`: port name, admin state, PoE, VLAN create and delete, tagged and untagged membership each applied, read back and reverted. Not run: the controller-driven path (`lab -cx-writes`), any other model or firmware.
 
 The connector offers two of the three switch write capabilities, behind `internal/writeguard` like every other write (dry run first, audit record, read-back, revert):
 
@@ -172,7 +172,7 @@ The connector offers two of the three switch write capabilities, behind `interna
 | VLAN create and delete, port membership | `POST vlans`, `DELETE vlans/<id>`, `POST vlans-ports`, `PUT` and `DELETE vlans-ports/<vlan>-<port>` with `POM_UNTAGGED` or `POM_TAGGED_STATIC` | `conformance.RunVLANWriter` |
 | Speed, duplex | none: no documented request shape was found | not offered; `-cx-links` is refused for this connector |
 
-Assumed, not documented: a VLAN that does not exist answers 404; making a port untagged in one VLAN takes it out of the VLAN it was untagged in (as the CLI does); status codes other than 200, 201 and 204. Writes need a manager login; HPE's guide also restricts reading the VLAN resources to a manager.
+Seen on the lab unit: a VLAN that does not exist reads as absent; untagging a port in a new VLAN and restoring it returns it to its original VLAN; the PoE request must not carry `allocated_power_in_watts` unless the port allocates by value. Writes need a manager login; HPE's guide also restricts reading the VLAN resources to a manager.
 
 Scope. The guard's policy is the usual one; the connector adds:
 

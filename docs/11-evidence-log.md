@@ -1319,3 +1319,18 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+d1c94e
 | Console during the holds and afterwards; running-config comparison | **PASS** | The console agrees with the tool on every point: port 1 named `sidecar-test` during the hold and empty after; disabled during the hold and enabled after; PoE settings untouched; VLAN 3900 absent; running-config before and after identical; one REST session per command in the switch's log. |
 
 Finding: the PoE body echoed the port's `allocated_power_in_watts`, which this firmware refuses for a port that allocates by usage. Aruba's module sends that field only for allocation by value; the connector now does the same (the commit that records this; not run on hardware).
+
+### 2026-12-10: `aos-s` write test on the lab J9854A resumed: PoE and the VLAN steps pass
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+17deb66`, manager test account, port 1, `write_ports` 1 to 8, on the lab coordinator's go. Steps 4 to 8 of `agent-inbox/open/2026-12-09-aos-s-2530-write-test.md`; a dry run before each apply; ten commands, one login and one logout each.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| 4. `cx-write -type aos-s -port 1 -set poe=off`, then `-apply -revert-after 60s` | **PASS** | Applied and verified (previous "on"); restored to "on" and verified. The corrected body (no wattage for a port allocating by usage) is accepted. |
+| 5. `-set vlan-create=3900:hpen-test`, then `-apply` | **PASS** | The dry run read the missing VLAN as absent; created and verified by read-back. |
+| 6. `-port 1 -set vlan-trunk-add=3900`, then `-apply -revert-after 60s` | **PASS** | Applied and verified; port restored exactly and verified. |
+| 7. `-port 1 -set vlan-access=3900`, then `-apply -revert-after 60s` | **PASS** | Applied and verified; port restored exactly and verified. |
+| 8. `-set vlan-delete=3900`, then `-apply` | **PASS** | Deleted and verified by read-back. |
+| 9. Console: running-config comparison, `show vlans`, the holds, the account's log lines | not reported yet | Asked of the lab session. |
+
+The audit log has 18 lines and no password. Until step 9 is in, the reverts are confirmed by the connector's own read-back only, not yet by the console. Not exercised: `trunk-remove` on its own, any port other than 1, a port with link or a powered device, the controller-driven path (`lab -cx-writes`).
