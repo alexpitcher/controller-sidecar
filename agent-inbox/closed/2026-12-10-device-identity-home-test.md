@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Home network: the persona takes the real device's MAC as its identity, one persona at a time, then a soak (issue #3)
 date: 2026-12-10
-status: open
+status: closed
 to: homelab-tester
 refs: docs/34-device-identity.md
 ---
