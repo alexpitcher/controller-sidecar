@@ -1400,3 +1400,21 @@ Reported by the rr test session, read-only: 24 GETs of the persona's device reco
 | Device record | noted | `last_seen` changes about every 20 s (the informs); `uptime` changes exactly when the port counters do. The device-level `uplink` rate keys are non-zero more often and do not follow the port pattern. |
 
 Conclusion: the controller does not keep the rate the service sends. A rate sent by the service would be the same in every inform between two polls and so would read steady and non-zero; what is stored is non-zero for about one inform period after the counters change and 0.0 until they change again. With counters that move once per poll (about 60 s) and an inform about every 20 s, the controller therefore shows 0.0 about two-thirds of the time on any persona whose source is polled more slowly than it informs. The three reads of the entry above all fell in zero periods; "persistent" was wrong. This is not a reader fault and not new in 11.1.65: the single zero read of 2026-12-09 on 11.1.61 has the same cause. Nothing has been changed for it.
+
+
+### 2026-12-10: 1820-8G persona redeployed with `poll_seconds: 20`: no zero rate in 24 reads; the newer LLDP keys are kept by the controller
+
+Reported by the rr test session, identifiers removed. Build `controller-sidecar 0.3.0-alpha.1+d0d39e4`, same config plus `poll_seconds: 20` on the `hp1910` entry, state directory kept, restart only (11:46:14Z). Controller: UniFi Network 11.1.65. The looks were at +0.5 and +5.5 minutes; nothing longer has been seen on this build.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Start | **PASS** | "restored adoption from the state store", CONNECTED 1 s after start, no re-adoption. Commands in 5.5 min: `noop` 15, `setparam` 1 (the same configuration version as before). |
+| The previous build's closing report (`1de6326`) | noted | Ran 21 h 0 min; CONNECTED 20 h 56 min, UNREACHABLE 4 min 34 s; longest continuous 11 h 53 min; replies `noop` 3411, `setparam` 2. |
+| LLDP rows | **PASS** | 2 rows on the same ports. The controller kept `chassis_id_subtype` (the words `local` and `mac`), `mgmt_ips` (a list of one per row) and `management_addresses`. No capability key, as intended. |
+| Port rates, 24 reads 10 s apart | **PASS** | On the three linked ports with traffic, and tx on the fourth: non-zero in 24 of 24 reads (it was 9 of 24 with a 60 s poll). The fourth port's rx counter never moves and its rate is 0.0 throughout, as it should be. `last_seen` and the counters change together, about every 22 s: every inform in the window carried changed counters. |
+| Poll cost | **PASS**, duration not observed | 11 successful polls in 240 s, a period of about 21.8 s; 0 failures; the next-delay metric read 18.7 and 19.7 s. Nothing in the metrics or the journal gives the time one poll takes. |
+| The switch | **PASS** | `snmpInSetRequests` 0. The tester's own single reads answered in 46 to 48 ms, no timeout; no `poll failed` line. |
+| Address | **PASS** | Placeholder only in the controller's record; neither the real address nor the community in the journal. |
+| Alarms, clients | **PASS** | No alarm at +0.5 or +5.5 min; the four real devices unchanged; the re-attributed client still on its port, the other 11 wired clients unchanged. |
+
+Not observed: the web UI, history, anything beyond 5.5 minutes on this build, and how the switch's agent takes the faster poll over hours. The poll period (about 21.8 s) is close to the inform period (about 22 s), so over a longer time some informs can still carry unchanged counters and read 0.0; none did in these four minutes.
