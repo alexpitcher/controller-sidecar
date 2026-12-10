@@ -534,10 +534,8 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 				defer cc()
 				ws.Close(c)
 			}()
-			policy := writeguard.HomePolicy(nil)
-			policy.Scope = &sc
+			policy := cxPolicyFor(sc, isLab)
 			if isLab {
-				policy = writeguard.LabPolicy(sc)
 				log.Printf("write scope: LAB-OWNED switch (serial matched the pin): any front-panel port except the configured uplinks, any VLAN except VLAN 1 and the management VLAN(s)")
 			}
 			wr = cxGuard(ws, policy, o.IntentAudit)
@@ -1145,7 +1143,7 @@ func resolveCXScope(ctx context.Context, plan *labPlan) (aoscx.Scope, bool, *aos
 		}
 	}
 	cfgUps := cfg.Personas.Switch.UplinkPorts
-	set := aoscx.NewUplinkSet(cfgUps, len(cfgUps) > 0)
+	set := cxUplinkSet(cfg)
 	lab := cfg.LabOwned.CXSerial != ""
 	if lab {
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -1159,15 +1157,40 @@ func resolveCXScope(ctx context.Context, plan *labPlan) (aoscx.Scope, bool, *aos
 		}
 	}
 	go learnUplinks(ctx, rs, plan.layout, cfgUps, set, lab)
+	return cxScopeFor(cfg, set, lab), lab, set, nil
+}
+
+// cxUplinkSet starts the never-write set from the configured uplinks; it counts
+// as learned only when some are configured.
+func cxUplinkSet(cfg *config.Config) *aoscx.UplinkSet {
+	cfgUps := cfg.Personas.Switch.UplinkPorts
+	return aoscx.NewUplinkSet(cfgUps, len(cfgUps) > 0)
+}
+
+// cxScopeFor is the write scope of the built-in AOS-CX path, one of three: the
+// lab-owned switch (lab: its serial matched the pin), the production switch, or
+// the narrow home default. TestCXScopeValues pins every value of each.
+func cxScopeFor(cfg *config.Config, set *aoscx.UplinkSet, lab bool) aoscx.Scope {
 	if lab {
-		return aoscx.LabScopeSet(set, cfg.LabOwned.CXMgmtVLANs), true, set, nil
+		return aoscx.LabScopeSet(set, cfg.LabOwned.CXMgmtVLANs)
 	}
 	if cfg.Production() {
 		// On the real home switch nothing is written until the port facing this host is
 		// known, so the way out can never be a port the tool is allowed to touch.
-		return aoscx.ProductionScopeSet(set, cfg.Personas.Switch.ManagementVLANs), false, set, nil
+		return aoscx.ProductionScopeSet(set, cfg.Personas.Switch.ManagementVLANs)
 	}
-	return aoscx.HomeScopeSet(set), false, set, nil
+	return aoscx.HomeScopeSet(set)
+}
+
+// cxPolicyFor is the guard's policy over that scope: the scope alone decides on
+// the lab-owned switch; otherwise ports 1/1/2-24 and the scope both must admit.
+func cxPolicyFor(sc connector.Scope, lab bool) writeguard.Policy {
+	if lab {
+		return writeguard.LabPolicy(sc)
+	}
+	policy := writeguard.HomePolicy(nil)
+	policy.Scope = &sc
+	return policy
 }
 
 // learnUplinks keeps the never-write set up to date from the network itself:
