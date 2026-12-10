@@ -17,6 +17,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
+	"github.com/alexpitcher/controller-sidecar/internal/nokia"
 	"github.com/alexpitcher/controller-sidecar/internal/snmpv2c"
 )
 
@@ -33,6 +34,7 @@ func init() {
 	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
 	connector.RegisterAP("aruba-instant", newArubaInstantReader)
 	connector.RegisterAP("aruba-aos8", newArubaAOS8Reader)
+	connector.RegisterAP("nokia-beacon", newNokiaBeaconReader)
 }
 
 func arubaOptions(s connector.Settings) (aruba.Options, error) {
@@ -85,6 +87,30 @@ func newArubaAOS8Reader(_ context.Context, s connector.Settings) (connector.APRe
 		return nil, err
 	}
 	return &aruba.AOS8Reader{Client: c, APName: strings.TrimSpace(s["ap_name"])}, nil
+}
+
+// newNokiaBeaconReader: a Nokia WiFi Beacon read through its local web
+// interface (docs/28). base_url (https://<the Beacon's LAN address>), username
+// (the web interface's admin user), the password (credential_ref), and
+// pinned_cert_sha256 or ca_file (a Beacon's certificate is self-signed);
+// optional ap_mac (another Beacon of the same mesh to report instead of the
+// one connected to), include_names=true.
+func newNokiaBeaconReader(_ context.Context, s connector.Settings) (connector.APReader, error) {
+	pw := s["password"]
+	if pw == "" {
+		pw = strings.TrimSpace(s["secret"])
+	}
+	if pw == "" {
+		return nil, errors.New("missing the password: set credential_ref")
+	}
+	if err := need(s, "base_url", "username"); err != nil {
+		return nil, err
+	}
+	c, err := nokia.NewClient(nokia.Options{BaseURL: s["base_url"], Username: s["username"], Password: pw, CAFile: s["ca_file"], PinnedCertSHA256: s["pinned_cert_sha256"]})
+	if err != nil {
+		return nil, err
+	}
+	return &nokia.Reader{Client: c, APMAC: strings.TrimSpace(s["ap_mac"]), Names: s["include_names"] == "true"}, nil
 }
 
 func need(s connector.Settings, keys ...string) error {

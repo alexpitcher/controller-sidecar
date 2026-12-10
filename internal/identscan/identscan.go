@@ -16,6 +16,11 @@
 //     appear are checked, an all-digit JSON key and a "router-id" value:
 //     any long number could otherwise be mistaken for one.
 //   - Private keys and well-known token shapes are findings.
+//   - A Wi-Fi password in a device reply is a finding: a JSON key such as
+//     PreSharedKey with any value other than an empty one or a "<...>"
+//     placeholder. Nokia Beacons return the password as readable text in their
+//     wireless settings (docs/32), so a capture that was not scrubbed must not
+//     be committable as a fixture.
 //   - An operator can supply a LOCAL denylist (never committed) of their own
 //     real identifiers; any occurrence, in the tree or in history, is a
 //     finding. This is how an owner proves their real values are absent.
@@ -94,6 +99,16 @@ var secretREs = []*regexp.Regexp{
 	regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}\b`),
 	regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}\b`),
 	regexp.MustCompile(`(?i)(?:api[_-]?key|token|secret|passw(?:or)?d)\s*[:=]\s*["'][A-Za-z0-9/+_\-]{24,}["']`),
+}
+
+// wifiKeyRE finds a JSON key that holds Wi-Fi key material and its string
+// value (the first submatch).
+var wifiKeyRE = regexp.MustCompile(`(?i)"(?:PreSharedKey|KeyPassphrase|SAEPassphrase|WEPKey|radiusPassword)"\s*:\s*"([^"]*)"`)
+
+// placeholder reports whether a value is empty or a scrubbing placeholder
+// such as "<REDACTED>".
+func placeholder(v string) bool {
+	return v == "" || (strings.HasPrefix(v, "<") && strings.HasSuffix(v, ">"))
 }
 
 // LocallyAdministered reports whether mac has the locally-administered bit set
@@ -199,6 +214,11 @@ func ScanFile(path string, content []byte, rules []AllowRule) []Finding {
 					continue
 				}
 				out = append(out, Finding{path, line, KindMAC, mask(m[1])})
+			}
+		}
+		for _, m := range wifiKeyRE.FindAllStringSubmatch(l, -1) {
+			if !placeholder(m[1]) {
+				out = append(out, Finding{path, line, KindSecret, mask(m[0])})
 			}
 		}
 		for _, re := range secretREs {

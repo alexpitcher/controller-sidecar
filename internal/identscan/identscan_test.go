@@ -168,3 +168,30 @@ func TestDenylistMatchesDecimalMACs(t *testing.T) {
 		t.Errorf("big-endian decimal must match the denylist: %v", f)
 	}
 }
+
+func TestWiFiPasswordInADeviceReplyIsAFinding(t *testing.T) {
+	// assembled at runtime: the scanner scans its own tests too
+	pair := func(key, value string) string { return `"` + key + `": "` + value + `"` }
+	for _, tc := range []struct {
+		line     string
+		findings int
+	}{
+		{`{"psks": [{` + pair("PreSharedKey", "correct horse") + `}]}`, 1},
+		{`{` + pair("radiusPassword", "x") + `, ` + pair("KeyPassphrase", "y") + `}`, 2},
+		{`{` + pair("presharedkey", "lower case key") + `}`, 1},
+		{`{` + pair("PreSharedKey", "<REDACTED>") + `}`, 0},
+		{`{` + pair("PreSharedKey", "") + `}`, 0},
+		{`{` + pair("SSID", "SSID_1") + `}`, 0},
+		{"the reply has a `PreSharedKey` field", 0},
+	} {
+		f := ScanFile("testdata/nokia/wlan.json", []byte(tc.line), nil)
+		if len(f) != tc.findings {
+			t.Errorf("%s: %d findings, want %d", tc.line, len(f), tc.findings)
+		}
+		for _, x := range f {
+			if x.Kind != KindSecret || strings.Contains(x.String(), "horse") || strings.Contains(x.String(), "lower case") {
+				t.Errorf("finding must be a masked secret: %s", x)
+			}
+		}
+	}
+}

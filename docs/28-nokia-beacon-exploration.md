@@ -1,5 +1,7 @@
 # Nokia Beacon 2 and Beacon 3: could they be supported?
 
+**Since this was written:** a first owner-run read of a real Beacon 3.1 was reported and a reader was built from it, still unverified: see [35-nokia-beacon](35-nokia-beacon.md). The findings of that run correct some statements below (the client table is in the topology read, and a GET of the client-status path ends the session).
+
 **Status: paper study, 9 December 2026, revised the same day after reading the device's web-app code. Nothing here was tested.** No Nokia device was contacted, no connector was written, and neither test site has a unit (section 6). Every claim carries a label: **[M]** manufacturer documentation, **[C]** community source, **[A]** assumption. "Not found" means it was looked for and no source turned up. Sources are numbered in section 8.
 
 ## 1. Recommendation
