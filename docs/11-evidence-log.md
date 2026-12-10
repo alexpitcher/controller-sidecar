@@ -1471,3 +1471,24 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+ad0aa5
 | The four values in the controller's record | **not observed** | To be read during the controller-driven run, with the SNMP setting added to its config. |
 
 So a 2530 on YA.16.11 implements all four objects (docs/SOURCES.md 49, 50), which had been unverified.
+
+### 2026-12-10: issue #8, release 0.2.1 on the home bed, a managed production install: **the first start took a new baseline and wrote nothing**
+
+Reported by the homelab test session through the coordinating session; nobody in this session saw it. The install was moved to the released 0.2.1 at about 12:06Z: the binary only, the existing config, unit and state directory, nothing forgotten. `mode: production`, managed and applying for the switch and the access point; Aruba CX and Mist access point; UniFi Network 11.1.61. Reads at +2, +10 and +30 minutes.
+
+| Check | Verdict | Observed |
+|---|---|---|
+| The notice at first start | **PASS** | Once per persona: its adoption "is not the one the remembered controller state belongs to (it was forgotten and adopted again, or the state was written by an older version) ... NOTHING is written". Here the cause is the second: state written by 0.2.0. |
+| Switch | **PASS** | `vlan intent: baseline taken`, `link intent: baseline taken`, `intent: system_cfg baseline taken`, each ending "nothing is written for existing state". No reconcile line. |
+| Access point | **PASS** | `baseline taken` for its Wi-Fi networks and radio channels; for each of the two handed-over networks "is already in UniFi at first start: bringing it to Mist", followed by "already in place, nothing written"; the status LED baseline taken. |
+| Writes | **PASS** | Audit log line counts unchanged at every read: 0 writes. |
+| The real devices, read directly | **PASS** | Identical to before the upgrade: the two overridden switch ports including the trunk, the two household networks in Mist, the access point's radios and LED. |
+| Controller | **PASS** | Both personas connected and adopted, `cfgversion` unchanged, no new alarm, `doctor` 9/9. |
+| Way B's effect from 2026-12-09 | **PASS** | Still in place a day later: the real MACs still declared on the personas, no client record for the real devices, the gateway-to-switch edge still carries the port number. |
+
+Two adoption-binding files were created in the state directory.
+
+What this shows: the production path of the fix, for the case "state written by an older version": the remembered state was dropped, the controller's current configuration became the baseline, and nothing was written to the switch, the access point or Mist. It also shows the upgrade consequence the changelog states (a new baseline once).
+
+**Not observed there: a forget and re-adopt itself**, under the same identity or another. That is what the production-mode lab test is for (`agent-inbox/open/2026-12-10-managed-readoption-production-mode-lab-test.md`).
+
