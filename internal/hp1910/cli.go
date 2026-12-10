@@ -68,6 +68,9 @@ func NewCLI(o CLIOptions) (*CLI, error) {
 	if !plainLine.MatchString(o.UnlockCommand) || !plainLine.MatchString(o.UnlockPassword) {
 		return nil, errors.New("hp1910 cli: the unlock command and password must each be one line of printable characters")
 	}
+	if notAnUnlock.MatchString(strings.TrimSpace(o.UnlockCommand)) {
+		return nil, errors.New("hp1910 cli: the unlock command is a command that changes, saves or restarts the switch; it is refused")
+	}
 	if _, _, err := net.SplitHostPort(o.Address); err != nil {
 		o.Address = net.JoinHostPort(o.Address, "22")
 	}
@@ -106,6 +109,14 @@ var (
 	vlanNameText = regexp.MustCompile(`^[\x21-\x3e\x40-\x7e][\x20-\x3e\x40-\x7e]{0,31}$`)
 	lastNumber   = regexp.MustCompile(`\d{1,4}$`)
 )
+
+// notAnUnlock is what the unlock command may not be. The command itself is a
+// credential the operator supplies and cannot be allowlisted here; it is the
+// one line sent without passing checkLine, and its confirmation is answered.
+// So the commands the switch's documented limited command line has for
+// resetting, restarting, upgrading and readdressing it, and the configuration
+// commands of the full one, are refused as its first word.
+var notAnUnlock = regexp.MustCompile(`(?i)^(initialize|reboot|upgrade|ipsetup|password|telnet|ping|quit|summary|save|reset|system-view|undo|display|startup|boot-loader|format|delete)\b`)
 
 // checkLine is the allowlist. view is "user", "system", "interface" or "vlan".
 func checkLine(view, line string) error {

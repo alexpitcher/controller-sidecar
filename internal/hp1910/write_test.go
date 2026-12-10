@@ -192,6 +192,12 @@ func TestCLIOptionsAreAllRequired(t *testing.T) {
 		"no unlock password": func(o *hp1910.CLIOptions) { o.UnlockPassword = "" },
 		"two-line unlock":    func(o *hp1910.CLIOptions) { o.UnlockCommand = "a\nb" },
 		"no login password":  func(o *hp1910.CLIOptions) { o.Password = "" },
+		// the unlock command is the one line sent outside the allowlist
+		"unlock is save":       func(o *hp1910.CLIOptions) { o.UnlockCommand = "save" },
+		"unlock is reboot":     func(o *hp1910.CLIOptions) { o.UnlockCommand = "Reboot" },
+		"unlock is initialize": func(o *hp1910.CLIOptions) { o.UnlockCommand = " initialize" },
+		"unlock is upgrade":    func(o *hp1910.CLIOptions) { o.UnlockCommand = "upgrade server file" },
+		"unlock is undo":       func(o *hp1910.CLIOptions) { o.UnlockCommand = "undo vlan 2" },
 	} {
 		o := good
 		edit(&o)
