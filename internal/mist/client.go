@@ -30,12 +30,20 @@ import (
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/safety"
 )
 
+// authRefused is ErrAuth: Mist's own wording, and a connector.ErrAuth to
+// callers that know no vendor.
+type authRefused struct{}
+
+func (authRefused) Error() string        { return "mist: token rejected (HTTP 401/403)" }
+func (authRefused) Is(target error) bool { return target == connector.ErrAuth }
+
 var (
-	ErrAuth            = errors.New("mist: token rejected (HTTP 401/403)")
-	ErrBudgetExhausted = errors.New("mist: client-side hourly request budget exhausted")
+	ErrAuth            error = authRefused{}
+	ErrBudgetExhausted       = errors.New("mist: client-side hourly request budget exhausted")
 )
 
 // RateLimitedError is returned for HTTP 429. The caller backs off; this

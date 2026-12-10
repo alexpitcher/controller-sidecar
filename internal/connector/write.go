@@ -191,6 +191,11 @@ type RadioWriter interface {
 	RestoreRadio(ctx context.Context, before RadioState, band, setting string) (overrideLeft bool, err error)
 }
 
+// ErrAuth: the device or cloud refused the credential outright. Retrying the
+// same request cannot succeed; a connector's own error matches it with
+// errors.Is.
+var ErrAuth = errors.New("connector: the credential was refused")
+
 // ErrNoWriteAccess means the vendor refused the credential for a write (as
 // opposed to a failed write): nothing changed, so nothing needs reverting.
 var ErrNoWriteAccess = errors.New("connector: the credential cannot write")

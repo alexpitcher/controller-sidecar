@@ -23,7 +23,6 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
@@ -112,7 +111,7 @@ func newAPWorker(ops apOps, apply bool, statePath string, logf func(string, ...a
 				w.prev = &st
 				w.ledEnabled = st.LEDEnabled
 				for _, m := range st.Blocked {
-					if h, ok := mist.NormalizeHexMAC(m); ok {
+					if h, ok := model.NormalizeHexMAC(m); ok {
 						w.blocked[h] = true
 					}
 				}
@@ -548,7 +547,7 @@ func (w *apWorker) exec(ctx context.Context, op apintent.Op) {
 	case err != nil:
 		w.bump("failed")
 		w.logf("ap managed mode: FAILED %s: %v", op, err)
-		if op.Kind == "wlan-create" && !errors.Is(err, mist.ErrAuth) {
+		if op.Kind == "wlan-create" && !errors.Is(err, connector.ErrAuth) {
 			// A failed create is retried every retry interval, up to createRetries times
 			// (a token that is refused outright is not retried: it cannot succeed).
 			w.mu.Lock()
@@ -589,17 +588,17 @@ func extractCmdClientMAC(body []byte) (string, bool) {
 	if json.Unmarshal(body, &v) != nil {
 		return "", false
 	}
-	if h, ok := mist.NormalizeHexMAC(v.MAC); ok {
+	if h, ok := model.NormalizeHexMAC(v.MAC); ok {
 		return h, true
 	}
-	return mist.NormalizeHexMAC(v.StaMAC)
+	return model.NormalizeHexMAC(v.StaMAC)
 }
 
 func parseBlockedStaField(s string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\r' || r == '\t' || r == ';' }) {
-		if h, ok := mist.NormalizeHexMAC(f); ok && !seen[h] {
+		if h, ok := model.NormalizeHexMAC(f); ok && !seen[h] {
 			seen[h] = true
 			out = append(out, h)
 		}
@@ -626,7 +625,7 @@ func (w *apWorker) checkBlockedDrift(ctx context.Context) {
 		if err == nil {
 			next := map[string]bool{}
 			for _, m := range raw {
-				if h, ok := mist.NormalizeHexMAC(m); ok {
+				if h, ok := model.NormalizeHexMAC(m); ok {
 					next[h] = true
 				}
 			}
@@ -674,7 +673,7 @@ func (w *apWorker) reconcileBlocked(ctx context.Context) {
 	}
 	next := map[string]bool{}
 	for _, m := range raw {
-		if h, ok := mist.NormalizeHexMAC(m); ok {
+		if h, ok := model.NormalizeHexMAC(m); ok {
 			next[h] = true
 		}
 	}

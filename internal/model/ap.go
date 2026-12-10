@@ -2,6 +2,7 @@ package model
 
 import (
 	"net"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -112,6 +113,19 @@ func (s APSnapshot) Fresh(now time.Time, maxAge time.Duration) bool {
 // NormalizeMAC returns the canonical lowercase colon-separated form of a MAC
 // in any of the common spellings (Mist uses 12 bare hex digits). ok=false for
 // anything that is not 6 bytes.
+var hexMAC12 = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+// NormalizeHexMAC turns "aa:bb:cc:dd:ee:ff" or "aabbccddeeff" into 12 lowercase
+// hex characters, the spelling a station is named by in a block list. The
+// all-zero and broadcast addresses are refused.
+func NormalizeHexMAC(s string) (string, bool) {
+	clean := strings.ToLower(strings.NewReplacer(":", "", "-", "", ".", "").Replace(strings.TrimSpace(s)))
+	if !hexMAC12.MatchString(clean) || clean == "000000000000" || clean == "ffffffffffff" {
+		return "", false
+	}
+	return clean, true
+}
+
 func NormalizeMAC(s string) (string, bool) {
 	t := strings.ToLower(strings.TrimSpace(s))
 	if len(t) == 12 && !strings.ContainsAny(t, ":-.") {

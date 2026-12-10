@@ -21,6 +21,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
 // BlockedClientsTagName is the dedicated Mist WxTag this service owns for UniFi's
@@ -30,13 +32,7 @@ const BlockedClientsTagName = "hpen-unifi-blocked-clients"
 var hexMAC12Re = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
 // NormalizeHexMAC turns "aa:bb:cc:dd:ee:ff" or "aabbccddeeff" into 12 lowercase hex chars.
-func NormalizeHexMAC(s string) (string, bool) {
-	clean := strings.ToLower(strings.NewReplacer(":", "", "-", "", ".", "").Replace(strings.TrimSpace(s)))
-	if !hexMAC12Re.MatchString(clean) || clean == "000000000000" || clean == "ffffffffffff" {
-		return "", false
-	}
-	return clean, true
-}
+func NormalizeHexMAC(s string) (string, bool) { return model.NormalizeHexMAC(s) }
 
 func validHexMACSlice(list []string, minLen, maxLen int) bool {
 	if len(list) < minLen || len(list) > maxLen {
