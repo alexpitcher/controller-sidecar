@@ -451,9 +451,17 @@ func TestAWriteWorkerThatPanicsStopsAndFailsClosed(t *testing.T) {
 	}
 	cr4, _ := startCrashReporting(state, filepath.Join(dir, "config.yaml"))
 	cr4.facts.Started = time.Now().Add(-writeCheckClearAfter - time.Minute)
-	cr4.finish(nil, true) // a long clean run: cleared, and the log says what that is worth
-	if pending() != "" || !strings.Contains(logged.String(), "not proof") {
-		t.Fatalf("a long clean run clears the warning and says so: %q\n%s", pending(), logged.String())
+	cr4.finish(nil, true) // a long clean run: the switch's warning goes, and the log says what that is worth
+	if strings.Contains(pending(), "switch write worker") || !strings.Contains(logged.String(), "not proof") {
+		t.Fatalf("a long clean run clears the switch's warning and says so: %q\n%s", pending(), logged.String())
+	}
+	// the access point's stays: nothing compares an access point with UniFi
+	if !strings.Contains(pending(), "the ap write worker panicked") {
+		t.Fatalf("only the operator clears the access point's warning: %q", pending())
+	}
+	var out bytes.Buffer
+	if err := doctorMain([]string{"-state-dir", state, "-ack-write-check"}, &out); err != nil || pending() != "" {
+		t.Fatalf("the acknowledgement clears it: %v %q", err, pending())
 	}
 }
 

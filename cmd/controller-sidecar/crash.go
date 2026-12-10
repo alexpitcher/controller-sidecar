@@ -642,9 +642,8 @@ func (c *crashReporter) finish(err error, stopped bool) {
 		}
 	} else {
 		_ = os.Remove(filepath.Join(c.dir, "loop.json")) // a clean stop ends any loop
-		if up := now.Sub(c.facts.Started); !c.workerStopped && up >= writeCheckClearAfter && len(readWriteCheck(c.stateDir)) > 0 {
-			log.Printf("the warning about a write worker that panicked in an earlier run is cleared: this run lasted %s and stopped cleanly without a write worker stopping. That is not proof that the device matches UniFi", up.Round(time.Second))
-			_ = os.Remove(writeCheckPath(c.stateDir))
+		if up := now.Sub(c.facts.Started); !c.workerStopped && up >= writeCheckClearAfter {
+			c.clearComparedWriteChecks(up)
 		}
 	}
 	c.done = true
@@ -718,18 +717,46 @@ func (c *crashReporter) writerPanicked(name string, value any, stack []byte) {
 // a device. It stays (crash/write-check.json) across restarts until the device
 // has been compared with UniFi, which only a person can know. It is cleared
 //   - by the operator: `controller-sidecar doctor -ack-write-check`, or
-//   - by a later run that lasted at least writeCheckClearAfter without a write
-//     worker stopping and then stopped cleanly. Such a run has taken the
-//     controller's configuration again and, for a managed switch, compared the
-//     switch with it and logged every difference (the drift check); it has
-//     not proven that nothing was left behind, and the log line that clears
-//     the warning says so.
+//   - for the switch worker only, by a later run that lasted at least
+//     writeCheckClearAfter without a write worker stopping and then stopped
+//     cleanly. Such a run has compared the switch with the controller's
+//     configuration and logged every difference (the drift check); it has not
+//     proven that nothing was left behind, and the log line that clears the
+//     warning says so. Nothing compares an access point with UniFi, so the
+//     access point worker's warning waits for the operator.
 type writeCheck struct {
 	Stopped time.Time `json:"stopped"`
 	Version string    `json:"version"`
 }
 
 const writeCheckClearAfter = crashQuick
+
+// comparedWorkers are the write workers whose device this service compares
+// with UniFi while it runs (the switch's drift check). Only their warning can
+// go after a clean run; the access point worker's is cleared by the operator
+// alone, because nothing compares radios or Wi-Fi networks with UniFi.
+var comparedWorkers = map[string]bool{"switch": true}
+
+// clearComparedWriteChecks: called with c.mu held, after a long clean run.
+func (c *crashReporter) clearComparedWriteChecks(up time.Duration) {
+	m := readWriteCheck(c.stateDir)
+	cleared := false
+	for name := range m {
+		if comparedWorkers[name] {
+			delete(m, name)
+			cleared = true
+			log.Printf("the warning about the %s write worker that panicked in an earlier run is cleared: this run lasted %s and stopped cleanly without a write worker stopping. That is not proof that the device matches UniFi", name, up.Round(time.Second))
+		}
+	}
+	switch {
+	case !cleared:
+	case len(m) == 0:
+		_ = os.Remove(writeCheckPath(c.stateDir))
+	default:
+		b, _ := json.Marshal(m)
+		_ = writeFileAtomic(writeCheckPath(c.stateDir), b)
+	}
+}
 
 func writeCheckPath(stateDir string) string {
 	return filepath.Join(crashDir(stateDir), "write-check.json")
@@ -762,7 +789,7 @@ func writeCheckText(stateDir string) string {
 	return strings.Join(parts, "; ") + ". The change in progress may be half-applied and was not reverted: compare the device's settings with what UniFi shows, and the audit log's last lines with the device"
 }
 
-const writeCheckAck = "then run `controller-sidecar doctor -ack-write-check`; the warning also goes after a run of 10 minutes or more that stops cleanly without a write worker stopping"
+const writeCheckAck = "then run `controller-sidecar doctor -ack-write-check`. For the switch worker the warning also goes after a run of 10 minutes or more that stops cleanly without a write worker stopping; for the access point worker only the acknowledgement clears it"
 
 func (c *crashReporter) containedReport(kind, name, what string, stack []byte) {
 	c.mu.Lock()
