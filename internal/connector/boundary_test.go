@@ -53,6 +53,42 @@ var testOnlyExceptions = map[string]string{
 	"writeguard -> mist": "the AP guard tests drive the real Mist transports against an httptest server, to prove the guard and the transport's own allowlist refuse together; a fake would not",
 }
 
+// commandExceptions are the non-test files of cmd/controller-sidecar, other
+// than connectors.go, that still import a vendor, each with its reason. The
+// aim of issue #7 is that connectors.go is the only one; until then this list
+// may only shrink: a new import fails the test, and so does an entry that no
+// longer matches one. The command's test files are not checked: they stand up
+// the vendors' fakes to test the wiring.
+var commandExceptions = map[string]string{
+	"acceptance.go -> aoscx":       "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"acceptance.go -> mist":        "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"acceptance_guard.go -> aoscx": "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"clients_cmd.go -> aoscx":      "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"clients_cmd.go -> mist":       "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"cx_guard.go -> aoscx":         "builds the three AOS-CX writers the guard is handed, until AOS-CX registers its writers (step 3)",
+	"doctor.go -> aoscx":           "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"doctor.go -> mist":            "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"env_config.go -> aoscx":       "the network side of setup: certificate fetch, REST version discovery and the port layout of an AOS-CX switch (step 3)",
+	"env_config.go -> mist":        "the network side of setup: listing a Mist organisation's sites and access points (step 2)",
+	"lab.go -> aoscx":              "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"lab.go -> mist":               "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"lab_ap.go -> mist":            "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"lab_ap_attempts.go -> mist":   "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"lab_ap_intent.go -> mist":     "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"lab_ap_neighbors.go -> mist":  "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"lab_ap_wlans.go -> mist":      "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"lab_obs.go -> aoscx":          "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"lab_obs.go -> mist":           "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"main.go -> aoscx":             "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"probe.go -> aoscx":            "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"probe.go -> mist":             "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"shape.go -> aruba":            "the Aruba leg of probe-shape (read-only schema discovery) calls the Aruba clients directly; whether a diagnostic of one vendor's own resources stays vendor-named is not yet decided",
+	"sources.go -> aoscx":          "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"sources.go -> mist":           "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+	"switch_config.go -> aoscx":    "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
+	"wlan_plan.go -> mist":         "the built-in Mist path is wired directly, not through the registry (issue #7 stage 2, step 2)",
+}
+
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()
@@ -163,5 +199,57 @@ func TestEveryRegisteredVendorIsListed(t *testing.T) {
 		if !vendorPackages[imp] && !neutralInConnectors[imp] {
 			t.Errorf("connectors.go imports internal/%s, which is neither in vendorPackages nor in neutralInConnectors; add it to the one it is", imp)
 		}
+	}
+}
+
+func TestTheCommandImportsVendorsOnlyWhereListed(t *testing.T) {
+	root := repoRoot(t)
+	cmd := filepath.Join(root, "cmd")
+	used := map[string]bool{}
+	files := 0
+	err := filepath.WalkDir(cmd, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		files++
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == "cmd/controller-sidecar/connectors.go" {
+			return nil
+		}
+		for _, imp := range internalImports(t, path) {
+			if !vendorPackages[imp] {
+				continue
+			}
+			key := strings.TrimPrefix(rel, "cmd/controller-sidecar/") + " -> " + imp
+			if commandExceptions[key] == "" {
+				t.Errorf("%s imports vendor %q; a vendor is wired in through the registry in connectors.go (commandExceptions lists what is left, and only shrinks)", rel, imp)
+				continue
+			}
+			used[key] = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files < 20 {
+		t.Fatalf("only %d Go files found under %s; the test is not looking at the tree", files, cmd)
+	}
+	var stale []string
+	for key := range commandExceptions {
+		if !used[key] {
+			stale = append(stale, key)
+		}
+	}
+	sort.Strings(stale)
+	for _, key := range stale {
+		t.Errorf("commandExceptions lists %q but that import is gone; remove the entry", key)
 	}
 }
