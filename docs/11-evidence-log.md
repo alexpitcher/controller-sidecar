@@ -1433,3 +1433,26 @@ Reported by the rr test session, identifiers removed. Build `controller-sidecar 
 | The rest | **PASS** | Port rates non-zero on the linked ports; LLDP 2 rows; placeholder address only; the re-attributed client in place; no event about the persona; critical list empty; 0 poll and inform failures. |
 
 Not observed: whether the web UI's system health panel draws the uptime; anything after 20 s on this build.
+
+### 2026-12-10: `aos-s` controller-driven writes on the lab J9854A, first dry run: nothing written; stopped at the native-network change
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+ad0aa53`, `lab -live-switch aos-s -cx-writes -cx-vlans -intent-rules mapping/controller-intents.yaml` **without** `-cx-writes-apply`, manager account, `write_ports` 1, new state directory, isolated UniFi Network 11.1.61 controller. Changes made through the controller's API (`PUT rest/device/<id>`), not the UI. Approved by the lab owner. Phase A of `agent-inbox/open/2026-12-10-aos-s-2530-controller-write-run.md`.
+
+| Action | Verdict | Observed |
+|---|---|---|
+| Adopt as `US24PRO` in managed mode, three minutes untouched | **PASS** | Two `baseline taken` lines (2 test VLANs, 50 matching lines); no `reconciling`, no `APPLIED`. Adopting in managed mode writes nothing for this connector, as read from the code. |
+| Port 1 name set | **PASS** | Controller pushed `switch.port.1.name`; `intent: DRY RUN 1 description="sidecar-ui" (currently "")`. |
+| Name cleared with an empty override list | **not observed** | The controller kept the override and pushed nothing. |
+| PoE off (override without the name) | **PASS** | `intent: DRY RUN 1 poe="off" (currently "on")`. For the name the controller pushed its default "Port 1", which the service treats as "unset" (`ignored ... nothing to restore`, correct in a dry run). |
+| PoE auto | **PASS** | `already set, nothing written` (the dry run had not changed it). |
+| Network with VLAN 3900 created | **PASS** | `vlan intent: DRY RUN vlan-create vlan 3900`. |
+| Port 1 native network set to it | **FAIL (stop)** | The controller made port 1 untagged in 3900 **and tagged in every other network** (1, 26, 3000, 3901, 3902). Three `FAILED` lines: `port-access port 1 vlan 3900`, `port-trunk-add ... 3901`, `... 3902`, each "does not exist (create it first): <nil>". |
+| Native back to default, network deleted | not run | |
+| Nothing written | **PASS (service side)** | No `APPLIED` line, no audit file, `probe-switch` before and after identical for port 1. The lab's running-config comparison: asked for, not in yet. |
+
+Findings:
+1. The controller accepts, stores and pushes PoE mode and native network for a `US24PRO` persona port (API; UI not observed).
+2. **An applying run of the same sequence would have created VLANs 3901 and 3902 on the switch and tagged port 1 in them**: inside the approved 3900 to 3999 but not asked for, and those are another lab test's networks. The dry run caught it. Changed in the commit that records this (not run on hardware): `settings.write_vlans` limits the VLANs `aos-s` may write, and a VLAN outside a registered connector's scope is now ignored when the controller's configuration is read instead of being asked for.
+3. The `FAILED` lines for port 1 were an artefact of the dry run (the VLAN a dry run "creates" does not exist when the membership is checked). Such a step now logs a `DRY RUN` line. The literal `<nil>` in the guard's message is gone.
+4. From the PoE change until the stop the controller showed the persona as provisioning (state 5) instead of connected. Cause not established.
+5. Not exercised: any applied write from the controller. Phase B was not started.

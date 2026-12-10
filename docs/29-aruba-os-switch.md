@@ -193,7 +193,7 @@ Scope. The guard's policy is the usual one; the connector adds:
 
 - `settings.write_ports`: a comma list of the ports that may be written. There is no default, and writers are not built without it.
 - Never written, even if listed: the ports in `personas.switch.uplink_ports`, members of a trunk group, and trunk groups themselves.
-- VLANs 3900 to 3999 only; VLAN 1 never. A port can be put back on a VLAN outside that range only if it was read as a member of it (the revert).
+- VLANs 3900 to 3999 only; VLAN 1 never. `settings.write_vlans` ("3900" or "3900-3905") narrows that further and cannot widen it. A port can be put back on a VLAN outside that range only if it was read as a member of it (the revert).
 - The write session's transport enforces the same list by itself: any other method, path, port, VLAN or body field is refused before it is sent. Firmware, reboot, the CLI resource, users, routing and spanning tree have no request shape in the code at all.
 
 ```yaml

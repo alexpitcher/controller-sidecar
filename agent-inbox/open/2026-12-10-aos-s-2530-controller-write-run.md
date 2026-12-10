@@ -11,29 +11,35 @@ refs: docs/29-aruba-os-switch.md
 
 Why: every write `aos-s` offers has passed on this switch through the operator command `cx-write`. What has never run is the path a user would use: a change made in UniFi that the service turns into a write. This run does that for port 1 and VLAN 3900 only.
 
+## Revised 2026-12-10 after the first dry run
+
+The first dry run (build `ad0aa53`) wrote nothing and stopped at the native-network change. It showed that setting only the native network makes the controller put **every other network tagged** on the port, including the lab's own VLANs 3901 and 3902; an applying run would have created those on the switch. This revision closes that: `settings.write_vlans: "3900"` makes 3900 the only VLAN the service can write, and the port override asks the controller to block other tagged networks. Build from `origin/next` at or after the commit that carries this revision; the earlier build must not be used for phase B.
+
 ## Every write this run may cause
 
-`settings.write_ports: "1"`, so port 1 is the only port the service can write; VLANs 3900 to 3999 only. An applied write that is not in this table is a stop.
+`settings.write_ports: "1"` and `settings.write_vlans: "3900"`: port 1 and VLAN 3900 are the only things the service can write. An applied write that is not in this table is a stop. Actions are controller API calls, `PUT rest/device/<persona id>` with the body shown, as in the first dry run.
 
-| Change made in UniFi (persona port 1) | Log line expected | Request to the switch |
-|---|---|---|
-| Port name set to `sidecar-ui` | `intent: APPLIED 1 description="sidecar-ui" verified by read-back (was "")` | `PUT ports/1` `{"id":"1","name":"sidecar-ui"}` |
-| Port name cleared | `intent: APPLIED 1 description="" ...` | `PUT ports/1` `{"id":"1","name":""}` |
-| PoE set to Off | `intent: APPLIED 1 poe="off" ... (was "on")` | `PUT ports/1/poe` with `is_poe_enabled` false |
-| PoE set back to PoE+/Auto | `intent: APPLIED 1 poe="on" ...` | `PUT ports/1/poe` with `is_poe_enabled` true |
-| A network with VLAN 3900 created and set as port 1's native network | `vlan intent: APPLIED ...` for the VLAN, then for the port | `POST vlans` `{"vlan_id":3900,"name":"hpen-unifi-3900"}`; then `POST vlans-ports` (or `PUT vlans-ports/3900-1`) `{"vlan_id":3900,"port_id":"1","port_mode":"POM_UNTAGGED"}` |
-| Port 1's native network set back to Default | `vlan intent: APPLIED ...` | `PUT vlans-ports/1-1` (or `POST vlans-ports`) putting port 1 back untagged in VLAN 1; `DELETE vlans-ports/3900-1` if a row remains |
-| The VLAN 3900 network deleted in UniFi | `vlan intent: APPLIED ...` | `DELETE vlans/3900` |
+| # | Action | Log line expected when applying | Request to the switch |
+|---|---|---|---|
+| 1 | `{"port_overrides":[{"name":"sidecar-ui","port_idx":1}]}` | `intent: APPLIED 1 description="sidecar-ui" verified by read-back (was "")` | `PUT ports/1` `{"id":"1","name":"sidecar-ui"}` |
+| 2 | `{"port_overrides":[{"poe_mode":"off","port_idx":1}]}` (drops the name: the controller then sends its default name, which means "unset") | `intent: APPLIED 1 description="" ... (was "sidecar-ui")` and `intent: APPLIED 1 poe="off" ... (was "on")` | `PUT ports/1` `{"id":"1","name":""}`; `PUT ports/1/poe` with `is_poe_enabled` false |
+| 3 | `{"port_overrides":[{"poe_mode":"auto","port_idx":1}]}` | `intent: APPLIED 1 poe="on" ... (was "off")` | `PUT ports/1/poe` with `is_poe_enabled` true |
+| 4 | `POST rest/networkconf`: a VLAN-only network `hpen-3900`, `vlan: 3900` | `vlan intent: APPLIED vlan-create vlan 3900 verified by read-back` | `POST vlans` `{"vlan_id":3900,"name":"hpen-unifi-3900"}` |
+| 5 | `{"port_overrides":[{"poe_mode":"auto","native_networkconf_id":<hpen-3900>,"tagged_vlan_mgmt":"block_all","port_idx":1}]}` | `vlan intent: APPLIED port-access port 1 vlan 3900 verified by read-back` | `POST vlans-ports` (or `PUT vlans-ports/3900-1`) port 1 untagged in 3900 |
+| 6 | `{"port_overrides":[{"poe_mode":"auto","port_idx":1}]}` (native back to Default) | `vlan intent: APPLIED port-restore ...` | port 1 back untagged in VLAN 1; `DELETE vlans-ports/3900-1` if a row remains |
+| 7 | `DELETE rest/networkconf/<hpen-3900>` | `vlan intent: APPLIED vlan-delete vlan 3900 verified by read-back` | `DELETE vlans/3900` |
+
+Allowed besides the table: lines saying something was `ignored` (for example `port 1 wants VLAN ..., which is outside the range this tool may write`) and `already set, nothing written`. Whether `tagged_vlan_mgmt: block_all` stops the controller tagging the other networks is not known; the dry run shows it, and with `write_vlans: "3900"` a tagged 3901 or 3902 is ignored either way.
 
 Reads sent throughout: those of the parity run, plus the guard's reads before and after each write (`ports/1`, `ports/1/poe`, `vlans/3900`, `vlans-ports`).
 
-**Writes at adoption: none expected, from the code.** For a connector selected with `-live-switch`, the first configuration the controller sends after adoption is recorded as a baseline and nothing is written for it (`lab_intent.go`: "system_cfg baseline taken ... nothing is written for existing state"; `lab_vlan_intent.go`: "vlan intent: baseline taken ..."). The behaviour that writes the controller's existing settings onto the switch at start ("reconciling ... onto this lab-owned switch") is enabled only for an AOS-CX switch whose serial is pinned as lab-owned; it is not reachable for `aos-s`. This is read from the code, not observed: phase A below checks it. If a line containing `reconciling` appears, or any `APPLIED` line appears before a change has been made in UniFi, stop.
+**Writes at adoption: none.** Predicted from the code and seen in the first dry run: two `baseline taken` lines, no `reconciling`, nothing applied. A `reconciling` line, or an `APPLIED` line before any action, is a stop.
 
 ## Setup
 
-Build: `origin/next` at or after the commit that contains this note, as `0.3.0-alpha.1+<short sha>`. Config: the manager-account config of the write test with `write_ports: "1"` (not 1 to 8), `uplink_ports: ["24"]`, persona `auto`. A NEW, empty state directory (an old one carries a remembered baseline). The lab session saves `show running-config` before phase A and confirms port 1 is down, unnamed, PoE enabled, untagged in VLAN 1 only, and VLAN 3900 absent.
+Config: the manager-account config with `write_ports: "1"`, `write_vlans: "3900"`, `uplink_ports: ["24"]`, persona `auto`. Forget the persona left from the first dry run, use a NEW empty state directory (the old one remembers VLAN 3900 and the tagged networks), and adopt afresh. The lab session saves `show running-config` first and confirms port 1 is down, unnamed, PoE enabled, untagged in VLAN 1 only, and VLAN 3900 absent.
 
-Command, phase A (no `-cx-writes-apply`: nothing can be written):
+Command, phase A2 (no `-cx-writes-apply`: nothing can be written):
 
 ```sh
 ./controller-sidecar lab -config <file> -live-switch aos-s -ack-read-only-access -ack-isolated-controller \
@@ -42,21 +48,21 @@ Command, phase A (no `-cx-writes-apply`: nothing can be written):
   -intent-journal <new dir>/intent-journal.json -intent-audit <new dir>/aos-s-ui-audit.jsonl -report <file>
 ```
 
-## Phase A: dry run of the whole sequence
+## Phase A2: dry run of the revised sequence
 
-1. Start, adopt the persona. Wait three minutes without touching it. Record every line containing `intent:` or `vlan intent:`. Expected: the two `baseline taken` lines, no `reconciling`, no `APPLIED`, no `DRY RUN`.
-2. In UniFi, on the persona's port 1, make the seven changes of the table in order, waiting for the service's log line after each. Expected each time: a `DRY RUN` line naming port 1 (or VLAN 3900) and the value, and nothing written. Record each line. A change that produces no line, or a line naming another port or VLAN, is a finding: record it and go on with the dry run, but do not start phase B.
-3. Make sure UniFi is back as it was (name empty, PoE on, native network Default, the VLAN 3900 network deleted). Stop the service. Lab session: `show running-config` is identical to the "before" copy.
+1. Start, adopt, wait three minutes. Expected: the `baseline taken` lines only.
+2. Actions 1 to 7 in order, waiting for the log line after each. Expected each time a `DRY RUN` line for port 1 or VLAN 3900 (action 5: `DRY RUN port-access port 1 vlan 3900 (the VLAN itself would be created first)`), or `already set` where the switch already has the value (a dry run changes nothing, so actions 2's name part, 3 and 6 may say `ignored` or `already set`). No `FAILED` line. Record every `intent:` and `vlan intent:` line, what the controller pushed for action 5 (`switch.port.1.*` and `switch.vlan.*.port.1.*` lines), and the persona's state in the controller after each action (the first dry run showed it as provisioning, state 5, from the PoE change onwards).
+3. UniFi back as it was, the service stopped; lab session: running-config identical to the "before" copy.
 
-Send me the phase A lines and wait for my go before phase B.
+Send me the phase A2 lines and wait for my go before phase B.
 
 ## Phase B: the same sequence, applying
 
-Same command plus `-cx-writes-apply`, the SAME state directory, the persona still adopted.
+Same command plus `-cx-writes-apply`, the SAME state directory as phase A2, the persona still adopted.
 
-4. Start; wait three minutes. Expected: no `APPLIED` line (the controller's configuration equals what was remembered).
-5. The seven changes again, one at a time. After each: the `APPLIED ... verified by read-back` line of the table, and the lab session's console read (name of port 1; `show power-over-ethernet brief`; `show vlans`; `show vlans ports 1 detail`) agreeing with it. Do not make the next change until both are in.
-6. After the last change: stop the service; lab session compares `show running-config` with the "before" copy (expected identical) and reads the account's log lines. Forget the persona.
+4. Start; wait three minutes. Expected: no `APPLIED` line.
+5. Actions 1 to 7, one at a time. After each: the `APPLIED ... verified by read-back` line(s) of the table, and the lab session's console read (port 1's name; `show power-over-ethernet brief`; `show vlans`; `show vlans ports 1 detail`) agreeing. Do not take the next action until both are in. After action 2 check on the console that port 1's name is EMPTY, not "Port 1".
+6. After action 7: stop the service; lab session compares `show running-config` with the "before" copy (expected identical) and reads the account's log lines. Forget the persona.
 
 ## Stop conditions
 

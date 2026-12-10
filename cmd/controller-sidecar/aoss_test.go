@@ -163,6 +163,23 @@ func TestAOSSWritersScope(t *testing.T) {
 			t.Errorf("port %s writable=%v, want %v", port, got, want)
 		}
 	}
+	// write_vlans narrows the VLAN scope and can never widen it
+	base["write_vlans"] = "3900"
+	narrow, err := connector.NewSwitchWriters(t.Context(), "aos-s", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer narrow.Close(t.Context())
+	if !narrow.Scope.VLANOK(3900) || narrow.Scope.VLANOK(3901) {
+		t.Errorf("write_vlans 3900: 3900=%v 3901=%v", narrow.Scope.VLANOK(3900), narrow.Scope.VLANOK(3901))
+	}
+	for _, bad := range []string{"10", "3900-4001", "3950-3900", "x"} {
+		base["write_vlans"] = bad
+		if _, err := connector.NewSwitchWriters(t.Context(), "aos-s", base); err == nil {
+			t.Errorf("write_vlans %q accepted", bad)
+		}
+	}
+	delete(base, "write_vlans")
 	for id, want := range map[int]bool{3900: true, 3999: true, 1: false, 10: false, 4000: false} {
 		if got := sw.Scope.VLANOK(id); got != want {
 			t.Errorf("VLAN %d writable=%v, want %v", id, got, want)

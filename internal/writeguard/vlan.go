@@ -289,7 +289,11 @@ func (w *Writer) DoPortVLAN(ctx context.Context, o PortVLANOp, dryRun bool) (res
 		}
 	}
 	if _, ok, err := w.vw().ReadVLAN(ctx, o.VLAN); err != nil || !ok {
-		res.Err = fmt.Errorf("VLAN %d does not exist (create it first): %v", o.VLAN, err)
+		if err != nil {
+			res.Err = fmt.Errorf("VLAN %d cannot be read, not writing: %w", o.VLAN, err)
+		} else {
+			res.Err = fmt.Errorf("VLAN %d does not exist (create it first)", o.VLAN)
+		}
 		return
 	}
 	cur, err := w.vw().ReadPortVLAN(ctx, o.Port)

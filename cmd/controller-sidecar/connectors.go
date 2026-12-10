@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -328,6 +330,21 @@ func newAOSSWriters(ctx context.Context, s connector.Settings) (connector.Switch
 		return connector.SwitchWriters{}, err
 	}
 	listed, uplinks := commaSet(s["write_ports"]), commaSet(s["uplink_ports"])
+	// settings.write_vlans ("3900" or "3900-3905") narrows the VLANs that may be
+	// written; it can never widen them beyond the project's test range
+	vmin, vmax := connector.TestVLANMin, connector.TestVLANMax
+	if v := strings.TrimSpace(s["write_vlans"]); v != "" {
+		lo, hi, _ := strings.Cut(v, "-")
+		if hi == "" {
+			hi = lo
+		}
+		a, errA := strconv.Atoi(strings.TrimSpace(lo))
+		b, errB := strconv.Atoi(strings.TrimSpace(hi))
+		if errA != nil || errB != nil || a > b || a < vmin || b > vmax {
+			return connector.SwitchWriters{}, fmt.Errorf("settings.write_vlans %q must be one id or a range inside %d-%d", v, vmin, vmax)
+		}
+		vmin, vmax = a, b
+	}
 	ports := map[string]bool{}
 	for p := range listed {
 		if !uplinks[p] {
@@ -335,7 +352,7 @@ func newAOSSWriters(ctx context.Context, s connector.Settings) (connector.Switch
 		}
 	}
 	o := aossOptions(s)
-	o.Write = &aoss.WriteScope{Ports: ports, VLANMin: 3900, VLANMax: 3999}
+	o.Write = &aoss.WriteScope{Ports: ports, VLANMin: vmin, VLANMax: vmax}
 	ws, err := aoss.NewSession(o)
 	if err != nil {
 		return connector.SwitchWriters{}, err
@@ -366,7 +383,7 @@ func newAOSSWriters(ctx context.Context, s connector.Settings) (connector.Switch
 	w := &aoss.Writer{S: ws}
 	return connector.SwitchWriters{
 		Port: w, VLAN: w,
-		Scope: connector.Scope{VLANMin: 3900, VLANMax: 3999, Reserved: map[int]bool{1: true},
+		Scope: connector.Scope{VLANMin: vmin, VLANMax: vmax, Reserved: map[int]bool{1: true},
 			Writable: func(p string) bool { return listed[p] }, Denied: denied},
 		Close: func(c context.Context) { _ = ws.Close(c) },
 	}, nil
