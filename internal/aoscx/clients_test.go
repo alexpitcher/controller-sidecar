@@ -55,6 +55,32 @@ func TestFetchClientsReadsMACsAndLLDPAndPlacesThemOnPorts(t *testing.T) {
 	if ci.MACs[1].VLAN != 10 && ci.MACs[0].VLAN != 10 {
 		t.Errorf("vlan carried from the reference: %+v", ci.MACs)
 	}
+	// The MAC on the LAG is reported apart, under the LAG's own name, and joins
+	// the members the interface read gave.
+	if len(ci.LAGMACs) != 1 || ci.LAGMACs[0].Port != "lag2" || ci.LAGMACs[0].MAC != "02:aa:bb:cc:00:04" || ci.LAGMACs[0].VLAN != 10 {
+		t.Fatalf("LAG MACs: %+v", ci.LAGMACs)
+	}
+	raw := RawObservation{Interfaces: map[string]Interface{
+		"lag2":   {Interfaces: []byte(`{"1%2F1%2F26":"/rest/v10.18/system/interfaces/1%2F1%2F26","1%2F1%2F25":"/rest/v10.18/system/interfaces/1%2F1%2F25"}`)},
+		"lag9":   {Interfaces: []byte(`["/rest/v10.18/system/interfaces/1%2F1%2F3"]`)},
+		"vlan10": {Interfaces: []byte(`["/rest/v10.18/system/interfaces/1%2F1%2F4"]`)},
+	}}
+	agg := Normalize(raw, Layout24SR10(), "t", "t", time.Now()).Snapshot
+	ci.Apply(&agg)
+	if !agg.AggregateMACsKnown || len(agg.Aggregates) != 2 {
+		t.Fatalf("aggregates: %+v", agg.Aggregates)
+	}
+	if a := agg.Aggregates[0]; a.Name != "lag2" || strings.Join(a.Members, ",") != "1/1/25,1/1/26" || len(a.MACs) != 1 {
+		t.Fatalf("lag2: %+v", a)
+	}
+	if a := agg.Aggregates[1]; a.Name != "lag9" || len(a.MACs) != 0 {
+		t.Fatalf("lag9: %+v", a)
+	}
+	for _, m := range agg.MACs {
+		if m.MAC == "02:aa:bb:cc:00:04" {
+			t.Fatal("a LAG's MAC must never be in the per-port table")
+		}
+	}
 	if len(ci.Neighbors) != 1 || ci.Neighbors[0].Port != "1/1/1" || ci.Neighbors[0].Name != "ap-test" || ci.Neighbors[0].PortID != "eth0" || len(ci.Neighbors[0].MgmtIPs) != 1 {
 		t.Fatalf("neighbors: %+v", ci.Neighbors)
 	}

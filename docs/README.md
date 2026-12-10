@@ -47,7 +47,7 @@ Start with the [project README](../README.md). The numbers are historical filing
 | [31-hp1910](31-hp1910.md) | The HP 1910-24 connector (SNMP, read-only). Unverified: built from documentation, never run on a device |
 | [35-nokia-beacon](35-nokia-beacon.md) | The Nokia WiFi Beacon connector (local web interface, read-only). Unverified: built from community descriptions and one reported run, never run by the project |
 | [34-device-identity](34-device-identity.md) | A persona using its real device's MAC as its identity (issues #1, #3): the rule, the opt-in, the lab plan. Unverified: not yet run on a controller |
-| [36-hypervisor-topology](36-hypervisor-topology.md) | A hypervisor and its guests in the topology (issue #5): findings, options, a proposal and a lab request. Nothing built except a scene in `cmd/topoprobe`; unverified |
+| [36-hypervisor-topology](36-hypervisor-topology.md) | A hypervisor and its guests in the topology (issue #5): findings, the design, the first version (`personas.hypervisors`, off by default) and the held lab request. Unverified: never run against a controller |
 
 ## Project record
 

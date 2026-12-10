@@ -34,6 +34,10 @@ personas:
 #   personas.switch: identity: device, device_mac: "<the switch's MAC as its upstream device sees it>"
 #   personas.ap:     identity: device        (uses sources.mist.ap_mac)
 # The controller sees a persona whose MAC changed as a new device.
+# A hypervisor and its virtual machines (docs/36, experimental, never run against a controller): to show the
+# MACs the switch learns on one port, or on one link aggregation group, below one device instead of side by side:
+#   personas.hypervisors: [{name: "pve1", switch_port: "1/1/7"}]      (optional unifi_model, default USL48B)
+# Each entry is a further UniFi switch persona that stands for no device. Nothing set on it in UniFi has any effect.
 sources:
   aoscx:
     enabled: false

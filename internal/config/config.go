@@ -111,7 +111,44 @@ func (c *Config) Production() bool { return c.Mode == "production" }
 type Personas struct {
 	Switch SwitchPersona `yaml:"switch"`
 	AP     APPersona     `yaml:"ap"`
+	// Hypervisors (issue #5, docs/36) are hosts whose virtual machines the
+	// switch learns on one port. Each entry adds a further UniFi switch persona
+	// that stands for the hypervisor: the MACs learned on its port are shown
+	// below it instead of side by side on the switch port. Empty (the default)
+	// changes nothing. Nothing is read from the hypervisor and nothing is ever
+	// written for such a persona.
+	Hypervisors []HypervisorPersona `yaml:"hypervisors"`
 }
+
+// MaxHypervisors bounds personas.hypervisors.
+const MaxHypervisors = 8
+
+// DefaultHypervisorModel is the UniFi model a hypervisor persona uses unless
+// its entry names one: 52 ports, no PoE.
+const DefaultHypervisorModel = "USL48B"
+
+type HypervisorPersona struct {
+	// Name is shown as the device's name in UniFi. The persona's virtual MAC
+	// is derived from it, so a changed name is a new device to the controller.
+	Name string `yaml:"name"`
+	// SwitchPort is the real switch's own name for the port the hypervisor is
+	// on (e.g. "1/1/7"): an access port the switch persona shows, not an
+	// uplink and not a LAG.
+	SwitchPort string `yaml:"switch_port"`
+	// UnifiModel is the UniFi switch model code; DefaultHypervisorModel when empty.
+	UnifiModel string `yaml:"unifi_model"`
+}
+
+// Model is the entry's UniFi model code.
+func (h HypervisorPersona) Model() string {
+	if h.UnifiModel == "" {
+		return DefaultHypervisorModel
+	}
+	return h.UnifiModel
+}
+
+var hypervisorName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$`)
+var hypervisorModel = regexp.MustCompile(`^[A-Za-z0-9]{2,16}$`)
 
 type SwitchPersona struct {
 	UnifiModel    string `yaml:"unifi_model"`
@@ -707,6 +744,29 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 			return ""
 		}
 		return m
+	}
+	if len(c.Personas.Hypervisors) > MaxHypervisors {
+		bad("personas.hypervisors has %d entries; at most %d", len(c.Personas.Hypervisors), MaxHypervisors)
+	}
+	names, ports := map[string]bool{}, map[string]bool{}
+	for i, h := range c.Personas.Hypervisors {
+		port, name := strings.TrimSpace(h.SwitchPort), strings.ToLower(h.Name)
+		switch {
+		case !hypervisorName.MatchString(h.Name):
+			bad("personas.hypervisors[%d].name must be 1 to 32 letters, digits, spaces, dots, dashes or underscores, starting with a letter or digit", i)
+		case names[name]:
+			bad("personas.hypervisors[%d].name is used twice", i)
+		}
+		switch {
+		case port == "" || port != h.SwitchPort:
+			bad("personas.hypervisors[%d].switch_port must be the switch's name for the port the hypervisor is on", i)
+		case ports[port]:
+			bad("personas.hypervisors[%d].switch_port is used twice: one hypervisor per port", i)
+		}
+		if h.UnifiModel != "" && !hypervisorModel.MatchString(h.UnifiModel) {
+			bad("personas.hypervisors[%d].unifi_model must be a UniFi model code such as %s", i, DefaultHypervisorModel)
+		}
+		names[name], ports[port] = true, true
 	}
 	sw := check("switch", c.Personas.Switch.Identity, c.Personas.Switch.DeviceMAC, c.SwitchDeviceMAC, " (or sources.mist.switch_mac for a switch read through Mist)")
 	ap := check("ap", c.Personas.AP.Identity, c.Personas.AP.DeviceMAC, c.APDeviceMAC, " (or sources.mist.ap_mac)")

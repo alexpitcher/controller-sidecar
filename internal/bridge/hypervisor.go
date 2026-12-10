@@ -1,0 +1,384 @@
+package bridge
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/alexpitcher/controller-sidecar/internal/inform"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
+	"github.com/alexpitcher/controller-sidecar/internal/render"
+)
+
+// Downlink connects the switch persona and one hypervisor persona (issue #5,
+// docs/36). The controller draws clients below an adopted device and below
+// nothing else, so a hypervisor on the switch is shown as a further switch
+// persona: what the real switch learned where the hypervisor is attached is
+// reported below it.
+//
+// The switch side fills it on every inform; the hypervisor side reads it.
+// Nothing here is read from the hypervisor: every client is a MAC the switch
+// learned, on the named port or on the named link aggregation group.
+type Downlink struct {
+	SwitchMAC string // the switch persona's MAC
+	MAC       string // the hypervisor persona's MAC (virtual)
+	// Native is the switch's own name for where the hypervisor is attached: a
+	// port of the persona, or an aggregate (model.Aggregate) of such ports.
+	Native string
+	// OnChange, if set, is told in words whenever what the persona can show
+	// changes (attached where, or why not). It holds no identifiers.
+	OnChange func(status string)
+
+	mu     sync.Mutex
+	st     downlinkState
+	member int // aggregate only: the member port the edge names, kept while it stays up
+	status string
+}
+
+type downlinkState struct {
+	known   bool             // the switch's port state and MAC table were read
+	port    int              // the switch persona port the edge names; 0 = not attached
+	clients []map[string]any // one row per MAC learned there, shaped like a mac_table row
+	speed   any              // that port's observed speed, nil when not observed
+	duplex  any
+}
+
+func (d *Downlink) set(st downlinkState, status string) {
+	d.mu.Lock()
+	changed := status != d.status
+	d.st, d.status = st, status
+	d.mu.Unlock()
+	if changed && d.OnChange != nil {
+		d.OnChange(status)
+	}
+}
+
+func (d *Downlink) get() downlinkState {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.st
+}
+
+// learned shapes the entries as mac_table rows, one per MAC. A MAC learned in
+// several VLANs (a host on a trunk) is one client: the lowest VLAN is kept.
+func learned(entries []model.MACEntry) []map[string]any {
+	sorted := append([]model.MACEntry(nil), entries...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].MAC != sorted[j].MAC {
+			return sorted[i].MAC < sorted[j].MAC
+		}
+		return sorted[i].VLAN < sorted[j].VLAN
+	})
+	var out []map[string]any
+	for i, m := range sorted {
+		if i > 0 && sorted[i-1].MAC == m.MAC {
+			continue
+		}
+		out = append(out, map[string]any{"mac": m.MAC, "vlan": m.VLAN, "static": m.Static})
+	}
+	return out
+}
+
+func rowOf(rows []map[string]any, idx int) map[string]any {
+	for _, r := range rows {
+		if i, _ := r["port_idx"].(int); i == idx {
+			return r
+		}
+	}
+	return nil
+}
+
+// take moves what the switch learned where the hypervisor is attached below
+// the hypervisor persona, and says on the switch persona's row that the
+// persona is there, as it does for an access point persona
+// (telemetry.join_ap_to_switch). Whatever cannot be placed is left exactly as
+// rendered, and the persona then reports nothing below it. Presence is never
+// invented: a MAC the switch no longer lists is no longer reported.
+func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *render.PortMap) {
+	var st downlinkState
+	status := ""
+	defer func() { d.set(st, status) }()
+	idxOf := map[string]render.PortMapEntry{}
+	if pm != nil {
+		for _, e := range pm.Ports {
+			idxOf[e.Native] = e
+		}
+	}
+	var entries []model.MACEntry
+	var row map[string]any
+	if e, isPort := idxOf[d.Native]; isPort {
+		row = rowOf(rows, e.Idx)
+		up, seen := row["up"].(bool)
+		switch upl, _ := row["is_uplink"].(bool); {
+		case row == nil:
+			status = "not attached: the switch does not report that port"
+			return
+		case upl:
+			status = "not attached: that port is an uplink of the switch, where no client is placed"
+			return
+		case !snap.MACsKnown || !seen:
+			status = "unknown: the port's state or the switch's MAC table was not read"
+			return
+		case !up:
+			st.known, status = true, "not attached: the port is down"
+			return
+		}
+		for _, m := range snap.MACs {
+			if m.Port == d.Native {
+				entries = append(entries, m)
+			}
+		}
+	} else {
+		var agg *model.Aggregate
+		for i := range snap.Aggregates {
+			if snap.Aggregates[i].Name == d.Native {
+				agg = &snap.Aggregates[i]
+			}
+		}
+		if agg == nil {
+			status = "not attached: the switch reports no port and no link aggregation group of that name (or its reader does not report aggregates)"
+			return
+		}
+		var up []int
+		seen := false
+		for _, m := range agg.Members {
+			e, ok := idxOf[m]
+			if !ok {
+				continue
+			}
+			r := rowOf(rows, e.Idx)
+			if u, s := r["up"].(bool); s {
+				seen = true
+				if u {
+					up = append(up, e.Idx)
+				}
+			}
+		}
+		if !snap.AggregateMACsKnown || !seen {
+			status = "unknown: the aggregate's member ports or the switch's MAC table were not read"
+			return
+		}
+		st.known = true
+		if len(up) == 0 {
+			d.member, status = 0, "not attached: no member port of the aggregate is up"
+			return
+		}
+		// The switch does not say which member carries the traffic (with an
+		// active-backup bond on the host only one does). The edge names one
+		// member: the lowest-numbered one that is up, kept while it stays up.
+		sort.Ints(up)
+		pick := up[0]
+		for _, i := range up {
+			if i == d.member {
+				pick = i
+			}
+		}
+		d.member, row, entries = pick, rowOf(rows, pick), agg.MACs
+	}
+	st.known = true
+	clients := learned(entries)
+	if len(clients) == 0 {
+		status = "not attached: the switch has learned no address there"
+		return
+	}
+	st.port, _ = row["port_idx"].(int)
+	st.clients, st.speed, st.duplex = clients, row["speed"], row["full_duplex"]
+	status = fmt.Sprintf("attached to switch persona port %d with %d address(es) below", st.port, len(clients))
+	if upl, _ := row["is_uplink"].(bool); upl {
+		// An aggregate whose members are flagged as uplinks: an uplink row
+		// carries no MAC table, so the edge rests on the persona's own report.
+		status += " (that port is flagged as an uplink: the switch persona lists nothing on it)"
+		return
+	}
+	// The row needs a VLAN; the persona has none of its own. The lowest one
+	// learned there is used. Unverified.
+	self := map[string]any{"mac": d.MAC, "static": false, "vlan": clients[0]["vlan"]}
+	for _, c := range clients {
+		if c["vlan"].(int) < self["vlan"].(int) {
+			self["vlan"] = c["vlan"]
+		}
+	}
+	list := []map[string]any{self}
+	if _, isPort := idxOf[d.Native]; !isPort {
+		// a member port keeps whatever was learned on the port itself
+		prev, _ := row["mac_table"].([]map[string]any)
+		list = append(list, prev...)
+	}
+	row["mac_table"] = list
+}
+
+// HypervisorHold is how long a MAC the switch no longer lists keeps its place
+// on the persona. Guests fall out of a switch's MAC table when they are quiet
+// and return when they speak; a returning MAC then comes back on the port it
+// had, instead of looking like a client that moved. While it is absent it is
+// not reported: the controller keeps a client for a while by itself.
+const HypervisorHold = 24 * time.Hour
+
+// HypervisorPort is one port of the hypervisor persona's UniFi model.
+type HypervisorPort struct {
+	Idx  int
+	Name string // the controller's name for it: an lldp_table row is matched by it
+}
+
+// Hypervisor implements emu.TelemetryProvider for a hypervisor persona. It has
+// no real device: no health, no address of its own, and its ports are not the
+// ports of anything. Each MAC the switch learned on the hypervisor's port is
+// shown on one port of the persona.
+type Hypervisor struct {
+	Link   *Downlink
+	Name   string           // shown as the device's name
+	IP     string           // a placeholder: the persona never reports a real address
+	Ports  []HypervisorPort // in index order
+	Uplink int              // the port reported as the uplink to the switch persona
+
+	mu     sync.Mutex
+	portOf map[string]int       // MAC -> persona port, kept between informs so a client does not hop
+	seen   map[string]time.Time // when the switch last listed the MAC
+}
+
+// assign gives every MAC a port. A MAC keeps its port, also across an absence
+// of up to HypervisorHold; a new one takes the lowest port nobody holds, then
+// the port of the MAC that has been absent longest. When every port is held by
+// a MAC that is present, the rest share the last port. The assignment is not
+// kept across a restart: it then starts again in MAC order.
+func (h *Hypervisor) assign(macs []string, now time.Time) map[string]int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.portOf == nil {
+		h.portOf, h.seen = map[string]int{}, map[string]time.Time{}
+	}
+	present := map[string]bool{}
+	for _, m := range macs {
+		present[m], h.seen[m] = true, now
+	}
+	held := map[int]bool{}
+	for m, p := range h.portOf {
+		if !present[m] && now.Sub(h.seen[m]) > HypervisorHold {
+			delete(h.portOf, m)
+			delete(h.seen, m)
+			continue
+		}
+		held[p] = true
+	}
+	var free []int
+	last := 0
+	for _, p := range h.Ports {
+		if p.Idx == h.Uplink {
+			continue
+		}
+		last = p.Idx
+		if !held[p.Idx] {
+			free = append(free, p.Idx)
+		}
+	}
+	sorted := append([]string(nil), macs...)
+	sort.Strings(sorted)
+	for _, m := range sorted {
+		if _, ok := h.portOf[m]; ok {
+			continue
+		}
+		if len(free) > 0 {
+			h.portOf[m], free = free[0], free[1:]
+			continue
+		}
+		oldest := ""
+		for o := range h.portOf {
+			if present[o] {
+				continue
+			}
+			if oldest == "" || h.seen[o].Before(h.seen[oldest]) || (h.seen[o].Equal(h.seen[oldest]) && o < oldest) {
+				oldest = o
+			}
+		}
+		if oldest == "" {
+			h.portOf[m] = last
+			continue
+		}
+		h.portOf[m] = h.portOf[oldest]
+		delete(h.portOf, oldest)
+		delete(h.seen, oldest)
+	}
+	out := make(map[string]int, len(macs))
+	for _, m := range macs {
+		out[m] = h.portOf[m]
+	}
+	return out
+}
+
+func (h *Hypervisor) Telemetry(now time.Time) inform.Telemetry {
+	st := h.Link.get()
+	t := inform.Telemetry{System: &inform.SystemObs{}, Hostname: h.Name, IP: h.IP, LLDP: []map[string]any{}}
+	rows := make([]map[string]any, 0, len(h.Ports))
+	if !st.known {
+		// Unknown is not down: only what is not an observation is sent.
+		for _, p := range h.Ports {
+			rows = append(rows, map[string]any{"port_idx": p.Idx, "is_uplink": p.Idx == h.Uplink})
+		}
+		t.Ports = rows
+		return t
+	}
+	macs := make([]string, 0, len(st.clients))
+	for _, c := range st.clients {
+		if m, ok := c["mac"].(string); ok {
+			macs = append(macs, m)
+		}
+	}
+	portOf := h.assign(macs, now)
+	onPort := map[int][]map[string]any{}
+	for _, c := range st.clients {
+		if m, ok := c["mac"].(string); ok {
+			onPort[portOf[m]] = append(onPort[portOf[m]], c)
+		}
+	}
+	attached := len(st.clients) > 0
+	link := func(r map[string]any) {
+		r["up"] = true
+		// A virtual interface has no speed. The switch port's is the link these
+		// MACs share, and is all that was observed.
+		if st.speed != nil {
+			r["speed"] = st.speed
+		}
+		if st.duplex != nil {
+			r["full_duplex"] = st.duplex
+		}
+	}
+	uplinkName := ""
+	for _, p := range h.Ports {
+		r := map[string]any{"port_idx": p.Idx, "is_uplink": p.Idx == h.Uplink, "up": false}
+		switch {
+		case p.Idx == h.Uplink:
+			uplinkName = p.Name
+			if attached {
+				link(r)
+			}
+		case onPort[p.Idx] != nil:
+			link(r)
+			r["mac_table"] = onPort[p.Idx]
+		default:
+			r["mac_table"] = []map[string]any{}
+		}
+		rows = append(rows, r)
+	}
+	t.Ports = rows
+	if !attached {
+		return t
+	}
+	// The persona's own report of its uplink, as the access point persona makes
+	// it: an if_table row and an lldp_table row naming the switch persona's port.
+	// It is a statement inside the inform protocol, not a neighbour that was
+	// heard; no frame is sent.
+	eth0 := map[string]any{"name": "eth0", "mac": h.Link.MAC, "ip": h.IP, "up": true, "num_port": 1}
+	if st.speed != nil {
+		eth0["speed"], eth0["max_speed"] = st.speed, st.speed
+	}
+	if st.duplex != nil {
+		eth0["full_duplex"] = st.duplex
+	}
+	t.Extra = map[string]any{"if_table": []map[string]any{eth0}}
+	t.LLDP = []map[string]any{{
+		"chassis_id": h.Link.SwitchMAC, "chassis_id_subtype": "mac",
+		"port_id": fmt.Sprintf("Port %d", st.port), "local_port_idx": h.Uplink, "local_port_name": uplinkName, "is_wired": true,
+	}}
+	return t
+}

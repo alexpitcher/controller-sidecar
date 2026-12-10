@@ -312,6 +312,32 @@ func TestHypervisorScenes(t *testing.T) {
 				t.Errorf("port 2: %v", r)
 			}
 		},
+		"vswitch-lag": func(s, v map[string]any) {
+			a, b := portRow(t, s, 2), portRow(t, s, 3)
+			if !reflect.DeepEqual(macs(a["mac_table"]), []string{vsMAC}) || b["up"] != true || len(macs(b["mac_table"])) != 0 || b["mac_table"] == nil {
+				t.Errorf("members: %v %v", a, b)
+			}
+			if lldpFor(s, vsMAC) != nil || lldpFor(v, swMAC)["port_id"] != "Port 2" {
+				t.Error("no neighbour on the switch; the virtual switch names the first member")
+			}
+		},
+		"vswitch-lag-uplinks": func(s, v map[string]any) {
+			for _, i := range []int{2, 3} {
+				r := portRow(t, s, i)
+				if _, has := r["mac_table"]; has || r["is_uplink"] != true || r["up"] != true {
+					t.Errorf("member %d: %v", i, r)
+				}
+			}
+			if lldpFor(s, vsMAC) != nil || lldpFor(v, swMAC)["port_id"] != "Port 2" {
+				t.Error("the edge rests on the virtual switch's report alone")
+			}
+		},
+		"vswitch-lag-other-member": func(s, v map[string]any) {
+			a, b := portRow(t, s, 2), portRow(t, s, 3)
+			if len(macs(a["mac_table"])) != 0 || !reflect.DeepEqual(macs(b["mac_table"]), []string{vsMAC}) || lldpFor(v, swMAC)["port_id"] != "Port 3" {
+				t.Errorf("the edge must be on the second member: %v %v", a, b)
+			}
+		},
 		"vswitch-guest-names": func(_, v map[string]any) {
 			host := portRow(t, v, 1)["mac_table"].([]any)[0].(map[string]any)
 			guest := portRow(t, v, 2)["mac_table"].([]any)[0].(map[string]any)
@@ -340,8 +366,12 @@ func TestHypervisorScenes(t *testing.T) {
 		writeFile(file, name)
 		s, v2 := sw(p), vs(p)
 		onlyVS := name == "vswitch-shared-port" || name == "vswitch-guest-names"
-		if reflect.DeepEqual(s, base) != onlyVS || reflect.DeepEqual(v2, v) == onlyVS {
+		both := name == "vswitch-lag-other-member" // the edge moves: both ends say so
+		if !both && (reflect.DeepEqual(s, base) != onlyVS || reflect.DeepEqual(v2, v) == onlyVS) {
 			t.Errorf("%s must change one device's inform only", name)
+		}
+		if both && (reflect.DeepEqual(s, base) || reflect.DeepEqual(v2, v)) {
+			t.Errorf("%s must change both ends", name)
 		}
 		check(s, v2)
 		if !reflect.DeepEqual(sw(mk()), none) || !reflect.DeepEqual(sw(mk("flat")), flat) {
@@ -360,6 +390,7 @@ func TestHypervisorFlagsRefused(t *testing.T) {
 		"does not fit":   func(p *probe) error { return p.setHypervisor("vswitch", 2, 4, "USMINI", "client", 5, "") },
 		"uplink missing": func(p *probe) error { return p.setHypervisor("vswitch", 2, 3, "USMINI", "client", 6, "") },
 		"host":           func(p *probe) error { return p.setHypervisor("vswitch", 2, 3, "USL48B", "spoof", 48, "") },
+		"second member":  func(p *probe) error { return p.setHypervisor("vswitch", 24, 3, "USL48B", "client", 48, "") },
 	} {
 		p := &probe{swPort: 25, swPorts: 28, withAP: true}
 		if set(p) == nil || p.hypervisor != "" {

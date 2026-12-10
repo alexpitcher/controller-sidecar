@@ -41,6 +41,10 @@ type Switch struct {
 	// Peer, when set, is told which persona port the AP persona was seen on.
 	Peer *Peer
 
+	// Downlinks are the hypervisor personas on this switch's ports (issue #5):
+	// what the switch learned on each one's port is reported below it instead.
+	Downlinks []*Downlink
+
 	// MAC and IP are the persona's, for the if_table the controller needs before it
 	// resolves the switch's uplink ("Connected To"); empty = not sent.
 	MAC, IP string
@@ -132,6 +136,9 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 			}
 			rows = append(rows, keep)
 		}
+		for _, d := range s.Downlinks {
+			d.set(downlinkState{}, "unknown: the switch's data is stale")
+		}
 		return inform.Telemetry{Ports: rows, System: &inform.SystemObs{}, IP: s.address(now, false)} // health is as unknown as the ports
 	}
 	if s.Peer != nil {
@@ -146,6 +153,9 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 				}
 			}
 		}
+	}
+	for _, d := range s.Downlinks {
+		d.take(res.Rows, snap, s.Map)
 	}
 	t := inform.Telemetry{Ports: res.Rows, LLDP: res.LLDP, System: systemObs(snap), Hostname: snap.Hostname}
 	if v, ok := snap.PoEBudgetW.Get(); ok {

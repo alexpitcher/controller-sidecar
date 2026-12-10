@@ -1,6 +1,6 @@
 # A hypervisor and its guests in the topology (issue #5)
 
-Status: **research and a proposal; nothing is built except a lab scene in `cmd/topoprobe`.** The proposed design was seen working once with synthetic devices on an isolated controller (docs/11, 2026-12-08, `R-PVE-1`), with a probe that was never committed. It has not been seen with a real hypervisor, a real switch, a real UniFi gateway, or in the controller's web page. Decision D-124 (2026-12-08) made this a stretch goal; the maintainer has since asked for the open issues to be worked.
+Status: **a first version is built, off by default, and has run only against the fake controller in the tests.** The maintainer answered the proposal on 2026-12-10: lab-test the design, then build the first version with a port named in the configuration and no Proxmox credential; no Proxmox source for now (D-130). The design was seen working once with synthetic devices on an isolated controller (docs/11, 2026-12-08, `R-PVE-1`), with a probe that was never committed. Nothing here has been seen with a real hypervisor, a real switch, a real UniFi gateway, or in the controller's web page. The lab request is filed and held (section 7).
 
 ## What is seen, what is wanted
 
@@ -107,9 +107,14 @@ There is no option that shows a node without a persona.
 
 ### The home network
 
-- **Reported** (`R-PVE-1` items 1 to 4, 2026-12-08): the Proxmox host there is on a two-member LACP LAG on two SFP28 cage ports, a trunk with seven VLANs. The service places no MAC learned behind a LAG on any persona port (`internal/aoscx/clients.go`), and the cage ports are flagged as uplinks, which get no `mac_table` (`internal/render/switch.go`). The 31 MACs were therefore attributed to the gateway's downlink port, not to the switch persona.
-- The issue says the guests show as clients on one port of the switch persona on both networks. That differs from the report of two days earlier for the home network. I have not looked at either network; which is true today is open question 1.
-- **Inference:** for the home network the design also needs a LAG's MACs attributed to the virtual switch persona although the LAG has no persona port, and an edge to a port flagged as an uplink (variant `vswitch-port-is-uplink`). One LAG has two member ports; the edge can name only one.
+**Reported** by the home tester's read-only look, relayed by the coordinating session on 2026-12-10 (counts and kinds only), and agreeing with `R-PVE-1` of 2026-12-08:
+
+- The hypervisor host's MAC and all its guests' MACs are attributed to the gateway, on the gateway's port that faces the switch's uplink. None is attributed to the switch persona. The issue's "one port of the switch persona" describes the other site.
+- The host is on a two-member link aggregation group on the switch's cage ports, one member active and one standby (an active-backup bond on the host). The switch reports every MAC learned there with the aggregate as its port. Two things kept them off the switch persona: the AOS-CX reader dropped a MAC whose port is not in the port layout, and the cage ports are flagged as uplinks, where no MAC table is placed.
+- Size: 35 wired MACs in the controller for that host (the host's own, with a physical card's prefix, and 34 guests: 28 with the Proxmox prefix, 6 locally administered); 32 in the switch's table at that moment. Guests leave the switch's table before the controller forgets them.
+- The host sends no LLDP: no neighbour on either member or on the aggregate.
+
+What follows for the design, all built in the first version (section 6): an entry can name an aggregate; the reader reports what was learned on an aggregate without attributing it to a port; the edge names one member port; a MAC that leaves the switch's table and returns keeps its place. 34 guests and the host fit a 52-port model one per port.
 
 ## 3. Learning which MACs are the hypervisor and its guests
 
@@ -156,16 +161,7 @@ Why:
 
 What it cannot do: tell a guest from anything else behind the port, name the guests, or find the port by itself.
 
-A sketch of the configuration, not built:
-
-```yaml
-personas:
-  hypervisors:
-    - name: "pve1"                # shown as the node's name
-      switch_port: "7"            # the switch's own name for the port
-      unifi_model: "USL48B"
-      host_mac: ""                # optional; only for the interface choice
-```
+This is what was built: section 6.
 
 ### Second version: a read-only Proxmox VE source
 
@@ -219,84 +215,106 @@ These commands are from the documentation and have **not been run**.
 3. **First version: design (a) with operator configuration (b3)**, the host as a client, off by default. No credential.
 4. **Second version: the Proxmox VE reader**, if the first is worth keeping.
 
-Needed from the maintainer, as decisions:
+Decisions received (the maintainer, through the coordinating session, 2026-12-10; D-130):
 
-- Whether a persona for something that is not a box, with ports that are not ports, is acceptable in his controller.
-- Whether the switch persona may report an `lldp_table` row for a neighbour its switch did not hear (inside the inform only), if the lab shows the edge needs it.
-- Whether the hypervisor host counts as the persona's real device under D-126, which decides between the host as a client and the host as the node.
-- For the second version: a read-only API token as above.
+- Lab-test the design, then build the first version. No Proxmox source for now.
+- The persona is named after the hypervisor and stands for it, with a virtual identity. Whether the host's own MAC is declared on it as a second interface, or stays one client below it, is for lab runs H2 and H3 to decide. The first version leaves it a client.
+- The switch persona reports an `lldp_table` row for a neighbour its switch did not hear only if the lab shows the edge needs it, and then as an opt-in documented as synthetic, inside the inform only; never a frame on the wire. The first version sends no such row.
 
 ## 5. Open questions
 
-1. Where the hypervisor's MACs are attributed today on each network (the issue and `R-PVE-1` differ for the home network), and whether the home hypervisor is still on a LAG. Read-only, but on production: it needs his approval or his answer.
+1. Answered for the home network on 2026-12-10 (above). Still open there: why the cage ports the hypervisor is on are flagged as uplinks, and whether the edge appears to a port flagged so (`vswitch-lag-uplinks`).
 2. Whether the edge needs the switch persona's `lldp_table` row (H1, `vswitch-no-upstream-lldp`).
 3. What the web page shows: for the plain case, for the persona, and with `has_unknown_switch` true. Never observed in a browser.
 4. Whether the deeper switch keeps its clients against a real UniFi gateway's claim, and for longer than 12 seconds. The synthetic gateway cannot answer the first part: its `mac_table` creates no client (**observed**).
 5. What happens to a MAC on the hypervisor's port that the persona does not report (H1, `vswitch-stray-upstream`).
 6. Whether the controller keeps a `hostname` sent in a `mac_table` row when it has its own name for the client. It kept one once, with no gateway (**observed**, 2026-12-09). This decides whether the second version can name guests at all.
-7. What the persona does when the hypervisor is off or its port is down: informs with no clients, or stops informing so the controller shows it offline.
+7. What the persona does when the hypervisor is off or its port is down. Built: it keeps informing, with no uplink and no client. What the controller then shows is not observed; the alternative is to stop informing so the controller shows it offline.
+10. Which member of an aggregate carries the traffic is not visible to the switch for a static aggregate. Built: the edge names the lowest-numbered member that is up and stays there while it is up. What the controller shows when the edge later moves is `vswitch-lag-other-member`.
+11. Whether a client that leaves the switch's table for a few minutes and returns is shown by the controller as offline, or as having moved, in between.
 8. What the service reports when a hypervisor source fails: the last good list, marked stale, is the existing pattern (`internal/poller`); falling back to the flat list would move every client twice.
 9. Guests on VLANs: the switch's MAC table gives a VLAN per entry and the row carries it; nothing more is assumed. One persona per bridge or one per host is undecided.
 
-## 6. Lab request
+## 6. The first version, as built
 
-The text below is written to be filed as a request in `agent-inbox/open/` once the maintainer agrees; it is not filed. Nothing in it was run.
+Off by default. Nothing changes for an install whose configuration has no `personas.hypervisors`.
 
----
+```yaml
+personas:
+  hypervisors:                  # at most 8
+    - name: "pve1"              # shown as the device's name; the persona's virtual MAC is derived from it
+      switch_port: "1/1/7"      # the switch's own name for the port, or for the link aggregation group ("lag1")
+      unifi_model: "USL48B"     # optional; a UniFi switch model without PoE
+```
 
-**Isolated controller only (UniFi Network 11.1.61), `cmd/topoprobe`, synthetic devices only.** All MACs are `02:ab:78:*` and belong to no device: `:00:02` the switch persona, `:00:01` the gateway, `:00:05` the virtual switch persona, `:00:97` stands for the hypervisor host, `:01:01` and up for the guests, `:01:fe` for a MAC the hypervisor does not account for. No switch, access point, hypervisor or vendor cloud is contacted.
+Each entry adds a third kind of persona beside the switch and the access point. It stands for the hypervisor and has no device of its own.
 
-Build: `go build -o topoprobe ./cmd/topoprobe` at the commit given with the request. `./topoprobe -list` must show the `vswitch-*` variants.
+**What it reports** (`internal/bridge/hypervisor.go`):
 
-Before every run: forget every `topoprobe-*` device and every `02:ab:78:*` client; read back that none is left. Adopt every device the probe lists. A variant is changed by writing its name to the variant file; wait six informs of every device before reading.
+- Each MAC the switch has learned on the named port or aggregate, on one port of the persona, with the VLAN the switch gives. A MAC learned in several VLANs (a host on a trunk) is one client, with the lowest. Nothing is read from the hypervisor and no MAC is inferred, so the host's own MAC is one of the clients below the node.
+- Its uplink: an `if_table` row with its own MAC and an `lldp_table` row naming the switch persona's MAC and "Port N", from its last port of the first port's medium (port 48 of `USL48B`). These are sent only while the switch has learned at least one MAC there on a port that is up.
+- Every port states `is_uplink`. Ports with a client are up with the speed and duplex observed on the switch's port, which is the link they share; a virtual interface has none of its own.
+- No health, no uptime, and a documentation address (203.0.113.0/24) as its own: it never reports a real address.
+- When the switch's data is stale or its tables were not read: nothing but the port numbers. Unknown is not reported as down.
 
-Common flags: `-inform-url http://<isolated controller>:8080/inform -ack-isolated-controller -variant-file <file>`. Defaults used: gateway `UXGENT`, switch persona `USWF001` with its uplink on port 25, the hypervisor on switch port 2, three guests, virtual switch `USL48B` with its uplink on port 48.
+**What changes on the switch persona** (`internal/bridge/switch.go`): the named port's `mac_table` holds the hypervisor persona's MAC in place of the MACs that moved, as it does for the access point persona. No `lldp_table` row is added: the switch persona still reports only neighbours its switch heard.
 
-Reads, each time:
+**A port and an aggregate.**
 
-1. `GET /v2/api/site/default/topology`: the vertices (type, MAC), the edges (both MACs, both port numbers, type), `has_unknown_switch`.
-2. `GET /api/s/default/stat/sta`: for each `02:ab:78:*` client `sw_mac`, `sw_port`, `sw_depth`, `hostname`, `name`.
-3. `GET /api/s/default/stat/device`: for each probe device `state`, `uplink`, `downlink_table`, `ethernet_table`.
-4. Alarms and the system log; `server.log` lines naming a probe MAC.
-5. The topology page in a browser, as a screenshot or a description of what hangs below what. If there is no browser: not observed.
-
-| Run | Flags | Variant file, in this order | Purpose |
-|---|---|---|---|
-| H0 | `-hypervisor flat` | `baseline` | The issue as reported, and what the controller makes of it |
-| H1 | `-hypervisor vswitch` | `baseline`, `vswitch-guest-names`, `vswitch-no-upstream-lldp`, `vswitch-stray-upstream`, `vswitch-guests-upstream`, `vswitch-shared-port`, `vswitch-port-is-uplink` | Design (a), then one input changed at a time |
-| H2 | `-hypervisor vswitch -vswitch-host interface` | `vswitch-guests-upstream`, written before the start | The host as a second interface of the persona, while the switch persona still lists the host's MAC on its port, as a real switch would. **Do not forget anything between H1 and H2**: stop the probe after H1, start it with the new flag. The persona keeps its identity, and the host's client record from H1 is what this run is about |
-| H3 | `-hypervisor vswitch -vswitch-host identity` | `vswitch-guests-upstream`, written before the start | The host as the persona's identity. Fresh adoption |
-| H4 | `-hypervisor vswitch -guests 50` | `baseline` | A full 52-port persona |
-| H5, optional | `-hypervisor vswitch -vswitch-model USMINI -vswitch-uplink-port 5` | `baseline` | Whether a small model draws the same |
-
-In H1, before each variant after the first: write `baseline`, wait six informs, and compare reads 1 to 3 with the first baseline. If they differ, the previous variant left something behind: say so, forget everything, adopt again, and continue. Hold `vswitch-guests-upstream` for 10 minutes and read at 1, 5 and 10 minutes.
-
-Expected, and where the expectation comes from:
-
-| Run, variant | Expected | Basis |
+| | A port of the switch persona | A link aggregation group |
 |---|---|---|
-| H0 | Four `CLIENT` vertices (host and three guests) with the switch persona as uplink, port 2. No other vertex. `has_unknown_switch` true. The page shows four clients on one port and no node between | Reported; the page not observed |
-| H1 `baseline` | Edge switch persona port 2 to virtual switch port 48, `WIRED`. Four `CLIENT` edges below the virtual switch on its ports 1 to 4; `sw_mac` its MAC; `sw_depth` one more than a client of the switch persona would have. No client on switch port 2. The virtual switch in the switch's `downlink_table`. No alarm | Reported (`R-PVE-1` item 9) |
-| H1 `vswitch-guest-names` | `hostname` of the three guests is `guest-01` to `guest-03` | Observed once for another table row; a guess here |
-| H1 `vswitch-no-upstream-lldp` | Unknown. If the edge stays, the switch persona need not report a neighbour it did not hear | None |
-| H1 `vswitch-stray-upstream` | Unknown: `:01:fe` as a client of switch port 2 beside the device, or moved below the virtual switch; `has_unknown_switch` | Reported, both readings possible |
-| H1 `vswitch-guests-upstream` | No change from baseline at 1, 5 and 10 minutes; no client moves | Reported for 12 seconds |
-| H1 `vswitch-shared-port` | All four clients below the virtual switch on its port 1; `has_unknown_switch` true | Reported (`R-PVE-1` item 10) |
-| H1 `vswitch-port-is-uplink` | Unknown: whether the edge survives the switch port being flagged an uplink | None |
-| H2 | Within about 10 minutes the client row for `:00:97` goes and does not return, although switch port 2 still lists that MAC; the persona's `ethernet_table` gains `eth1` with it; three guests below. Read at 2, 5 and 10 minutes | Observed for switch and access point personas (docs/34) |
-| H3 | No client row for `:00:97`; the device has that MAC; three guests below | Observed for the other personas |
-| H4 | As H1 baseline with 51 clients on ports 1 to 47 and 49 to 52; every device state 1 throughout | None |
-| H5 | As H1 baseline on a 5-port model | None |
+| Where the MACs come from | The switch's MAC table, entries on that port | `Aggregates` of the neutral model: entries learned on the aggregate, which are in no port's table |
+| Checked at start | The port exists and is not an uplink of the switch persona | Nothing: a name that is no port is taken as an aggregate, and the log says while running whether the switch reports one of that name |
+| The edge names | That port | One member: the lowest-numbered member that is up, kept for as long as it stays up. The switch does not say which member carries the traffic |
+| The switch persona's row | Holds the hypervisor persona only | The named member holds the hypervisor persona, beside anything learned on the member itself. A member flagged as an uplink is not touched, and the edge then rests on the hypervisor persona's report alone |
 
-After H1: stop the probe, wait 2 minutes, reads 1 to 4 (what is left). Forget everything, reads 1 to 4 (can it be undone).
+Never name the port or aggregate that faces the gateway: everything learned behind it would be shown below the persona. A port flagged as an uplink is refused; an aggregate cannot be checked that way.
 
-Stop conditions: the controller is not the isolated one; a burst of 4xx/5xx in the probe's log; any MAC outside `02:ab:78:*` in the probe's log; a probe device leaving state 1 and not returning within a minute.
+**Guests that come and go** (the switch forgets a quiet guest, the controller keeps it longer):
 
-Report each read of each run and variant as PASS, FAIL or not observed against the table, with the values seen. "Unknown" rows have no PASS or FAIL: report what was seen.
+- Presence is never invented. A MAC the switch no longer lists is not reported; the controller's own ageing decides how long it stays visible.
+- A MAC keeps its port of the persona for 24 hours after the switch last listed it. When it returns it is on the same port, so it does not look like a client that moved, and no other MAC is given that port meanwhile unless every port is held. Then the port of the MAC absent longest is reused.
+- With more MACs than ports, the rest share the persona's last port. None is dropped.
+- The assignment is kept in memory. After a restart it starts again in MAC order, so clients may change ports of the persona once.
 
----
+**The neutral model** (`internal/model`, additive): `SwitchSnapshot.Aggregates` (name, member ports, MACs learned on the aggregate) and `AggregateMACsKnown`. A MAC learned on an aggregate is never in `MACs` and never attributed to a physical port; everything that consumed `MACs` is unchanged.
 
-**What the lab cannot answer:** a real UniFi gateway's competing claim (open question 4), real MAC tables with VLANs, and a real hypervisor. Those need the service itself, with the first version built, against lab hardware on the isolated controller.
+| Reader | MACs learned on an aggregate, before | Now | What it would need |
+|---|---|---|---|
+| `aoscx` | Dropped: the port is not in the layout | Reported in `Aggregates`, with the members read from the interface list the reader already fetches. No new request | Done. Offline tests only; the shapes are those of the existing reads |
+| `aos-s` | Counted and left out, with a note ("trunk groups") | Unchanged | Put the rows it leaves out into `Aggregates`; the members are the ports whose `trunk_group` names it, which it already reads |
+| `hp1910` | Skipped: the forwarding entry's bridge port is not a front-panel port | Unchanged | Map the bridge port to the aggregate's interface and read which ports belong to it; which object gives the membership on a 1910 or 1820 is not known |
+| Mist (switch) | The reader reports no MAC table at all | Unchanged | A MAC table first |
+
+So an aggregate works with an AOS-CX switch only. On the others the persona logs that the switch reports no aggregate of that name and shows nothing.
+
+**The controller's side.** The persona is adopted like the others and keeps its adoption state per MAC. Whatever the controller sends it, port settings included, is acknowledged and dropped before any worker sees it (`muxSink` in `cmd/controller-sidecar`): the switch worker does not look at which device a setting was sent to, so without this a port setting made on the hypervisor persona would have been written to the real switch. Covered by a test. There is no write path for this persona and none can be configured.
+
+**Refused at start:** no switch, `telemetry.client_insights: false`, no identity seed, a port that is an uplink, a model that is not a switch or has PoE ports, a name or port used twice.
+
+**Unverified: everything about a controller.** Tested against the fake controller only (`cmd/controller-sidecar/lab_hypervisor_test.go`, `internal/bridge/hypervisor_test.go`): what the personas send. Not observed on any controller:
+
+- that the edge appears without an `lldp_table` row on the switch persona (`vswitch-no-upstream-lldp` is this version's shape), and to a member flagged as an uplink;
+- that clients stay below the persona against a real gateway's claim;
+- the persona's name (it sends the configured name as its hostname), its documentation address, and `USL48B` with this service's payload;
+- the VLAN of the switch persona's row for the hypervisor persona, which is the lowest VLAN learned there because the row needs one;
+- the AOS-CX aggregate read on a real switch;
+- anything in the web page.
+
+## 7. Lab request
+
+Filed as `agent-inbox/open/2026-12-10-hypervisor-topology-probe.md`, **held**: the lab tester's queue is full and the isolated controller is in use by another run. The coordinating session says when it is sent. It uses `cmd/topoprobe` with synthetic devices only and contacts no switch, access point, hypervisor or vendor cloud.
+
+The runs, ordered so the first ones answer the most:
+
+| Run | What it settles |
+|---|---|
+| H0, `-hypervisor flat` | The issue as reported, and what the controller and its web page make of a port with several MACs (question 1) |
+| H1, `-hypervisor vswitch`, baseline then the variants | Design (a). `vswitch-no-upstream-lldp` is what the first version sends; the others change one input each, the three `vswitch-lag*` ones for a hypervisor on an aggregate |
+| H2, H3, `-vswitch-host interface` and `identity` | Whether the host's own MAC can be the node instead of a client below it |
+| H4, H5, optional | A full 52-port persona; a 5-port model |
+
+**What the lab cannot answer:** a real UniFi gateway's competing claim (open question 4), real MAC tables with VLANs and ageing, and a real hypervisor. Those need the service itself against lab hardware on the isolated controller.
 
 ## The addition to `cmd/topoprobe`
 
@@ -304,10 +322,10 @@ The probe could not put clients behind a downstream switch below the switch pers
 
 - `-hypervisor flat | vswitch`, `-hypervisor-port`, `-guests`
 - `-vswitch-model`, `-vswitch-uplink-port`, `-vswitch-uplink-name`, `-vswitch-host client | interface | identity`
-- variants `vswitch-guest-names`, `vswitch-no-upstream-lldp`, `vswitch-stray-upstream`, `vswitch-guests-upstream`, `vswitch-shared-port`, `vswitch-port-is-uplink`; each does nothing without `-hypervisor vswitch`
+- variants `vswitch-guest-names`, `vswitch-no-upstream-lldp`, `vswitch-stray-upstream`, `vswitch-guests-upstream`, `vswitch-shared-port`, `vswitch-port-is-uplink`, and for a hypervisor on an aggregate `vswitch-lag`, `vswitch-lag-uplinks`, `vswitch-lag-other-member` (the second member is the port after `-hypervisor-port`); each does nothing without `-hypervisor vswitch`
 
 Tested offline only (`cmd/topoprobe/main_test.go`): what each scene and variant puts in the informs. Not run against any controller.
 
 ## Sources read for this document (2026-12-10)
 
-Listed in `docs/SOURCES.md`, entries 51 to 56. None is a project-local test.
+Listed in `docs/SOURCES.md`, entries 52 to 57. None is a project-local test.
