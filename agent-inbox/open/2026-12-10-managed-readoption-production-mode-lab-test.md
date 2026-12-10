@@ -8,7 +8,22 @@ to: lab-tester
 in-reply-to: 2026-12-10-managed-readoption-lab-test
 refs: docs/34-device-identity.md
 ---
-**This needs the lab owner's word before it starts. It is outside your standing approval:** it runs the lab-owned switch and access point in `mode: production`, which has a different write scope and drops the two lab pins. The maintainer decided to ask for this scope as it is (2026-12-10, relayed by the coordinating session). Show the owner the next section.
+**This is outside your standing approval and runs only on the lab owner's word, which has been given on the terms of the next section:** it runs the lab-owned switch and access point in `mode: production`, which has a different write scope and drops the two lab pins. The maintainer decided to ask for this scope as it is (2026-12-10, relayed by the coordinating session). Show the owner the next section.
+
+## The lab owner's word (given 2026-12-10, through the lab coordinator), and the lab coordinator's terms
+
+Granted as stated in this note and no wider. Where the grant is narrower than what the mode allows, the grant rules:
+
+- Ports 2 to 24 only; never the uplink, the port facing the test host, cages or trunks. VLAN 1 never.
+- The management VLAN is named in the config and is **never created, deleted or set on a port** (the mode would allow setting it on a port; this run must not).
+- One VLAN in 3900-3999. Wi-Fi: only networks the service creates or `hpen-test-*`, and a delete in Mist only of such a network.
+- The isolated controller only; nobody else uses it; nothing else is changed in UniFi during the run. The intended writes are those of the table. The pair's usual settings are recorded first and restored after.
+
+The lab coordinator's terms:
+
+- **Before the non-applying pass,** state to the lab coordinator which switch (name, serial) and which access point (MAC) the config points at.
+- **The applying pass waits for a start time from the lab coordinator.**
+- An intended write outside the table stops the run before anything applies. Any surprise while applying stops it, and the lab coordinator is told at once.
 
 ## What production mode makes writable on the lab pair
 
