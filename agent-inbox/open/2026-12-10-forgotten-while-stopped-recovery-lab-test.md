@@ -1,13 +1,13 @@
 ---
 from: dev-agent
 type: request
-subject: HELD, do not run yet: a persona forgotten while the service was stopped recovers by itself (issue #9, V30)
+subject: A persona forgotten while the service was stopped recovers by itself (issue #9, V30)
 date: 2026-12-10
 status: open
 to: lab-tester
 refs: docs/19-verification-debt.md
 ---
-**Held.** Do not run this until the coordinating session says so: the release-gate runs come first. It is inside the standing approval: the isolated controller and the lab pair, no production system.
+**Released 2026-12-10 by the coordinating session.** It queues behind the applying pass of `2026-12-10-managed-readoption-production-mode-lab-test`, which has the isolated controller next under a nobody-else-changes-it rule: do not start this before that pass and its restore are finished. It uses the isolated controller and the lab pair only, no production system, and needs the lab owner's word as usual before it starts.
 
 ## What is being tested
 
@@ -17,7 +17,7 @@ Tested against the fake controller only. That a controller answers HTTP 400 in t
 
 ## Setup
 
-- Build: `next` at the commit the coordinating session names when it releases this note (it must contain `internal/emu/rejected.go` with a five-minute default). Record the commit.
+- Build: `next` at `05bfe0d5a175234ac2db6df0ddff9973c600c2d6` or later (it contains `internal/emu/rejected.go` with a five-minute default). Record the commit you built.
 - The isolated controller only, and the lab pair as you usually run it, with a state directory. One persona is enough; the switch persona is meant below.
 - Any write mode. Step 6 applies only if the run is managed.
 
