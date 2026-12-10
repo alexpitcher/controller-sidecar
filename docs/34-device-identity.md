@@ -114,9 +114,9 @@ Consequences to know:
 - The first start of this version on an existing managed install finds no record and takes a new baseline. Changes made in UniFi while the service was stopped for the upgrade are not applied; make them again.
 - After a re-adoption the controller and the device disagree until the operator puts the settings back in UniFi. Each one put back is a change, and is written if it is within the write scope. One that already matches the device is written again with the same value.
 - On a new baseline the access point worker still brings a handed-over network that UniFi holds to Mist (`lab_ap_intent.go:328`): for a network that already exists this sets the values UniFi holds. That is its behaviour at any first start and is unchanged.
-- A lab-owned switch or access point (`lab_owned`) is made to mirror the controller at each start by design; that is unchanged, and is why a lab run on lab-owned gear does not exercise exactly the production path. The unit tests do (`adoption_binding_test.go`).
+- A lab-owned switch or access point (`lab_owned`) mirrors the controller by design: there a new baseline is **applied**, not only recorded. So on lab-owned gear a re-adoption writes the controller's defaults for a new device onto it (seen: PoE turned on on a port, docs/11, 2026-12-10), and the log line says so. Production installs do not take that path (`lab.go:539`, `lab.go:610`: the reconcile is enabled only for a lab-owned switch or by `lab_owned.ap_reconcile_baseline`).
 
-Assumption to check in the lab: that the controller issues a different key when the same MAC is adopted again.
+Seen in the lab (docs/11, 2026-12-10): the controller issues a different key when the same MAC is adopted again; the remembered state is dropped and nothing is removed from the device. **Not seen on any device: the production path**, where the new baseline is only recorded. The lab pair is lab-owned and cannot show it as configured; the unit tests cover it (`adoption_binding_test.go`).
 
 ## Migration and rollback for way A (outline, not built)
 

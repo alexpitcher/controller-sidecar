@@ -194,7 +194,11 @@ func (w *apWorker) sameAdoption() bool {
 		if w.path != "" {
 			os.Remove(w.path)
 		}
-		w.logf(newAdoptionNotice, "access point")
+		if w.reconcile {
+			w.logf(newAdoptionNoticeLabOwned, "access point")
+		} else {
+			w.logf(newAdoptionNotice, "access point")
+		}
 	}
 	return true
 }
