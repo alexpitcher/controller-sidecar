@@ -412,3 +412,41 @@ func TestDevicePollSeconds(t *testing.T) {
 		}
 	}
 }
+
+func TestHypervisorPersonas(t *testing.T) {
+	validLab := exampleBytes(t)
+	with := func(block string) string {
+		if !strings.Contains(validLab, "\npersonas:\n") {
+			t.Fatal("the test config has no personas block")
+		}
+		return strings.Replace(validLab, "\npersonas:\n", "\npersonas:\n  hypervisors:\n"+block, 1)
+	}
+	c, err := Parse([]byte(with("    - {name: \"pve1\", switch_port: \"1/1/7\"}\n    - {name: \"pve 2\", switch_port: \"lag1\", unifi_model: \"USMINI\"}\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := c.Personas.Hypervisors; len(h) != 2 || h[0].Model() != DefaultHypervisorModel || h[1].Model() != "USMINI" {
+		t.Fatalf("%+v", c.Personas.Hypervisors)
+	}
+	if c, err := Parse([]byte(validLab)); err != nil || len(c.Personas.Hypervisors) != 0 {
+		t.Fatalf("off by default: %v", err)
+	}
+	many := ""
+	for i := 0; i <= MaxHypervisors; i++ {
+		many += fmt.Sprintf("    - {name: \"h%d\", switch_port: \"%d\"}\n", i, i+1)
+	}
+	for name, tc := range map[string]struct{ block, want string }{
+		"no name":     {"    - {switch_port: \"7\"}\n", "name"},
+		"bad name":    {"    - {name: \"a/b\", switch_port: \"7\"}\n", "name"},
+		"same name":   {"    - {name: \"pve\", switch_port: \"7\"}\n    - {name: \"PVE\", switch_port: \"8\"}\n", "used twice"},
+		"no port":     {"    - {name: \"pve\"}\n", "switch_port"},
+		"same port":   {"    - {name: \"a\", switch_port: \"7\"}\n    - {name: \"b\", switch_port: \"7\"}\n", "one hypervisor per port"},
+		"bad model":   {"    - {name: \"a\", switch_port: \"7\", unifi_model: \"US 48\"}\n", "unifi_model"},
+		"unknown key": {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n", "host_mac"},
+		"too many":    {many, "at most"},
+	} {
+		if _, err := Parse([]byte(with(tc.block))); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want an error containing %q, got %v", name, tc.want, err)
+		}
+	}
+}

@@ -1,0 +1,299 @@
+package bridge
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alexpitcher/controller-sidecar/internal/model"
+	"github.com/alexpitcher/controller-sidecar/internal/render"
+)
+
+const swID, hvID = "02:00:00:00:00:01", "02:00:00:00:00:02"
+
+func macsOf(rows any) []string {
+	var out []string
+	list, _ := rows.([]map[string]any)
+	for _, r := range list {
+		out = append(out, r["mac"].(string))
+	}
+	return out
+}
+
+func hvPorts(n int) []HypervisorPort {
+	var p []HypervisorPort
+	for i := 1; i <= n; i++ {
+		p = append(p, HypervisorPort{Idx: i, Name: "Port " + string(rune('0'+i))})
+	}
+	return p
+}
+
+func guest(n string) string { return "02:00:00:00:01:" + n }
+
+func testMap() *render.PortMap {
+	return &render.PortMap{Ports: []render.PortMapEntry{
+		{Native: "1/1/6", Idx: 6}, {Native: "1/1/7", Idx: 7}, {Native: "1/1/25", Idx: 25}, {Native: "1/1/26", Idx: 26},
+	}}
+}
+
+// swRows is what render gives the switch persona: access ports carry the MAC
+// table of the snapshot.
+func swRows(snap model.SwitchSnapshot) []map[string]any {
+	rows := []map[string]any{
+		{"port_idx": 6, "up": true, "speed": 1000, "mac_table": []map[string]any{}},
+		{"port_idx": 7, "up": true, "speed": 2500, "full_duplex": true, "mac_table": []map[string]any{}},
+		{"port_idx": 25, "up": true, "speed": 25000, "mac_table": []map[string]any{}},
+		{"port_idx": 26, "up": true, "speed": 25000, "mac_table": []map[string]any{}},
+	}
+	for _, m := range snap.MACs {
+		for _, e := range testMap().Ports {
+			if e.Native == m.Port {
+				r := rowOf(rows, e.Idx)
+				r["mac_table"] = append(r["mac_table"].([]map[string]any), map[string]any{"mac": m.MAC, "vlan": m.VLAN, "static": m.Static})
+			}
+		}
+	}
+	return rows
+}
+
+func onPort7(macs ...string) model.SwitchSnapshot {
+	s := model.SwitchSnapshot{MACsKnown: true, MACs: []model.MACEntry{{Port: "1/1/6", MAC: "02:00:00:00:09:09", VLAN: 1}}}
+	for i, m := range macs {
+		s.MACs = append(s.MACs, model.MACEntry{Port: "1/1/7", MAC: m, VLAN: 30 - 10*(i%2)})
+	}
+	return s
+}
+
+func total(tel []map[string]any) (n int) {
+	for _, r := range tel {
+		n += len(macsOf(r["mac_table"]))
+	}
+	return n
+}
+
+func TestHypervisorTakesWhatTheSwitchLearnedOnItsPort(t *testing.T) {
+	var said []string
+	link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7", OnChange: func(s string) { said = append(said, s) }}
+	h := &Hypervisor{Link: link, Name: "pve1", IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+	now := time.Unix(1_700_000_000, 0)
+
+	// Before the switch has reported: unknown, not down, and no uplink claimed.
+	tel := h.Telemetry(now)
+	if _, has := rowOf(tel.Ports, 1)["up"]; has || len(tel.LLDP) != 0 || tel.Extra != nil {
+		t.Fatalf("nothing is known yet: %+v", tel)
+	}
+
+	snap := onPort7(guest("0b"), guest("0a"))
+	snap.MACs = append(snap.MACs, model.MACEntry{Port: "1/1/7", MAC: guest("0a"), VLAN: 5}) // one MAC in two VLANs
+	rows := swRows(snap)
+	link.take(rows, snap, testMap())
+	// The switch port now holds the persona only; other ports are untouched.
+	if got := rowOf(rows, 7)["mac_table"].([]map[string]any); len(got) != 1 || got[0]["mac"] != hvID || got[0]["vlan"] != 5 {
+		t.Fatalf("switch port 7: %v", got)
+	}
+	if got := macsOf(rowOf(rows, 6)["mac_table"]); !reflect.DeepEqual(got, []string{"02:00:00:00:09:09"}) {
+		t.Fatalf("switch port 6: %v", got)
+	}
+	tel = h.Telemetry(now)
+	p1, p2, up := rowOf(tel.Ports, 1), rowOf(tel.Ports, 2), rowOf(tel.Ports, 5)
+	if !reflect.DeepEqual(macsOf(p1["mac_table"]), []string{guest("0a")}) || !reflect.DeepEqual(macsOf(p2["mac_table"]), []string{guest("0b")}) {
+		t.Fatalf("one MAC per port, in MAC order, a MAC in two VLANs once: %v %v", p1, p2)
+	}
+	if p1["mac_table"].([]map[string]any)[0]["vlan"] != 5 || p1["speed"] != 2500 || p1["up"] != true {
+		t.Fatalf("the entry is carried as learned, on the switch port's observed link: %v", p1)
+	}
+	if up["is_uplink"] != true || up["up"] != true || up["mac_table"] != nil || p1["is_uplink"] != false {
+		t.Fatalf("uplink port: %v", up)
+	}
+	if rowOf(tel.Ports, 3)["up"] != false {
+		t.Fatal("a port with no MAC is down")
+	}
+	l := tel.LLDP[0]
+	if l["chassis_id"] != swID || l["port_id"] != "Port 7" || l["local_port_idx"] != 5 || l["local_port_name"] != "Port 5" {
+		t.Fatalf("lldp row: %v", l)
+	}
+	eth := tel.Extra["if_table"].([]map[string]any)
+	if len(eth) != 1 || eth[0]["mac"] != hvID || eth[0]["ip"] != "203.0.113.9" || tel.IP != "203.0.113.9" || tel.Hostname != "pve1" {
+		t.Fatalf("if_table: %v", eth)
+	}
+	if s := tel.System; s == nil || s.CPUPct != nil || s.MemPct != nil || s.UptimeSec != nil {
+		t.Fatal("a persona with no device reports no health")
+	}
+	if len(said) != 1 || !strings.Contains(said[0], "attached to switch persona port 7 with 2") {
+		t.Fatalf("status: %v", said)
+	}
+
+	// Ageing: a MAC the switch no longer lists is not reported, and comes back
+	// on the port it had; meanwhile a new MAC does not take that port.
+	step := func(d time.Duration, macs ...string) []map[string]any {
+		now = now.Add(d)
+		s := onPort7(macs...)
+		link.take(swRows(s), s, testMap())
+		return h.Telemetry(now).Ports
+	}
+	ports := step(time.Minute, guest("0b"), guest("01"))
+	if total(ports) != 2 || len(macsOf(rowOf(ports, 1)["mac_table"])) != 0 || rowOf(ports, 1)["up"] != false {
+		t.Fatalf("an aged-out MAC is not reported, and its port is not given away: %v", ports)
+	}
+	if got := macsOf(rowOf(ports, 3)["mac_table"]); !reflect.DeepEqual(got, []string{guest("01")}) {
+		t.Fatalf("the new MAC takes a port nobody holds: %v", ports)
+	}
+	ports = step(time.Minute, guest("0b"), guest("01"), guest("0a"))
+	if got := macsOf(rowOf(ports, 1)["mac_table"]); !reflect.DeepEqual(got, []string{guest("0a")}) || !reflect.DeepEqual(macsOf(rowOf(ports, 2)["mac_table"]), []string{guest("0b")}) {
+		t.Fatalf("a returning MAC must be where it was: %v", ports)
+	}
+	// With no port left, the port of the MAC absent longest is taken.
+	ports = step(time.Minute, guest("0b"), guest("01"), guest("02")) // 0a absent, holds port 1; 02 takes port 4
+	ports = step(time.Minute, guest("0b"), guest("02"), guest("03")) // 01 absent too; 03 takes 0a's port 1
+	if got := macsOf(rowOf(ports, 1)["mac_table"]); !reflect.DeepEqual(got, []string{guest("03")}) || total(ports) != 3 {
+		t.Fatalf("the longest-absent MAC's port is reused: %v", ports)
+	}
+	// After the hold a place is forgotten.
+	ports = step(HypervisorHold+time.Minute, guest("04"))
+	if got := macsOf(rowOf(ports, 1)["mac_table"]); !reflect.DeepEqual(got, []string{guest("04")}) {
+		t.Fatalf("places are forgotten after the hold: %v", ports)
+	}
+
+	// More MACs than ports: the rest share the last port, none is dropped.
+	ports = step(time.Minute, guest("04"), guest("11"), guest("12"), guest("13"), guest("14"), guest("15"))
+	if total(ports) != 6 || len(macsOf(rowOf(ports, 4)["mac_table"])) != 3 || rowOf(ports, 5)["mac_table"] != nil {
+		t.Fatalf("six MACs on four ports, none on the uplink: %v", ports)
+	}
+}
+
+// The home case: the hypervisor is on a link aggregation group. Its MACs are
+// in no port's table; the edge names one member port.
+func TestHypervisorOnAnAggregate(t *testing.T) {
+	agg := func(macs ...string) model.SwitchSnapshot {
+		s := model.SwitchSnapshot{MACsKnown: true, AggregateMACsKnown: true,
+			Aggregates: []model.Aggregate{{Name: "lag1", Members: []string{"1/1/25", "1/1/26"}}}}
+		for _, m := range macs {
+			s.Aggregates[0].MACs = append(s.Aggregates[0].MACs, model.MACEntry{Port: "lag1", MAC: m, VLAN: 20})
+		}
+		return s
+	}
+	link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "lag1"}
+	h := &Hypervisor{Link: link, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+	edge := func(rows []map[string]any, snap model.SwitchSnapshot) string {
+		link.take(rows, snap, testMap())
+		tel := h.Telemetry(time.Unix(1_700_000_000, 0))
+		if len(tel.LLDP) == 0 {
+			return ""
+		}
+		return tel.LLDP[0]["port_id"].(string)
+	}
+
+	snap := agg(guest("01"), guest("02"))
+	rows := swRows(snap)
+	if got := edge(rows, snap); got != "Port 25" {
+		t.Fatalf("the lowest member that is up: %q", got)
+	}
+	if got := macsOf(rowOf(rows, 25)["mac_table"]); !reflect.DeepEqual(got, []string{hvID}) || len(macsOf(rowOf(rows, 26)["mac_table"])) != 0 {
+		t.Fatalf("only the named member holds the persona: %v", rows)
+	}
+	if tel := h.Telemetry(time.Unix(1_700_000_000, 0)); total(tel.Ports) != 2 || rowOf(tel.Ports, 1)["speed"] != 25000 {
+		t.Fatalf("the aggregate's MACs are below the persona: %v", tel.Ports)
+	}
+
+	// The named member goes down: the edge moves to the other, and stays
+	// there when the first returns (no flapping back).
+	rows = swRows(snap)
+	rowOf(rows, 25)["up"] = false
+	if got := edge(rows, snap); got != "Port 26" {
+		t.Fatalf("the member that is up: %q", got)
+	}
+	if got := edge(swRows(snap), snap); got != "Port 26" {
+		t.Fatalf("the edge stays on a member that is still up: %q", got)
+	}
+
+	// Members flagged as uplinks (the home switch): the uplink rows are not
+	// touched, and the persona still reports its edge and its clients.
+	rows = swRows(snap)
+	for _, i := range []int{25, 26} {
+		r := rowOf(rows, i)
+		r["is_uplink"] = true
+		delete(r, "mac_table")
+	}
+	if got := edge(rows, snap); got != "Port 26" {
+		t.Fatalf("edge to an uplink-flagged member: %q", got)
+	}
+	if _, has := rowOf(rows, 26)["mac_table"]; has {
+		t.Fatal("an uplink row never gains a MAC table")
+	}
+
+	// What is not known is not shown.
+	for name, mut := range map[string]func(s *model.SwitchSnapshot, rows []map[string]any){
+		"aggregate MACs not read": func(s *model.SwitchSnapshot, _ []map[string]any) { s.AggregateMACsKnown = false },
+		"no such aggregate":       func(s *model.SwitchSnapshot, _ []map[string]any) { s.Aggregates[0].Name = "lag2" },
+		"members not read":        func(s *model.SwitchSnapshot, _ []map[string]any) { s.Aggregates[0].Members = nil },
+		"no member up": func(_ *model.SwitchSnapshot, rows []map[string]any) {
+			rowOf(rows, 25)["up"], rowOf(rows, 26)["up"] = false, false
+		},
+		"nothing learned": func(s *model.SwitchSnapshot, _ []map[string]any) { s.Aggregates[0].MACs = nil },
+	} {
+		s := agg(guest("01"))
+		rows := swRows(s)
+		mut(&s, rows)
+		if got := edge(rows, s); got != "" || total(h.Telemetry(time.Time{}).Ports) != 0 {
+			t.Errorf("%s: nothing may be claimed (edge %q)", name, got)
+		}
+		for _, i := range []int{25, 26} {
+			if len(macsOf(rowOf(rows, i)["mac_table"])) != 0 {
+				t.Errorf("%s: the switch rows must be left alone", name)
+			}
+		}
+	}
+}
+
+// What cannot be moved is left exactly as the switch rendered it, and the
+// persona then claims no uplink and no client.
+func TestHypervisorLeavesWhatItCannotPlace(t *testing.T) {
+	cases := map[string]struct {
+		mut   func(s *model.SwitchSnapshot, row map[string]any)
+		known bool
+	}{
+		"uplink":          {func(_ *model.SwitchSnapshot, r map[string]any) { r["is_uplink"] = true }, false},
+		"table not read":  {func(s *model.SwitchSnapshot, _ map[string]any) { s.MACsKnown = false }, false},
+		"state unknown":   {func(_ *model.SwitchSnapshot, r map[string]any) { delete(r, "up") }, false},
+		"down":            {func(_ *model.SwitchSnapshot, r map[string]any) { r["up"] = false }, true},
+		"nothing learned": {func(s *model.SwitchSnapshot, _ map[string]any) { s.MACs = s.MACs[:1] }, true},
+	}
+	for name, tc := range cases {
+		link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7"}
+		h := &Hypervisor{Link: link, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+		first := onPort7(guest("09"))
+		link.take(swRows(first), first, testMap()) // a state to be replaced
+		snap := onPort7(guest("01"))
+		rows := swRows(snap)
+		tc.mut(&snap, rowOf(rows, 7))
+		before := map[string]any{}
+		for k, v := range rowOf(rows, 7) {
+			before[k] = v
+		}
+		link.take(rows, snap, testMap())
+		if !reflect.DeepEqual(rowOf(rows, 7), before) {
+			t.Errorf("%s: the switch row was changed: %v", name, rowOf(rows, 7))
+		}
+		tel := h.Telemetry(time.Time{})
+		if len(tel.LLDP) != 0 || tel.Extra != nil || total(tel.Ports) != 0 {
+			t.Errorf("%s: no uplink and no client may be claimed", name)
+		}
+		for _, r := range tel.Ports {
+			if _, has := r["up"]; has != tc.known {
+				t.Errorf("%s: port state known=%v: %v", name, tc.known, r)
+			}
+		}
+	}
+}
+
+// A stale switch makes the hypervisor persona unknown too, through the bridge.
+func TestSwitchBridgeFeedsAndClearsTheDownlink(t *testing.T) {
+	link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7"}
+	link.set(downlinkState{known: true, port: 7, clients: []map[string]any{{"mac": guest("01")}}}, "")
+	s := &Switch{Snapshot: func() model.SwitchSnapshot { return model.SwitchSnapshot{} }, Map: testMap(), MaxAge: time.Minute, Downlinks: []*Downlink{link}}
+	s.Telemetry(time.Now())
+	if st := link.get(); st.known || len(st.clients) != 0 {
+		t.Fatalf("a stale switch knows nothing about the hypervisor's port: %+v", st)
+	}
+}

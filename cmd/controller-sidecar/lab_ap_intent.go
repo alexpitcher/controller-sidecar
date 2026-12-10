@@ -1050,15 +1050,32 @@ type muxSink struct {
 	sw    *intentWorker
 	ap    *apWorker
 	apMAC string // normalised virtual MAC of the AP persona
+	// passive holds the personas that stand for no device (hypervisor personas,
+	// issue #5). Whatever the controller sends to one is dropped here, before
+	// any worker: the switch worker does not look at which device a setting
+	// was sent to, so without this a port setting made on a hypervisor persona
+	// would be written to the real switch.
+	passive map[string]bool
+}
+
+func (m *muxSink) isPassive(mac string) bool {
+	n, ok := model.NormalizeMAC(mac)
+	return ok && m.passive[n]
 }
 
 func (m *muxSink) Setstate(mac string, body []byte) {
+	if m.isPassive(mac) {
+		return
+	}
 	if m.sw != nil {
 		m.sw.Setstate(mac, body)
 	}
 }
 
 func (m *muxSink) SystemCfg(mac, text string) {
+	if m.isPassive(mac) {
+		return
+	}
 	if n, ok := model.NormalizeMAC(mac); ok && n == m.apMAC {
 		if m.ap != nil {
 			m.ap.enqueue(text)
@@ -1079,6 +1096,9 @@ func (m *muxSink) Setparam(mac string, ledEnabled *bool, blockedSta *string) {
 }
 
 func (m *muxSink) Command(mac, name string, body []byte) {
+	if m.isPassive(mac) {
+		return
+	}
 	if n, ok := model.NormalizeMAC(mac); ok && n == m.apMAC {
 		if m.ap != nil {
 			switch name {

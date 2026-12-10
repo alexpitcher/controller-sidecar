@@ -178,6 +178,24 @@ type SwitchSnapshot struct {
 	MACsKnown      bool       `json:"macs_known,omitempty"`
 	Neighbors      []Neighbor `json:"neighbors,omitempty"`
 	NeighborsKnown bool       `json:"neighbors_known,omitempty"`
+
+	// Aggregates are the switch's link aggregation groups and the addresses
+	// learned on them. A switch reports such an address with the aggregate as
+	// its port, not a member port, so it is in no entry of MACs and is never
+	// attributed to a physical port. AggregateMACsKnown separates "none
+	// learned" from "not read", as MACsKnown does. A reader that does not read
+	// aggregates leaves both empty.
+	Aggregates         []Aggregate `json:"aggregates,omitempty"`
+	AggregateMACsKnown bool        `json:"aggregate_macs_known,omitempty"`
+}
+
+// Aggregate is one link aggregation group, by the switch's own name for it.
+type Aggregate struct {
+	Name string `json:"name"`
+	// Members are the native names of its member ports; nil = not read.
+	Members []string `json:"members,omitempty"`
+	// MACs are the addresses learned on the aggregate; each entry's Port is Name.
+	MACs []MACEntry `json:"macs,omitempty"`
 }
 
 // MACEntry is one learned address on one port (native port name).

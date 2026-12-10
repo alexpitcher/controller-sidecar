@@ -155,6 +155,7 @@ type labPlan struct {
 	session  *aoscx.Session              // live AOS-CX; nil when replaying
 	reader   connector.SwitchReader      // a registered connector other than AOS-CX / Mist; read-only
 	ap       *apPlan                     // nil unless -with-ap
+	hv       []*hvPlan                   // personas.hypervisors: read-only personas below switch ports
 	// mist is the shared read-only Mist client (switch source and/or live AP):
 	// one client, so one request budget.
 	mist       *mistSource
@@ -373,6 +374,18 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 	} else if o.APIP != "" || o.APMAC != "" || o.MistFixtureDir != "" || o.LiveMist || o.LiveAP != "" || o.NoVAP {
 		return nil, errors.New("AP flags given without -with-ap")
 	}
+	taken := map[string]string{}
+	if n, ok := model.NormalizeMAC(mac); ok {
+		taken[n] = "switch"
+	}
+	if plan.ap != nil {
+		if n, ok := model.NormalizeMAC(plan.ap.mac); ok {
+			taken[n] = "access point"
+		}
+	}
+	if plan.hv, err = planHypervisors(cfg, o.SeedFile, plan.pm, taken); err != nil {
+		return nil, err
+	}
 	if o.LiveAOSCX {
 		if plan.session == nil {
 			sess, err := newAOSCXSession(cfg)
@@ -398,8 +411,9 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 	// static file has no real age. This is synthetic by construction and the
 	// startup banner says so.
 	var clients struct {
-		MACs      []model.MACEntry `json:"macs"`
-		Neighbors []model.Neighbor `json:"neighbors"`
+		MACs       []model.MACEntry  `json:"macs"`
+		Neighbors  []model.Neighbor  `json:"neighbors"`
+		Aggregates []model.Aggregate `json:"aggregates"` // optional: link aggregation groups, their members and learned MACs
 	}
 	if o.ClientsFixture != "" {
 		cb, err := os.ReadFile(o.ClientsFixture)
@@ -414,6 +428,7 @@ func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan
 		snap := aoscx.Normalize(raw, plan.layout, "fixture-replay:"+o.FixturePath, "synthetic fixture replayed as live", time.Now()).Snapshot
 		if o.ClientsFixture != "" {
 			snap.MACs, snap.MACsKnown, snap.Neighbors, snap.NeighborsKnown = clients.MACs, true, clients.Neighbors, true
+			snap.Aggregates, snap.AggregateMACsKnown = clients.Aggregates, true
 		}
 		return snap
 	}
@@ -619,7 +634,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		if plan.ap != nil {
 			apMAC, _ = model.NormalizeMAC(plan.ap.mac)
 		}
-		opts = append(opts, emu.WithSetstateSink(&muxSink{sw: iw, ap: aw, apMAC: apMAC}))
+		opts = append(opts, emu.WithSetstateSink(&muxSink{sw: iw, ap: aw, apMAC: apMAC, passive: passiveMACs(plan.hv)}))
 	}
 	var capRec *capture.Recorder
 	roles := map[string]string{}
@@ -634,6 +649,11 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		if plan.ap != nil {
 			if m, ok := model.NormalizeMAC(plan.ap.mac); ok {
 				roles[m] = "ap"
+			}
+		}
+		for _, hp := range plan.hv {
+			if m, ok := model.NormalizeMAC(hp.mac); ok {
+				roles[m] = hp.role
 			}
 		}
 		if capRec, err = capture.NewRecorder(o.CaptureDir, san, roles); err != nil {
@@ -754,8 +774,12 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		plan.ap.peer = peer
 	}
 	if !plan.noSwitch {
+		downlinks, err := attachHypervisors(e, reg, plan.hv, plan.mac, out)
+		if err != nil {
+			return err
+		}
 		tel := &bridge.Switch{
-			Peer: peer, MAC: plan.mac, IP: o.IP,
+			Peer: peer, Downlinks: downlinks, MAC: plan.mac, IP: o.IP,
 			Gate: swGate, IdentityDevice: swGate != nil && swIdentityDevice(plan.cfg),
 			ChassisIface: plan.cfg.Telemetry.UplinkChassisMAC,
 			Snapshot:     snapshot, Map: plan.pm, MaxAge: swMaxAge,
@@ -889,6 +913,10 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	if plan.ap != nil {
 		rep.add("ap", plan.ap.modelID)
 		macOf["ap"] = plan.ap.mac
+	}
+	for _, hp := range plan.hv {
+		rep.add(hp.role, hp.modelID)
+		macOf[hp.role] = hp.mac
 	}
 	sampleAll := func() {
 		now := time.Now()

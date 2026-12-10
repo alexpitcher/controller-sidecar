@@ -41,7 +41,11 @@ const (
 
 // ClientInsight is what FetchClients returns.
 type ClientInsight struct {
-	MACs      []model.MACEntry
+	MACs []model.MACEntry
+	// LAGMACs are the addresses the switch learned on a LAG interface: Port is
+	// the LAG's name ("lag1"). They belong to no layout port and are never
+	// placed on one; complete exactly when MACs is (MACsRead).
+	LAGMACs   []model.MACEntry
 	Neighbors []model.Neighbor
 	// MACsRead / NeighborsRead: the table was read COMPLETELY. False means not
 	// read (never an empty table).
@@ -203,21 +207,37 @@ func (s *Session) FetchClients(ctx context.Context, layout []PortSpec) (ClientIn
 				continue
 			}
 			port := portFromRef(e.Port)
-			if port == "" || !inLayout[port] {
-				continue // learned behind a LAG or an interface outside the layout: not placed on a persona port
+			onLAG := strings.HasPrefix(port, lagPrefix) && !inLayout[port]
+			if port == "" || (!inLayout[port] && !onLAG) {
+				continue // learned on an interface outside the layout: not placed on a persona port
 			}
-			if len(ci.MACs) >= maxMACRows {
+			if len(ci.MACs)+len(ci.LAGMACs) >= maxMACRows {
 				macsOK = false
 				ci.Partial = append(ci.Partial, "MAC table larger than the read limit, truncated")
 				break
 			}
-			ci.MACs = append(ci.MACs, model.MACEntry{Port: port, MAC: mac, VLAN: vlanFromRef(e.VLAN, id), Static: e.From != "" && e.From != "dynamic"})
+			entry := model.MACEntry{Port: port, MAC: mac, VLAN: vlanFromRef(e.VLAN, id), Static: e.From != "" && e.From != "dynamic"}
+			if onLAG {
+				ci.LAGMACs = append(ci.LAGMACs, entry) // kept apart: never placed on a member port
+				continue
+			}
+			ci.MACs = append(ci.MACs, entry)
 		}
 	}
 	ci.MACsRead = macsOK
 	if !macsOK {
-		ci.MACs = nil // incomplete is "not read", never a partial table presented as complete
+		ci.MACs, ci.LAGMACs = nil, nil // incomplete is "not read", never a partial table presented as complete
 	}
+	sort.Slice(ci.LAGMACs, func(i, j int) bool {
+		a, b := ci.LAGMACs[i], ci.LAGMACs[j]
+		if a.Port != b.Port {
+			return a.Port < b.Port
+		}
+		if a.MAC != b.MAC {
+			return a.MAC < b.MAC
+		}
+		return a.VLAN < b.VLAN
+	})
 	sort.Slice(ci.MACs, func(i, j int) bool {
 		a, b := ci.MACs[i], ci.MACs[j]
 		if a.Port != b.Port {
@@ -301,6 +321,24 @@ func (c ClientInsight) Apply(snap *model.SwitchSnapshot) {
 	if c.MACsRead {
 		snap.MACs = c.MACs
 	}
+	snap.AggregateMACsKnown = c.MACsRead
+	for i := range snap.Aggregates {
+		snap.Aggregates[i].MACs = nil
+	}
+	for _, m := range c.LAGMACs {
+		at := -1
+		for i := range snap.Aggregates {
+			if snap.Aggregates[i].Name == m.Port {
+				at = i
+			}
+		}
+		if at < 0 { // a LAG whose members were not read
+			snap.Aggregates = append(snap.Aggregates, model.Aggregate{Name: m.Port})
+			at = len(snap.Aggregates) - 1
+		}
+		snap.Aggregates[at].MACs = append(snap.Aggregates[at].MACs, m)
+	}
+	sortAggregates(snap.Aggregates)
 	if c.NeighborsRead {
 		snap.Neighbors = c.Neighbors
 	}

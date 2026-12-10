@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -67,8 +68,11 @@ type Interface struct {
 	UserConfig      *struct {
 		Admin *string `json:"admin"`
 	} `json:"user_config"`
-	LinkState  string `json:"link_state"`
-	LinkSpeed  *int64 `json:"link_speed"` // bits per second; pointer so absent != 0
+	LinkState string `json:"link_state"`
+	// Interfaces are a LAG interface's members: a list of references, or (real
+	// firmware at depth=2) an object keyed by member name. See FetchPortConfig.
+	Interfaces json.RawMessage `json:"interfaces"`
+	LinkSpeed  *int64          `json:"link_speed"` // bits per second; pointer so absent != 0
 	Statistics *struct {
 		RxBytes *int64 `json:"rx_bytes"`
 		TxBytes *int64 `json:"tx_bytes"`
@@ -219,13 +223,29 @@ func Normalize(raw RawObservation, layout []PortSpec, source, provenance string,
 		snap.Ports = append(snap.Ports, p)
 	}
 	var unmapped []string
-	for name := range raw.Interfaces {
+	for name, in := range raw.Interfaces {
 		if !known[name] {
 			unmapped = append(unmapped, name)
+			// A LAG interface ("lagN") and the ports it is made of, read from
+			// the same reply; addresses learned on it are added by ClientInsight.
+			if strings.HasPrefix(name, lagPrefix) {
+				if m := memberNames(in.Interfaces); len(m) > 0 {
+					sortStrings(m)
+					snap.Aggregates = append(snap.Aggregates, model.Aggregate{Name: name, Members: m})
+				}
+			}
 		}
 	}
 	sortStrings(unmapped)
+	sortAggregates(snap.Aggregates)
 	return Result{Snapshot: snap, Unmapped: unmapped}
+}
+
+// lagPrefix is how AOS-CX names a link aggregation interface ("lag1").
+const lagPrefix = "lag"
+
+func sortAggregates(a []model.Aggregate) {
+	sort.Slice(a, func(i, j int) bool { return a[i].Name < a[j].Name })
 }
 
 // adminUp derives the administrative state. Order: the configured `admin`,

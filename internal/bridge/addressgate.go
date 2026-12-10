@@ -121,7 +121,8 @@ func (g *AddressGate) Status() string {
 
 // HeldAddress is the placeholder a persona reports while its real address is
 // held: a documentation address (RFC 5737) no device can have, different for
-// the switch (192.0.2.0/24) and the access point (198.51.100.0/24), with the
+// the switch (192.0.2.0/24), the access point (198.51.100.0/24) and a
+// hypervisor persona (203.0.113.0/24, which has no real address), with the
 // last octet taken from the persona's MAC so two installs on one controller
 // seldom share one.
 func HeldAddress(role, mac string) string {
@@ -132,6 +133,9 @@ func HeldAddress(role, mac string) string {
 	ip := net.IPv4(192, 0, 2, last)
 	if role == "ap" {
 		ip = net.IPv4(198, 51, 100, last)
+	}
+	if role == "hypervisor" {
+		ip = net.IPv4(203, 0, 113, last)
 	}
 	return ip.String()
 }

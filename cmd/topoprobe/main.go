@@ -114,6 +114,9 @@ var variants = map[string]string{
 	"vswitch-no-upstream-lldp": "the switch persona sends no lldp_table row for the virtual switch: the edge rests on the virtual switch's own report",
 	"vswitch-port-is-uplink":   "the switch persona flags the hypervisor's port as an uplink and sends no mac_table for it",
 	"vswitch-shared-port":      "the virtual switch reports the host and every guest on one port",
+	"vswitch-lag":              "the hypervisor is on a two-member aggregate (the hypervisor's port and the next): both members are up, the first holds the virtual switch, and the switch persona sends no lldp_table row for it (compare with vswitch-no-upstream-lldp)",
+	"vswitch-lag-uplinks":      "as vswitch-lag, with both members flagged as uplinks and no mac_table on either: the edge rests on the virtual switch's own report alone",
+	"vswitch-lag-other-member": "as vswitch-lag, with the edge moved to the second member: it holds the virtual switch, and the virtual switch names it",
 	"vswitch-guest-names":      "the virtual switch's rows for the guests carry a hostname (guest-01, ...); the key is a guess the controller kept once (docs/11, 2026-12-09)",
 	"gw-control":               "POSITIVE CONTROL, not available on a real network: the gateway's lldp_table names the persona's MAC; expect the port number",
 }
@@ -230,6 +233,9 @@ func (p *probe) setHypervisor(mode string, port, guests int, model, host string,
 	if port < 1 || port > p.swPorts || port == p.swPort || (p.withAP && port == apPort) {
 		return fmt.Errorf("-hypervisor-port %d must be a port of the switch persona that is neither its uplink nor the access point's", port)
 	}
+	if mode == "vswitch" && (port+1 > p.swPorts || port+1 == p.swPort || (p.withAP && port+1 == apPort)) {
+		return fmt.Errorf("-hypervisor-port %d: the next port is the second member in the vswitch-lag variants and must be free too", port)
+	}
 	if guests < 1 || guests > maxGuests {
 		return fmt.Errorf("-guests %d must be 1 to %d", guests, maxGuests)
 	}
@@ -266,6 +272,17 @@ func (p *probe) hypervisorPort(v string, r map[string]any) map[string]any {
 		r["mac_table"] = p.behindPort()
 		return nil
 	}
+	if strings.HasPrefix(v, "vswitch-lag") {
+		switch {
+		case v == "vswitch-lag-uplinks":
+			r["is_uplink"] = true
+		case p.edgeMember(v) == p.hvPort:
+			r["mac_table"] = []map[string]any{client(p.vsID())}
+		default:
+			r["mac_table"] = []map[string]any{}
+		}
+		return nil
+	}
 	// As for an access point persona (telemetry.join_ap_to_switch): the port
 	// holds the downstream persona's MAC in place of what is behind it.
 	list := []map[string]any{client(p.vsID())}
@@ -293,12 +310,34 @@ func (p *probe) hypervisorPort(v string, r map[string]any) map[string]any {
 	}
 }
 
+// edgeMember is the switch persona port the virtual switch names as its uplink.
+func (p *probe) edgeMember(v string) int {
+	if v == "vswitch-lag-other-member" {
+		return p.hvPort + 1
+	}
+	return p.hvPort
+}
+
+// secondMember fills the row of the aggregate's second member port.
+func (p *probe) secondMember(v string, r map[string]any) {
+	r["up"], r["speed"], r["full_duplex"] = true, 1000, true
+	switch v {
+	case "vswitch-lag-uplinks":
+		r["is_uplink"] = true
+	case "vswitch-lag-other-member":
+		r["mac_table"] = []map[string]any{client(p.vsID())}
+	default:
+		r["mac_table"] = []map[string]any{}
+	}
+}
+
 // vswitch is the persona standing for the hypervisor's virtual switch. Its
 // uplink is the switch persona's port, declared the way the access point
 // persona declares its own (an if_table row and an lldp_table row). The host,
 // unless it is the persona itself, and the guests are its wired clients.
 func (p *probe) vswitch(time.Time) inform.Telemetry {
 	v := p.variant("vswitch")
+	edge := p.edgeMember(v)
 	var members []map[string]any
 	if p.vsHost == "client" {
 		members = append(members, client(hostMAC))
@@ -352,7 +391,7 @@ func (p *probe) vswitch(time.Time) inform.Telemetry {
 		System: health(),
 		Ports:  ports,
 		LLDP: []map[string]any{{
-			"chassis_id": p.swID(), "chassis_id_subtype": "mac", "port_id": "Port " + strconv.Itoa(p.hvPort),
+			"chassis_id": p.swID(), "chassis_id_subtype": "mac", "port_id": "Port " + strconv.Itoa(edge),
 			"chassis_name": "topoprobe-switch", "local_port_idx": p.vsUplink, "local_port_name": p.vsUplinkNm, "is_wired": true,
 		}},
 		Extra: map[string]any{"if_table": ift},
@@ -509,6 +548,9 @@ func (p *probe) sw(time.Time) inform.Telemetry {
 		}
 		if p.hypervisor != "" && i == p.hvPort {
 			hvRow = p.hypervisorPort(v, r)
+		}
+		if p.hypervisor == "vswitch" && i == p.hvPort+1 && strings.HasPrefix(v, "vswitch-lag") {
+			p.secondMember(v, r)
 		}
 		ports = append(ports, r)
 	}
