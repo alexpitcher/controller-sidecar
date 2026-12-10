@@ -131,6 +131,15 @@ func (f *fakeWSwitch) serve(w http.ResponseWriter, r *http.Request) {
 		reply(f.ports[seg[1]])
 	case len(seg) == 3 && seg[0] == "ports" && seg[2] == "poe" && f.poe[seg[1]] != nil:
 		if r.Method == http.MethodPut {
+			m, _ := in["poe_allocation_method"].(string)
+			if m == "" {
+				m, _ = f.poe[seg[1]]["poe_allocation_method"].(string)
+			}
+			if _, has := in["allocated_power_in_watts"]; has && m != "PPAM_VALUE" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"message":"allocated_power_in_watts can be set only when poe_allocation_method is PPAM_VALUE"}`))
+				return
+			}
 			for k, v := range in {
 				f.poe[seg[1]][k] = v
 			}
@@ -256,7 +265,7 @@ func TestWritesSendOnlyTheDocumentedShapes(t *testing.T) {
 	want := []string{
 		`PUT ports/2 {"id":"2","name":"desk"}`,
 		`PUT ports/2 {"id":"2","is_port_enabled":false}`,
-		`PUT ports/2/poe {"allocated_power_in_watts":17,"is_poe_enabled":false,"poe_allocation_method":"PPAM_USAGE","poe_priority":"PPP_LOW","port_configured_type":"","port_id":"2","pre_standard_detect_enabled":false}`,
+		`PUT ports/2/poe {"is_poe_enabled":false,"poe_allocation_method":"PPAM_USAGE","poe_priority":"PPP_LOW","port_configured_type":"","port_id":"2","pre_standard_detect_enabled":false}`,
 		`POST vlans {"name":"sidecar-test","vlan_id":3900}`,
 		`POST vlans-ports {"vlan_id":3900,"port_id":"2","port_mode":"POM_TAGGED_STATIC"}`,
 		`PUT vlans-ports/3900-2 {"vlan_id":3900,"port_id":"2","port_mode":"POM_UNTAGGED"}`,
@@ -442,5 +451,20 @@ func TestARejectedWriteSaysWhyAndIsNotReverted(t *testing.T) {
 	}
 	if got := f.wrote(); len(got) != 1 {
 		t.Fatalf("writes sent: %q", got)
+	}
+}
+
+// A port that allocates PoE by value keeps its wattage in the request.
+func TestPoEWriteKeepsTheWattageOnlyWhenAllocatedByValue(t *testing.T) {
+	f := newWFake(t)
+	f.mu.Lock()
+	f.poe["2"]["poe_allocation_method"] = "PPAM_VALUE"
+	f.mu.Unlock()
+	w := f.writer(t)
+	if err := w.WritePortSetting(t.Context(), "2", connector.SettingPoE, "off"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.wrote(); len(got) != 1 || !strings.Contains(got[0], `"allocated_power_in_watts":17`) {
+		t.Fatalf("%q", got)
 	}
 }
