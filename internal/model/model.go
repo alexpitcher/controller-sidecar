@@ -70,6 +70,9 @@ type PoE struct {
 	AllocatedWatts Optional[float64]   `json:"allocated_watts"`
 	Volts          Optional[float64]   `json:"volts"`
 	Amps           Optional[float64]   `json:"amps"` // measured current in amperes
+	// Class is the powered device's IEEE 802.3 class (0-8) as the switch
+	// reports it; unavailable when the reader does not read one.
+	Class Optional[int] `json:"class"`
 }
 
 // Port is one physical interface on the real device, in the REAL device's

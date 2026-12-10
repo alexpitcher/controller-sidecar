@@ -89,6 +89,7 @@ None of these was called or run; they are documentation and registry data.
 55. Wireshark's `manuf` file (`https://www.wireshark.org/download/automated/data/manuf`): registrants of the virtual-NIC MAC prefixes. **A third party's compilation of the IEEE registry**; the IEEE's own file (`standards-oui.ieee.org`) refused an automated fetch.
 56. **Community, search excerpt only:** release notes of [gitkodak/unifi-map](https://github.com/gitkodak/unifi-map/releases), a third-party tool that marks switch ports shared by several clients as a probable unmanaged switch or virtualisation host. Cited in docs/36 only as agreeing with the controller not drawing such a node itself.
 57. **Not found:** any Ubiquiti document on how the topology treats a port with several MACs or a third-party switch (web search, 2026-12-10). What the project knows about it is in docs/11 (`R-PVE-1`, one session's reading of the 11.1.61 controller's bytecode).
+58. [Kane610/aiounifi](https://github.com/Kane610/aiounifi) at `874c1d8` (MIT): test fixtures recorded from real UniFi switches carry `"poe_class": "Class 2"`, `"Class 3"`, `"Class 4"` and `"Unknown"` in `port_table`. **Third party**: used for the form of that one value only; no file copied. Not seen from a real UniFi switch by this project.
 
 ## What the evidence supports
 

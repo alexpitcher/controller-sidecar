@@ -59,35 +59,36 @@ Not available from these resources, so reported as unknown: uptime, CPU, memory 
 
 ## Parity with the AOS-CX path
 
-Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX switch should work for a 2530. "Lab" means seen on the loaned J9854A (docs/11). "Source" numbers are in [SOURCES](SOURCES.md).
+Target (maintainer, 2026-12-09): everything the persona shows for an AOS-CX switch should work for a 2530. The last column says what was seen on the two loaned lab units, the J9854A (2530) and the 5406R zl2 (docs/11). "Source" numbers are in [SOURCES](SOURCES.md).
 
-| Data (model field, inform keys) | AOS-CX | `aos-s` | Verified on the lab J9854A |
+| Data (model field, inform keys) | AOS-CX | `aos-s` | Seen on lab hardware (J9854A, 5406R zl2; docs/11, 2026-12-09 and 2026-12-10) |
 |---|---|---|---|
-| Port layout, kind, capable speeds | yes | yes (`system/status/switch`); cage speeds not reported | layout yes |
-| Admin, link, speed, duplex | yes | yes | yes; half duplex not observed |
-| Autonegotiation | yes | only `PCM_AUTO` is read as "on"; other modes unknown | not compared |
-| Description (port name) | yes | yes | empty names only |
-| Byte, packet, error counters | yes | yes | bytes and errors yes |
+| Port layout, kind, capable speeds | yes | yes (`system/status/switch`); cage speeds not reported; for a 10GBASE-T port (`sub_type` "10GbE-T") only the maximum, 10G, is known, so the controller is offered the persona model's own speeds for it | layout and kind yes, on both units; capable speeds not compared |
+| Admin, link, speed, duplex | yes | yes | yes on both units, 10G full duplex on the 5406R included; half duplex not observed |
+| Autonegotiation | yes | only `PCM_AUTO` is read as "on"; other modes unknown: none of the cited sources (28-31) lists the other `config_mode` values, so none is read as "off" | `autoneg` true in the controller for a linked 2530 port; not compared with the console |
+| Description (port name) | yes | yes | yes: a name written from UniFi and by `cx-write` was read back and seen on the console (2530) |
+| Byte, packet, error counters | yes | yes | bytes and errors yes (2530, against the console) |
 | Dropped packets | rx and tx | tx only: `port-statistics` has no rx drop field (29, 31) | not compared |
-| Throughput (`rx_bytes-r`, `tx_bytes-r`) | yes | yes, from the switch's own `throughput_*_bps` | not compared |
-| PoE status | yes | yes | searching yes; delivering **needs a powered device** |
-| PoE drawn power, voltage | yes | yes, for ports that are not searching or disabled (one request per such port) | **needs a powered device** |
+| Throughput (`rx_bytes-r`, `tx_bytes-r`) | yes | yes, from the switch's own `throughput_*_bps` | present and non-zero in the controller; not compared with the console |
+| PoE status | yes | yes | yes: searching (2530), delivering (5406R B1), both as the console |
+| PoE drawn power, voltage | yes | yes, for ports that are not searching or disabled (one request per such port) | yes on the 5406R: 6.8-6.9 W and 54 V in the controller, console 6.7-6.8 W and 54.7 V |
+| PoE class | no (the AOS-CX reader does not fill it) | yes: `power_class` of `poe/stats` for a port that is delivering, sent as `poe_class` "Class N" (58) | the switch gave class 4 for the AP on the 5406R; the value in the controller **not run** |
 | PoE current, allocated power | yes | no: `poe/stats` as documented has neither (29); `allocated_power_in_watts` of `ports/<id>/poe` is a configured limit, not a measurement | n/a |
-| PoE budget | yes | not in REST; with the SNMP supplement: `pethMainPsePower` (49) | read: 195 W, as the console; in the controller not yet |
-| MAC table, client attribution | yes | yes; no static flag in the API | table read; attribution **needs a client on an access port** |
-| LLDP neighbours, `mgmt_ips`, `chassis_id_subtype`, capabilities | yes | yes (new: subtypes, capabilities) | neighbour count yes; the new fields not run |
-| VLAN mode, native and tagged VLANs | yes | from `vlans-ports`; needs a manager login (28), otherwise unknown. Not sent to the controller on either path | **refused** on the lab unit (HTTP 400) with both test accounts, because the test host was an operator-level authorized manager; not yet read |
-| LAG membership | yes | yes (`trunk_group`); LACP mode from `lacp_status` | **needs a trunk** |
-| SFP identity and DOM | vendor, part, serial, DOM | new: serial, DOM, and the switch's `type` as the part; no vendor field is documented (29) | **needs a transceiver** |
+| PoE budget | yes | not in REST; with the SNMP supplement: `pethMainPsePower` (49) | yes in the controller: 195 W (2530), 873 W (5406R, the whole chassis), as the console |
+| MAC table, client attribution | yes | yes; no static flag in the API | yes on the 5406R: the AP on B1 appears as one wired client of the persona on that port; on the 2530 the table was read, no client on an access port |
+| LLDP neighbours, `mgmt_ips`, `chassis_id_subtype`, capabilities | yes | yes (new: subtypes, capabilities) | rows with chassis id, subtype, port id, name and management addresses in the controller (2530, 5406R), neighbour and port agree with the console; capabilities not compared |
+| VLAN mode, native and tagged VLANs | yes | from `vlans-ports`; needs a manager login (28), otherwise unknown. Not sent to the controller on either path | the resource answers a manager session (used by the write path on the 2530); the reader's VLAN fields in a snapshot **not compared**; an operator session is refused (HTTP 400) |
+| LAG membership | yes | yes (`trunk_group`); LACP mode from `lacp_status` | yes without link: Trk1 on C23 and C24 of the 5406R, as the console; LACP mode and a trunk carrying traffic **not observed** |
+| SFP identity and DOM | vendor, part, serial, DOM | new: serial, DOM, and the switch's `type` as the part; no vendor field is documented (29) | identity yes on the 5406R: `sfp_found`, part "SFP+DA1" and a serial for a direct-attach cable; DOM **needs an optical transceiver** |
 | Host name | yes | yes | yes |
-| Chassis MAC (uplink `if_table`) | yes | new: `system/status` `base_ethernet_address` | not run |
-| Uptime | yes | not in REST; with the SNMP supplement: `sysUpTime` (49) | read, consistent with the console; in the controller not yet |
-| CPU, memory | yes | not in REST; with the SNMP supplement: `hpSwitchCpuStat`, `hpLocalMem*Bytes` (50) | read; memory matches the console, CPU varies between polls; in the controller not yet |
+| Chassis MAC (uplink `if_table`) | yes | new: `system/status` `base_ethernet_address` | read on both units ("chassis MAC: read"); not compared with the console |
+| Uptime | yes | not in REST; with the SNMP supplement: `sysUpTime` (49) | yes in the controller on both units, in step with the console |
+| CPU, memory | yes | not in REST; with the SNMP supplement: `hpSwitchCpuStat`, `hpLocalMem*Bytes` (50) | memory yes on both units. CPU: on the 2530 a momentary figure that matches the console when read alone, 0-1 % in the controller in 22 of 25 informs with one unexplained 30 % episode; not reported for a chassis |
 | Temperature, fans | not in the model for either path | `sys_temp`, `sys_fan_status` exist (31) but have nowhere to go | n/a |
 | Serial, firmware | not sent for either path | read but unused | n/a |
-| Uplink port | detected or configured | configured (`uplink_ports`); the controller also derived it from LLDP | yes |
+| Uplink port | detected or configured | configured (`uplink_ports`); the controller also derived it from LLDP | yes: configured on the 2530; on the 5406R card A flagged with an LLDP-sourced uplink object |
 | `telemetry.uplink_chassis_mac` | config | same config | not run |
-| Topology edge | yes | same render | **needs a UniFi neighbour** |
+| Topology edge | yes | same render | a wired edge from the persona to the AP on the 5406R; an edge to a UniFi neighbour **needs one** |
 
 Rows marked "no" stay unknown in the persona; nothing is invented. PoE current and allocated power per port exist in HP's PoE MIB, but tying its port index to the REST port names is an assumption nobody has checked, so they are not read.
 
@@ -164,7 +165,7 @@ Run with `lab -live-switch aos-s` or `run`.
 
 ## First contact with a switch
 
-`probe-switch` reads the switch once through the connector, with no controller involved, and prints the part number, the port counts, the persona that would be chosen and one line per port. It prints no client address, neighbour name or host name.
+`probe-switch` reads the switch once through the connector, with no controller involved, and prints the part number, the port counts, the persona that would be chosen and one line per port: state, PoE, counters, trunk group and LACP, what was read of a transceiver (its part, and the words "serial" and "DOM" when those were read), and the VLAN membership ("?" when it was not read, which is the case for an operator login). It prints no client address, neighbour name, host name or serial number.
 
 ```sh
 controller-sidecar probe-switch -config <file> -type aos-s -ack-read-only-access
@@ -231,7 +232,7 @@ Seen when cards B and A were adopted (docs/11, 2026-12-10), and to expect of a s
 - The persona has the UniFi model's ports, not the card's: card B's persona shows ten ports, its eight plus the model's two SFP+ cages, which carry no state.
 - A card that does not hold the switch's uplink has no uplink in the controller, so it sits in the topology with nothing upstream. Card A, which holds it, shows the uplink with its LLDP source.
 - The PoE budget is the whole chassis's (873 W here), not the card's share (443 W for card B on the console), which this connector cannot read. It is shown only when the card has PoE ports.
-- No CPU figure (see the SNMP section). PoE class is not reported: the model carries no such field.
+- No CPU figure (see the SNMP section). PoE class was not reported in that run; it is read since (not yet run on a switch).
 
 The persona's copper ports are multi-gigabit in all three; the speed shown is what the real port negotiated. If the blades do not report their own part numbers, a single card is matched by port count and PoE instead of by its row.
 

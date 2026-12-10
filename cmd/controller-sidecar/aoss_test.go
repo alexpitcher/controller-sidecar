@@ -106,16 +106,23 @@ func TestProbeSwitchPrintsStateWithoutClientIdentifiers(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
-	var p1 string
+	var p1, p25 string
 	for _, l := range strings.Split(got, "\n") {
 		if strings.HasPrefix(l, "1 ") {
 			p1 = strings.Join(strings.Fields(l), " ")
 		}
+		if strings.HasPrefix(l, "25 ") {
+			p25 = strings.Join(strings.Fields(l), " ")
+		}
 	}
-	if p1 != "1 access up up 1000 full delivering 6.2 54.1 64000 150000 2 0 -" {
+	// the transceiver's serial is said to be read, never printed
+	if !strings.HasSuffix(p25, "- - 1000SX serial DOM native-untagged 1 +10,20") {
+		t.Errorf("port 25 line: %q", p25)
+	}
+	if p1 != "1 access up up 1000 full delivering 6.2 54.1 64000 150000 2 0 - - - access 1" {
 		t.Errorf("port 1 line: %q", p1)
 	}
-	for _, leak := range []string{"02:00:5e", "02005e", "synthetic-ap", "synthetic-2530", "192.0.2."} {
+	for _, leak := range []string{"02:00:5e", "02005e", "synthetic-ap", "synthetic-2530", "192.0.2.", "SYNTHSFP01"} {
 		if strings.Contains(got, leak) {
 			t.Errorf("client or device identifier %q in the probe output", leak)
 		}

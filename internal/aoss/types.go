@@ -113,6 +113,8 @@ type poeStats struct {
 	// DrawnWatts is the finer figure a 5406R zl2 (KB.16.11) gives beside the
 	// whole-watt one (6.7 against 6; the console said 6.7-6.8 W).
 	DrawnWatts *float64 `json:"actual_power_drawn_in_watts"`
+	// PowerClass is the powered device's class (seen: 4 for an AP on a 5406R).
+	PowerClass *int     `json:"power_class"`
 	Volts      *float64 `json:"port_voltage_in_volts"`
 }
 
