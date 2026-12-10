@@ -24,6 +24,8 @@ The lab coordinator's terms:
 - **Before the non-applying pass,** state to the lab coordinator which switch (name, serial) and which access point (MAC) the config points at.
 - **The applying pass waits for a start time from the lab coordinator.**
 - An intended write outside the table stops the run before anything applies. Any surprise while applying stops it, and the lab coordinator is told at once.
+- **A write to any Mist object other than the run's own test network is outside the grant** (added 2026-12-10 after the non-applying pass): if the service would make one, or makes one, stop; it goes back to the lab coordinator first. This includes the lab's existing test network: the expectation for it is no write at all.
+- The start time comes from the lab coordinator at least 10 minutes ahead; the applying pass runs last on the isolated controller, after the lab's other queued work.
 
 ## What production mode makes writable on the lab pair
 
