@@ -1318,3 +1318,31 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+d1c94e
 | Console during the holds and afterwards; running-config comparison | not reported yet | With the lab session. |
 
 Finding: the PoE body echoed the port's `allocated_power_in_watts`, which this firmware refuses for a port that allocates by usage. Aruba's module sends that field only for allocation by value; the connector now does the same (the commit that records this; not run on hardware).
+
+### 2026-12-10: issues #3 and #8, managed mode and a re-adoption on the lab pair (`0.3.0-alpha.1+b25b80b`): **stopped at step C**; the fix seen working, the production path not exercised
+
+Reported by the lab tester, about 09:55Z to 10:20Z, following `agent-inbox/open/2026-12-10-managed-readoption-lab-test.md`. Lab-owned Aruba CX and Mist AP45, isolated UniFi Network controller, managed mode applying for both, virtual identities, fresh state directory.
+
+| Step | Verdict | Audit lines, switch / AP | Observed |
+|---|---|---|---|
+| A. Start, adopt | PASS, with **one write the request did not list** | 0 to 3 / 0 | The "another adoption" notice for both personas. Then the lab-owned start applied the controller's defaults for the newly adopted switch: **PoE turned on on one port** where it was off (it had been off through a UniFi override that the earlier forget removed), applied and verified. One refused, audited attempt to set PoE on the uplink ("an uplink or a LAG member and is never writable"). VLAN and access point reconcile: nothing written. |
+| B. Set the test settings | PASS | 3 to 9 / 0 to 4 | The listed writes, each audited and verified: the test VLAN created, the port's access VLAN and name. Access point: the test network created, plus one further setting on that same network (not listed in the request). |
+| C. Forget and re-adopt, switch, service running, 3 min | **FAIL** against "no new audit line" | 9 to 10 / 4 | The notice appeared. **The devices were identical to step B**: the port still named and on the test VLAN, the VLAN and the test network present. The lab-owned reconcile then ran again; everything was already set; the one new audit line is the refused uplink PoE attempt (`applied false`). |
+| C. Access point, about 1 min (not 3) | PASS | 10 / 4 | The notice; no new audit line; reconcile found everything in place; devices identical. |
+| D to G | not observed | | The tester stopped on the request's stop condition. |
+
+Confirmed: the controller issues a new adoption key when the same MAC is adopted again (both personas), which the fix relies on.
+
+What this shows and does not:
+- The fix did what it is for: after a re-adoption nothing was removed from the devices.
+- The request was wrong about lab-owned gear. There a new baseline is applied, not only recorded, so "nothing is written" does not hold: a re-adoption writes the controller's defaults for a new device. That is how step A turned PoE on. The log line said "NOTHING is written" in that mode too; corrected in the commit that adds this entry. Released 0.2.1 has the uncorrected line; only lab-owned installs see it.
+- **The production path was not exercised**: there the new baseline is recorded and not applied (read from the code). No device has shown it.
+- The change of identity (step E) was not reached.
+
+Also reported:
+- Wi-Fi networks are site-level in UniFi: a re-adopted access point persona gets them back by itself.
+- With the older build the lab normally runs (`f5e8ee9`), a re-adoption had set the access point's 6 GHz width to UniFi's default (160 from 80). Whether through the defect or the lab-owned reconcile cannot be told from the report.
+- That older build could not re-adopt after a forget: it informed with the stale key and got HTTP 400 for about 3 minutes, until its adoption files were moved aside. Not investigated.
+
+Restore, read back by the tester: the test port without name and VLAN, the test VLAN gone, the test network gone from Mist and UniFi, the test personas forgotten, the lab's usual pair running. The tester put back through UniFi what the forgets had removed: the switch persona's 11 port overrides (which set the PoE port back to off) and the access point's 6 GHz width.
+

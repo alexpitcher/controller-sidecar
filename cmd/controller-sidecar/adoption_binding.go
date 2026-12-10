@@ -74,3 +74,8 @@ func (b *adoptionBinding) check() (ok, reset bool) {
 }
 
 const newAdoptionNotice = "managed mode: this %s persona's adoption is not the one the remembered controller state belongs to (it was forgotten and adopted again, its identity changed, or the state was written by an older version). What the controller holds now is taken as a new baseline and NOTHING is written for it; settings the controller no longer holds are NOT removed from the real device. Only changes made in UniFi from now on are applied"
+
+// A lab-owned device mirrors the controller: a new baseline there is applied,
+// not only recorded (seen in the lab, docs/11 2026-12-10: PoE turned on on a
+// port because the re-adopted persona held the controller's default).
+const newAdoptionNoticeLabOwned = "managed mode: this %s persona's adoption is not the one the remembered controller state belongs to (it was forgotten and adopted again, its identity changed, or the state was written by an older version). The remembered state is dropped, so nothing is removed from the real device. This device is LAB-OWNED and mirrors the controller: what the controller holds now, including its defaults for a newly adopted device, IS written to it next"

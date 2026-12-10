@@ -250,7 +250,11 @@ func (iw *intentWorker) sameAdoption() bool {
 		iw.link.saveLocked()
 		iw.link.mu.Unlock()
 	}
-	iw.logf(newAdoptionNotice, "switch")
+	if iw.uplinkWritable != nil {
+		iw.logf(newAdoptionNoticeLabOwned, "switch")
+	} else {
+		iw.logf(newAdoptionNotice, "switch")
+	}
 	return true
 }
 
