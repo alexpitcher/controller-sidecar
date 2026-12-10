@@ -118,6 +118,37 @@ Consequences to know:
 
 Seen in the lab (docs/11, 2026-12-10): the controller issues a different key when the same MAC is adopted again; the remembered state is dropped and nothing is removed from the device. **Not seen on any device: the production path**, where the new baseline is only recorded. The lab pair is lab-owned and cannot show it as configured; the unit tests cover it (`adoption_binding_test.go`).
 
+### Testing the production path in the lab: what `mode: production` would mean for the lab pair
+
+The lab pair runs lab-owned, where a new baseline is applied. The home install runs `mode: production`, where it is only recorded. To see that path on a device the lab pair would have to run in `mode: production` against the isolated controller. Read from the code at `6b07620`; nothing here was run.
+
+What the config would need:
+
+- `mode: production`, and **no `lab_owned` settings at all** (`internal/config/config.go:467` refuses them). So the two pins go: the switch's serial is not checked (`lab.go:1108`) and the access point is whichever `sources.mist.ap_mac` names (`lab_ap_intent.go:986`). Which devices are written is then decided by the config alone.
+- The controller as a private IP address. The check that refuses a production controller is not made in this mode; instead the controller must be in `controller.production_hosts` if that list is not empty (`production.go:14`). The list would have to hold the isolated controller's address and nothing else.
+- `personas.switch.management_vlans` set to the lab's management VLAN. Without it that VLAN is not protected in this mode.
+
+Write scope, compared with the lab-owned scope the lab's standing approval covers:
+
+| | Lab-owned (today) | `mode: production` |
+|---|---|---|
+| Switch ports | Any front-panel port except the configured uplinks, the port facing the host and LAG members | Ports 2 to 24 only, less the same, and less cages and any trunk that existed at start (`lab.go:518`, `internal/aoscx/write.go:106`). **Narrower** |
+| VLANs | 2 to 4094 except VLAN 1 and the management VLANs | The same range. The management VLAN is still never created or deleted, but **may be set as a port's VLAN** (`write.go:113`). Slightly wider |
+| VLAN deletion | Any in scope | Only VLANs this service created |
+| Wi-Fi networks | Any name may be created and edited; one removed in UniFi is switched off | Any name UniFi creates is created; an existing one is never touched; only networks this service created, and test-prefixed ones, are edited; **one removed in UniFi is deleted in Mist** (`lab.go:601`, `internal/writeguard/wlan.go:286`). Narrower, except that it deletes |
+| Radios, LED | Yes | Yes |
+| What a start writes | The controller's state is applied (reconcile) | **Nothing**: the first configuration is a baseline. Exception: a handed-over network (`takeover_ssids`) that UniFi holds is brought to Mist; with none configured, nothing |
+| What a new adoption writes | The controller's defaults (seen: PoE turned on) | **Nothing**, by the code |
+
+The never-rules hold in both: the uplink, the port facing the host, LAG members, VLAN 1, an organisation-template network; no firmware, reboot or reset.
+
+**It cannot be narrowed to one port and one network by configuration.** No setting names the ports or networks that may be written: the scope is fixed by the mode. What is written is decided by what is changed in UniFi after the baseline, so a careful run writes only the test port and the test network, but nothing in the config would refuse a change to another port in 2 to 24. Narrowing it would need a new setting (an explicit list of writable ports and network names), which is not built.
+
+### Two things the lab run showed that matter for a home procedure
+
+- **A re-adopted access point persona gets the site's Wi-Fi networks back by itself**: they belong to the site in UniFi, not to the device. So after a forget and re-adopt there is nothing to put back for the networks, and the first configuration the new persona receives lists them. What does have to be put back is per device: its name, radio settings, and for the switch the port overrides.
+- **A persona forgotten while its service is not running cannot be adopted again until its adoption file is removed.** The persona drops its adoption key only when the controller tells it to (`internal/inform/session.go:336`), which the controller does on a forget if the persona is informing. Otherwise it keeps informing with the old key, the controller answers with an error, and the service only logs it (`internal/emu/loop.go:193`): seen in the lab as HTTP 400 for about three minutes until the files were moved aside (docs/11, 2026-12-10, on a build from before this work; the code is the same on `next`). So: forget with the service running, as the home request says. Not fixed here.
+
 ## Migration and rollback for way A (outline, not built)
 
 The adoption state is one file per MAC (`<state-dir>/adoption/<mac>.json`), so a changed identity starts unadopted and leaves the old file in place.
