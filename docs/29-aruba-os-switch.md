@@ -1,6 +1,21 @@
 # ArubaOS-Switch (Aruba 2530): the `aos-s` connector
 
-**Status: read path run once on one real switch** (a lab J9854A on YA.16.11.0032, 2026-12-09, [11-evidence-log](11-evidence-log.md)): login, layout, port state against the CLI, and 45 minutes adopted on an isolated controller all passed. Not observed there: a port delivering PoE, half duplex, trunk groups, clients on access ports. No other model or firmware has been run; [19-verification-debt](19-verification-debt.md) V15 to V18 has the detail.
+## What has been run on real hardware
+
+One switch, in a lab, on one firmware. Everything else in this document comes from documentation and from tests against a fake switch written by this project. Evidence: [11-evidence-log](11-evidence-log.md); open items: [19-verification-debt](19-verification-debt.md) V15 to V18, V27, V28.
+
+| Model | Status |
+|---|---|
+| Aruba 2530-24G-PoE+-2SFP+ (J9854A), YA.16.11.0032 | **Run** in a lab, 2026-12-09 and 2026-12-10. Read: port layout, link, speed, duplex, PoE status, counters, MAC table, LLDP, host name, all agreeing with the switch's console; adopted on an isolated UniFi Network 11.1.61 controller as USW Pro 24 PoE and held connected for 45 minutes. Written with the operator command `cx-write`, port 1 only: port name, admin state, PoE on and off, a test VLAN created and deleted, the port tagged and untagged in it, each confirmed on the console and reverted. |
+| The same switch, not yet run | Changes made in UniFi turning into writes; the SNMP source (uptime, CPU, memory, PoE budget); VLAN membership shown to the controller. |
+| The same switch, could not be shown | A port delivering PoE to a device, a wired client on an access port, a transceiver, a trunk group, half duplex: the unit had none. |
+| Aruba 2530-24G (J9776A), 2530-24G-PoE+ (J9773A) | **Not run.** A pairing row from HPE's data sheet exists for each. The same connector and firmware family as the J9854A, so they are expected to behave alike, and nobody has seen it. |
+| Other 2530 models (J9772A, J9774A, J9775A, J9777A to J9783A, J9853A, J9855A, J9856A, JL070A) | **Not run.** Some have pairing rows from the maintainer's table; none was written for this connector. |
+| Aruba 5406R zl2 (J9850A) and other 5400R zl2 chassis | **Not run.** A lab unit is being prepared; see "Modular chassis". A whole chassis cannot be one persona; one line card at a time can. |
+| 5400 zl (K firmware), 2540, 2920, 2930F, 2930M, 3810 | **Not run.** HPE's REST guide lists all but the 5400 zl. No pairing rows were written for this connector. |
+| Stacks | Not supported: refused at start. |
+
+Needs on the switch, found on the lab unit: the REST interface up over HTTPS; and, for writes and for reading VLAN membership, the service's address must not be limited to operator level by an `ip authorized-managers` entry.
 
 The Aruba 2530 runs ArubaOS-Switch (AOS-S, formerly ProVision), a different operating system from AOS-CX with a different REST API. `internal/aoss` reads it and returns the same vendor-neutral snapshot as the other switch connectors, so the persona, the port panel and the client view work the same way.
 
