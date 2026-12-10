@@ -1362,3 +1362,27 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+17deb6
 | 9. Console: running-config comparison, `show vlans`, the holds, the account's log lines | **PASS** | The lab's timed console reads agree with the tool at every step: PoE disabled on port 1 during the hold and enabled after, priority and allocation unchanged; VLAN 3900 `hpen-test` listed after the create; port 1 untagged in 1 and tagged in 3900 during the tagged hold; untagged in 3900 only during the access hold; untagged in 1 only after each restore; only VLAN 1 at the end. Running-config before and after identical. Ten REST sessions in the switch's log for the ten commands; the switch logs nothing for the changes themselves. |
 
 The audit log has 18 lines and no password. With step 9 the write test's steps 0 to 9 are complete across three runs. Not exercised: `trunk-remove` on its own, any port other than 1, a port with link or a powered device, the controller-driven path (`lab -cx-writes`).
+
+
+### 2026-12-10: 1820-8G persona (USW-Ultra) after about 21 hours: survives a controller self-update without re-adoption; no upgrade command; port rates read 0.0 (**FAIL, cause not established**)
+
+Reported by the rr test session, read-only, identifiers removed. Build `controller-sidecar 0.3.0-alpha.1+1de6326`, running since 2026-12-09 14:45Z. The check planned for 03:20Z was run late, at 11:26Z to 11:27Z.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Service | **PASS** | Active, `/healthz` 200, no service restart, about 9 MB. Polls 1194 ok, 3 failed (all in the 2026-12-09 path outage). Commands received: `noop` 3357, `setparam` 2, nothing else. |
+| Nightly firmware upgrade | **not observed** | No `upgrade` command arrived and nothing was ignored. The controller holds the persona as firmware 2.1.8.971, not upgradable, no target. The emulated-upgrade path is therefore still unexercised for this persona. |
+| Controller self-update | **PASS** | At about 03:16Z the Network application updated itself from 11.1.61 to 11.1.65. The service saw one HTTP 503, four refused connections and one timeout, logged `controller UNREACHABLE` at 03:17:52 and `controller reachable again` at 03:19:14. No re-adoption, no `setparam` afterwards, no poll failed, and the controller raised no Device Offline for the persona. |
+| Connection | **PASS** | Longest continuous connection 11 h 52 min (to the self-update), then 8 h 7 min up to the check. No alarm; the critical list is empty; the four real devices are unchanged. |
+| Controller record | **PASS** | Online; the name and "Port 1" to "Port 8" as set; placeholder address only; LLDP 2 rows with the same nine keys; downlink table 1 row; the one re-attributed wired client still on its real port, the other 11 unchanged. |
+| Port throughput | **FAIL** | Three reads of the controller over 68 s: `rx_bytes-r` and `tx_bytes-r` are 0.0 on all four linked ports, while the same rows' `rx_bytes` advanced on three of them and `tx_bytes` on all four between the first two reads (61 s apart). The device-level `uplink` rate keys were non-zero in two of the three reads. The inform payload was not captured. |
+| History | **not observed** | The legacy report endpoints return zero rows on 11.1.65 as on 11.1.61. |
+
+On the throughput FAIL, what is established from the code and what is not:
+
+- The reader cannot hold a rate at zero while a counter advances. A rate is the counter's change since the last successful poll divided by the time between them; it is absent (not zero) on the first poll and when a counter went backwards. Test: `TestThroughputRecoversAfterFailedPollsAndCounterReset` (failed polls, then a reset).
+- The service polls once at start and then about every 60 s (1194 polls in about 20.7 h), and informs about every 22 s (3357 in the same time). So every inform between two polls carries the same counters and the same rate.
+- The service has no metric and no log line for the rates it sends, so what it sent at 11:26Z was not seen.
+- Not shown, the working explanation: the controller computes the `*-r` keys itself from the change in byte counters between two informs, so they read 0.0 after about two informs in three. For it: on 2026-12-09 the keys were present and non-zero 21 s after a restart, when the service had polled once and could not have sent a rate. A series of reads to tell this from the controller (11.1.65) discarding the keys has been asked of the tester.
+
+UniFi Network 11.1.65 is not in `mapping/controller-versions.csv`; this run is the only observation of it and it is not marked verified.

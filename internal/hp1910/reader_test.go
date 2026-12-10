@@ -390,3 +390,53 @@ func TestThroughputIsComputedBetweenPolls(t *testing.T) {
 		t.Error("a reset or missing counter must give no rate")
 	}
 }
+
+// The rate cannot stick at zero: after polls that failed (the switch did not
+// answer) and after a counter reset, the next poll in which the counter has
+// advanced reports a rate again, measured over the time since the last
+// reading that succeeded.
+func TestThroughputRecoversAfterFailedPollsAndCounterReset(t *testing.T) {
+	const rxPort1 = "1.3.6.1.2.1.31.1.1.1.6.1"
+	f := hp1910test.New1820(t)
+	r := f.Reader(t)
+	now := time.Unix(1_700_000_000, 0)
+	r.Now = func() time.Time { return now }
+	ctx := context.Background()
+	rx := func(want float64, known bool, what string) {
+		t.Helper()
+		snap, err := r.Fetch(ctx)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if v, ok := snap.Ports[0].RxBps.Get(); ok != known || v != want {
+			t.Errorf("%s: rx rate %v (known %v), want %v (known %v)", what, v, ok, want, known)
+		}
+	}
+	const base = 4_000_000_000_001
+	rx(0, false, "first poll")
+
+	// an outage: polls fail while the counter keeps running
+	f.Silence(true)
+	for i := 0; i < 2; i++ {
+		now = now.Add(60 * time.Second)
+		if _, err := r.Fetch(ctx); err == nil {
+			t.Fatal("a poll of a silent switch must fail")
+		}
+	}
+	f.Silence(false)
+	now = now.Add(60 * time.Second)
+	f.Counter64(rxPort1, base+18_000)
+	rx(100, true, "first poll after the outage (18000 bytes in 180 s)")
+
+	now = now.Add(60 * time.Second)
+	f.Counter64(rxPort1, base+18_000+6_000)
+	rx(100, true, "poll after recovery")
+
+	// the switch restarted: the counter starts again from a small number
+	now = now.Add(60 * time.Second)
+	f.Counter64(rxPort1, 500)
+	rx(0, false, "poll that sees the reset")
+	now = now.Add(60 * time.Second)
+	f.Counter64(rxPort1, 500+1_200)
+	rx(20, true, "poll after the reset")
+}
