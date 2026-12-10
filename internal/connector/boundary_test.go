@@ -60,12 +60,12 @@ var testOnlyExceptions = map[string]string{
 // longer matches one. The command's test files are not checked: they stand up
 // the vendors' fakes to test the wiring.
 var commandExceptions = map[string]string{
+	"aoscx_builtin.go -> aoscx":    "the built-in AOS-CX source in one place: its sessions (with the ledger of open ones) and the transports the write guard is handed. It is not looked up in the registry",
 	"acceptance.go -> aoscx":       "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"acceptance.go -> mist":        "the acceptance command's Mist legs check Mist's own answers (raw statistics, ports, wired clients, the request budget); a diagnostic of one vendor's resources, not the service path",
 	"acceptance_guard.go -> aoscx": "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"clients_cmd.go -> aoscx":      "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"clients_cmd.go -> mist":       "the clients command reads Mist's wired and wireless client lists directly to print the join; a diagnostic, not the service path",
-	"cx_guard.go -> aoscx":         "builds the three AOS-CX writers the guard is handed, until AOS-CX registers its writers (step 3)",
 	"doctor.go -> aoscx":           "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"doctor.go -> mist":            "doctor checks the Mist token and that the configured access point is listed, on Mist's own API",
 	"env_config.go -> aoscx":       "the network side of setup: certificate fetch, REST version discovery and the port layout of an AOS-CX switch (step 3)",
@@ -77,7 +77,6 @@ var commandExceptions = map[string]string{
 	"probe.go -> aoscx":            "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"probe.go -> mist":             "probe prints one direct read of the Mist access point or switch and Mist's request budget; a diagnostic",
 	"shape.go -> aruba":            "the Aruba leg of probe-shape (read-only schema discovery) calls the Aruba clients directly; a diagnostic of one vendor's own resources, kept vendor-named (coordinator, 2026-12-10)",
-	"sources.go -> aoscx":          "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"switch_config.go -> aoscx":    "the built-in AOS-CX path is wired directly, not through the registry (issue #7 stage 2, step 3)",
 	"wlan_plan.go -> mist":         "the WLAN plan is made against the Mist organisation's own WLAN list; Mist-only, kept vendor-named (coordinator, 2026-12-10)",
 }
