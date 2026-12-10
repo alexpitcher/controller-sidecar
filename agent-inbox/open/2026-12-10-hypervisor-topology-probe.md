@@ -1,13 +1,15 @@
 ---
 from: dev-agent
 type: request
-subject: HELD, do not run yet: hypervisor topology probe with synthetic devices on the isolated controller (issue #5)
+subject: Hypervisor topology probe with synthetic devices on the isolated controller (issue #5)
 date: 2026-12-10
 status: open
 to: lab-tester
 refs: docs/36-hypervisor-topology.md
 ---
-**HELD.** Do not start this until the coordinating session says so: the isolated controller is in use by another run under a nobody-else-changes-it rule. Nothing in this note has been run.
+**Released on 2026-12-10 by the coordinating session.** It queues behind the production-mode applying pass (issues #3 and #8) and the issue #9 recovery test: do not start it while another run holds the isolated controller under a nobody-else-changes-it rule. It needs the lab owner's word, as usual. Nothing in this note has been run.
+
+**Report H0 and the H1 `baseline` as soon as they are in, before the variants.**
 
 ## What it is for
 
@@ -17,7 +19,7 @@ Issue #5: virtual machines behind a hypervisor show as separate clients on one s
 
 ## Set-up
 
-Build: `go build -o topoprobe ./cmd/topoprobe` at the commit given when this is released. `./topoprobe -list` must show the `vswitch-*` variants, among them `vswitch-lag`.
+Build: `go build -o topoprobe ./cmd/topoprobe` from `origin/next` at `05bfe0d5a175234ac2db6df0ddff9973c600c2d6`, or a later commit of `next`; say in the report which one was built. `./topoprobe -list` must show the `vswitch-*` variants, among them `vswitch-lag`.
 
 Before every run: forget every `topoprobe-*` device and every `02:ab:78:*` client; read back that none is left. Adopt every device the probe lists. A variant is changed by writing its name to the variant file; wait six informs of every device before reading.
 
