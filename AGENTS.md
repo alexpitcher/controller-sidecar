@@ -25,7 +25,9 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
 | | `internal/aruba` | HPE Aruba access points on ArubaOS 8: Instant mode (the AP's REST API) and controller-managed (the mobility controller's API). Read-only; built from documentation, not yet run on hardware (`docs/30`). |
 | | `internal/hp1910` | HP 1910-24 switches (and, read-only, the HPE 1820-8G): reads over SNMPv2c, optionally filled in from the command line; writes of ports, link speed and VLANs over the command line (SSH) (`docs/31-hp1910.md`). Not yet run on hardware. |
+| | `internal/nokia` | Nokia WiFi Beacons (Beacon 2, Beacon 3.1) over the web interface the device serves on its LAN. Read-only; built from community descriptions and one reported run on a Beacon 3.1, not yet run by the project (`docs/35`). |
 | | `internal/snmpv2c` | A read-only SNMPv2c client (Get, GetNext, GetBulk; it has no Set) and a fake agent for tests. |
+| | `internal/tlspin` | Trusts exactly one certificate by fingerprint. Belongs to no vendor, so a connector that needs a pin does not import another connector. |
 | Neutral model | `internal/model` | Vendor-independent snapshots (`SwitchSnapshot`, `APSnapshot`, `Optional[T]`). Everything downstream consumes only these. |
 | | `internal/poller` | Runs a fetch on an interval and caches the last good result. |
 | | `internal/clients` | Joins every source of client information about the real network. |
@@ -78,7 +80,7 @@ go run ./cmd/controller-sidecar inbox    # open notes; read them at the start of
 
 A source is a connector: one Go package that reads one kind of device and returns `internal/model` types. The core never imports a vendor. Full detail is in [docs/25-adding-a-connector.md](docs/25-adding-a-connector.md); this is the short path.
 
-The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). The ArubaOS-Switch reader (`internal/aoss`) was built from documentation and has since read one lab 2530, read-only (docs/11, 2026-12-09). Two more are built from documentation and have not run on real hardware: the Aruba access point readers (`internal/aruba`) and the HP 1910-24 reader over SNMP (`internal/hp1910`). Treat anything beyond the first two as unproven and say so in what you write.
+The contract has been implemented by two vendors on real hardware (AOS-CX and Mist). The ArubaOS-Switch reader (`internal/aoss`) was built from documentation and has since read one lab 2530, read-only (docs/11, 2026-12-09). Two more are built from documentation and have not run on real hardware: the Aruba access point readers (`internal/aruba`) and the HP 1910-24 reader over SNMP (`internal/hp1910`). One more is built from community descriptions of an undocumented interface and has not been run by the project: the Nokia Beacon reader (`internal/nokia`). Treat anything beyond the first two as unproven and say so in what you write.
 
 ### A new model from a supported vendor (data only, no Go)
 
