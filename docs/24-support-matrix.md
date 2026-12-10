@@ -105,7 +105,7 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Aruba | 5400R zl2 (one access line card) | J9988A | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9989A | USW-Pro-24-PoE | US24PRO | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9990A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Catalog comparison only |
-| Aruba | 5400R zl2 (one access line card) | J9991A | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
+| Aruba | 5400R zl2 (one access line card) | J9991A | ECS-24S-PoE | USWF004 | no | no: the table says not to auto-map copper with this model; a capability match is used | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9992A | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9993A | USW-Aggregation | USL8A | no | yes | Catalog comparison only |
 | Aruba | 5400R zl2 (one access line card) | J9995A | USW-Pro-XG-8-PoE | USWED76 | no | yes | Catalog comparison only |
@@ -175,9 +175,9 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Aruba | CX 6300M | S4P42A | ECS-48-PoE | USWF069 | no | yes | Catalog comparison only |
 | Aruba | CX 6300M | S4P43A | USW-Pro-Aggregation | USAGGPRO | no | no: paired model has 32 ports, switch 52; a capability match is used | Catalog comparison only |
 | Aruba | CX 6300M | S4P44A | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
-| Aruba | CX 6300M | S6X58A | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
+| Aruba | CX 6300M | S6X58A | ECS-24S-PoE | USWF004 | no | no: the table says not to auto-map copper with this model; a capability match is used | Catalog comparison only |
 | Aruba | CX 6300M | S6X59A | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
-| Aruba | CX 6300M | S6X60A | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
+| Aruba | CX 6300M | S6X60A | ECS-24S-PoE | USWF004 | no | no: the table says not to auto-map copper with this model; a capability match is used | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | R0X38C | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | R0X39C | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Aruba | CX 6400 (one access line card) | R0X40C | ECS-48S-PoE | USWF006 | no | yes | Catalog comparison only |
@@ -222,8 +222,8 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Juniper | EX4100-F | EX4100-F-24T | USW-Pro-24 | US24PRO2 | no | no: paired model has 26 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-48P | USW-Pro-48-PoE | US48PRO | no | no: paired model has 52 ports, switch 56; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
 | Juniper | EX4100-F | EX4100-F-48T | USW-Pro-48 | US48PRO2 | no | no: paired model has 52 ports, switch 56; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
-| Juniper | EX4100-H | EX4100-H-12MP | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
-| Juniper | EX4100-H | EX4100-H-12MP-DC | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
+| Juniper | EX4100-H | EX4100-H-12MP | ECS-24S-PoE | USWF004 | no | no: the table says not to auto-map copper with this model; a capability match is used | Catalog comparison only |
+| Juniper | EX4100-H | EX4100-H-12MP-DC | ECS-24S-PoE | USWF004 | no | no: the table says not to auto-map copper with this model; a capability match is used | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-24F | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-24MP | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
 | Juniper | EX4100-H | EX4100-H-24MP-DC | ECS-24S-PoE | USWF004 | no | no: paired model has 30 ports, switch 32; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set | Catalog comparison only |
@@ -240,7 +240,7 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | Juniper | EX4300 | EX4300-48P | USW-Pro-48-PoE | US48PRO | no | yes | Catalog comparison only |
 | Juniper | EX4300 | EX4300-48T | USW-Pro-48 | US48PRO2 | no | yes | Catalog comparison only |
 | Juniper | EX4400 | EX4400-24MP | EAV-XG-24-PoE | USWF001 | no | yes | Catalog comparison only |
-| Juniper | EX4400 | EX4400-24P | ECS-24S-PoE | USWF004 | no | yes | Catalog comparison only |
+| Juniper | EX4400 | EX4400-24P | ECS-24S-PoE | USWF004 | no | no: the table says not to auto-map copper with this model; a capability match is used | Catalog comparison only |
 | Juniper | EX4400 | EX4400-24T | USW-Pro-24 | US24PRO2 | no | yes | Catalog comparison only |
 | Juniper | EX4400 | EX4400-24X | USW-Pro-Aggregation | USAGGPRO | no | yes | Catalog comparison only |
 | Juniper | EX4400 | EX4400-48F | USW-Pro-Aggregation | USAGGPRO | no | no: paired model has 32 ports, switch 50; a capability match is used | Catalog comparison only |

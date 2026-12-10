@@ -95,12 +95,13 @@ func SupportMatrix() string {
 					break
 				}
 			}
+			// the row's own verdict keeps it from being used for copper ports
+			// (ChooseSwitchOpt), whatever the port counts say
+			if usable == "yes" && atoi(get(r, "access_ports")) > 0 && strings.Contains(strings.ToLower(get(r, "layout_first_decision")), "do not auto-map copper") {
+				usable = "no: the table says not to auto-map copper with this model; a capability match is used"
+			}
 			if refusedByMedium(sku, atoi(get(r, "access_ports")), atoi(get(r, "source_fixed_cages_including_vc"))) {
-				if usable == "yes" {
-					usable = "no: the table says not to auto-map copper with this model"
-				} else {
-					usable = strings.TrimSuffix(usable, "; a capability match is used")
-				}
+				usable = strings.TrimSuffix(usable, "; a capability match is used")
 				usable += "; no model shows every port as its own medium, so the switch is refused unless `personas.switch.allow_medium_mismatch` is set"
 			}
 			pm := get(r, "port_map_evidence")
