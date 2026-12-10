@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -379,5 +380,35 @@ func TestPersonaIdentityRules(t *testing.T) {
 				t.Fatalf("want %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+// A registered connector's entry may set its own poll interval; the built-in
+// types keep polling.*, and the floor is enforced when the config is read.
+func TestDevicePollSeconds(t *testing.T) {
+	dev := func(extra string) string {
+		return "\n    - type: arista\n      enabled: true\n      base_url: \"https://sw.example.net\"\n      credential_ref: \"file:/run/secrets/x\"\n" + extra
+	}
+	c, err := Parse([]byte(withDevices(t, dev("      poll_seconds: 20\n")+devAP)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Sources.PollSeconds("arista", 60); got != 20 {
+		t.Errorf("poll interval %d, want the entry's 20", got)
+	}
+	if got := c.Sources.PollSeconds("other", 60); got != 60 {
+		t.Errorf("another type got %d, want the fallback", got)
+	}
+	if c, err = Parse([]byte(withDevices(t, dev("")+devAP))); err != nil || c.Sources.PollSeconds("arista", 60) != 60 {
+		t.Errorf("unset must fall back: %v", err)
+	}
+	for name, tc := range map[string]struct{ dev, want string }{
+		"below the floor": {dev(fmt.Sprintf("      poll_seconds: %d\n", MinDevicePollSeconds-1)) + devAP, "below floor"},
+		"negative":        {dev("      poll_seconds: -5\n") + devAP, "below floor"},
+		"on a built-in":   {strings.Replace(devSwitch, "type: aoscx", "type: aoscx\n      poll_seconds: 30", 1), "polling.*"},
+	} {
+		if _, err := Parse([]byte(withDevices(t, tc.dev))); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", name, tc.want, err)
+		}
 	}
 }

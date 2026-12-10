@@ -221,6 +221,21 @@ type Device struct {
 	// Settings are the connector's own keys, passed to it by name. Only a
 	// connector outside the built-in three reads them.
 	Settings map[string]string `yaml:"settings"`
+	// PollSeconds is how often this device is read, for a registered connector
+	// only (the built-in three use polling.*). 0 means the default: the
+	// polling.* value for its kind of device.
+	PollSeconds int `yaml:"poll_seconds"`
+}
+
+// PollSeconds is the poll interval of the registered connector of this type:
+// its own poll_seconds when set, otherwise fallback.
+func (s Sources) PollSeconds(typ string, fallback int) int {
+	for _, d := range s.Other {
+		if d.Type == typ && d.PollSeconds > 0 {
+			return d.PollSeconds
+		}
+	}
+	return fallback
 }
 
 var deviceTypeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -355,6 +370,11 @@ var nativePort = regexp.MustCompile(`^(\d+/\d+/\d+|[A-Za-z]?\d+|[A-Za-z][A-Za-z-
 const (
 	MinAOSCXSeconds = 20
 	MinMistSeconds  = 30
+	// MinDevicePollSeconds is the floor of a registered connector's own
+	// poll_seconds. It is the default inform interval: a device read more often
+	// than its persona reports gains nothing, and a small switch's agent is
+	// spared the walks.
+	MinDevicePollSeconds = 10
 )
 
 // Switch models the project allows as personas (docs/03, D-004..D-006).
@@ -419,6 +439,12 @@ func (s *Sources) normalizeDevices() error {
 			return fmt.Errorf("config: %s: a second %q device; this release serves one switch and one AP", where, d.Type)
 		}
 		seen[d.Type] = true
+		if d.PollSeconds != 0 && known {
+			return fmt.Errorf("config: %s: poll_seconds is for a connector of another type; %q is polled at polling.*", where, d.Type)
+		}
+		if d.PollSeconds != 0 && d.PollSeconds < MinDevicePollSeconds {
+			return fmt.Errorf("config: %s: poll_seconds %d below floor %d", where, d.PollSeconds, MinDevicePollSeconds)
+		}
 		if !known {
 			s.Other = append(s.Other, d)
 			continue

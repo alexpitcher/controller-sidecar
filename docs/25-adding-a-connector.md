@@ -30,6 +30,7 @@ sources:
       base_url: "https://..."   # common fields, passed to the factory only when set:
       api_version: "..."        #   base_url, api_version, site_id, username, ca_file, pinned_cert_sha256
       credential_ref: "file:/run/secrets/<type>-secret"   # first line is passed as "secret"
+      # poll_seconds: 20             # optional: this device's own poll interval (floor 10); unset: polling.*
       settings:                 # the connector's own keys, passed by name; a key here wins over a common field
         some_key: "value"
 ```

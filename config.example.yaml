@@ -84,6 +84,8 @@ sources:
   #   - type: hp1910
   #     enabled: true
   #     credential_ref: "file:/run/secrets/hp1910-community"   # first line: a READ-ONLY community
+  #     # poll_seconds: 20           # this device's own poll interval (any registered connector; floor 10);
+  #                                  # unset: polling.aoscx_seconds for a switch, polling.mist_seconds for an AP
   #     settings:
   #       address: "192.0.2.20"      # host or host:port (UDP 161 by default)
   #       # model: "JG538A"          # only if the switch does not report its product number

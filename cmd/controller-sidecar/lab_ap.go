@@ -270,7 +270,8 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 	snapshot := p.replayed
 	h := &apHandles{stop: func() {}, client: p.client, maxAge: o.MaxAge}
 	if p.reader != nil {
-		interval := time.Duration(cfg.Polling.MistSeconds) * time.Second // the access point poll interval, whatever the vendor
+		// the access point poll interval, unless the device's entry sets its own
+		interval := time.Duration(cfg.Sources.PollSeconds(o.LiveAP, cfg.Polling.MistSeconds)) * time.Second
 		if o.pollInterval > 0 {
 			interval = o.pollInterval
 		}
