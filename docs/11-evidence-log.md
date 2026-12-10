@@ -1596,3 +1596,33 @@ What else it showed:
 - **The provisioning state is not stuck.** After every change the controller shows the persona as provisioning (state 5) for 20-23 s and then connected: the persona's next inform carrying the new configuration version arrives 20-24 s after the controller's `setparam`. The persona informed about every 27 s (25 informs in 11 min 21 s) although the interval asked for was 10 s: the capture shows the controller's own replies setting `interval` to 20-24 s for this persona (the AOS-CX lab pair on the same controller is given values from 10 to 24), so the persona is obeying the controller. While provisioning, the record's top-level `uptime` read 0 in five of seven reads.
 - **The SNMP values reach the controller's record**: memory 43.6-43.8 %, uptime rising correctly, PoE budget 195 W. CPU over 25 informs: 0 twenty times, 1 twice, 30 twice (two consecutive informs before any action). So the read-first order gives the low figure expected, with one unexplained 30 % episode.
 - Two REST logins and two logouts (reader and writers), as in the first dry run.
+
+### 2026-12-10: `aos-s` on the lab 5406R zl2, two line cards adopted one at a time on the isolated controller: **PASS, read-only, with findings**
+
+Run by the lab test session; changes to nothing; the whole-chassis persona was never adopted. Build `0.3.0-alpha.1+ca6b99f`, operator account, `lab -live-switch aos-s`, UniFi Network 11.1.61 (isolated). Values read from the controller's API. **Not yet observed: the lab's console lines for the account's logins and logouts.**
+
+Card B (`slots: "B"`, J9995A), REST session 14:56:50Z-15:16:55Z:
+
+| Row | Verdict | Observed |
+|---|---|---|
+| Persona | **PASS** | USW-Pro-XG-8-PoE, `USWED76`, which the controller names "USW Pro XG 8 PoE"; not flagged unsupported or end of life |
+| Adopted and connected | **PASS** | connected 1119 s unbroken; state 1 in 35 of 37 samples, 5 in two (the controller's provisioning window after a `setparam`) |
+| Ports | **PASS, with a difference** | ten ports in the record: the card's eight, and the model's two SFP+ cages with no state |
+| B1 | **PASS** | up, 1000, full duplex, counters rising, no errors; B2-B8 down |
+| PoE on B1 | **PASS** | `poe_good` true, `poe_power` 6.80-6.90, `poe_voltage` 54.00 (the finer figure; the console said 6.7-6.8 W); `poe_class` absent |
+| Device | **PASS** | uptime advancing in step; memory 27.8 %; **no CPU**, as intended for a chassis; `total_max_power` 873, `total_used_power` 6.8-6.9 |
+| LLDP, MAC, client | **PASS** | one LLDP row and one address on port 1; the AP appears as one wired client of the persona on port 1, with one wired topology edge |
+| Uplink | **recorded** | none: no uplink object and no port flagged, because the real uplink is on a card not shown |
+| Sessions, errors | **PASS** | one login, one logout, no poll failure; the only 4xx is the operator account's `vlans-ports` 400 |
+
+Card A (`slots: "A"`, `uplink_ports: ["A8"]`, J9993A), REST session 15:17:16Z-15:27:21Z:
+
+| Row | Verdict | Observed |
+|---|---|---|
+| Persona | **PASS** | UniFi Switch Aggregation, `USL8A` ("USW Aggregation"); state 1 in 18 of 18 samples |
+| Ports | **PASS** | eight SFP+ ports without PoE; 1-7 down; A8 up, 10000, full duplex, flagged as the uplink, with an uplink object whose source is LLDP |
+| Transceiver on A8 | **PASS** | `sfp_found` true, `sfp_part` "SFP+DA1", a serial; vendor empty; no diagnostics (a direct-attach cable) |
+| LLDP | **PASS** | one row on port 8 |
+| PoE budget | **FAIL** | `total_max_power` 873 on a card without a PoE port. Fixed afterwards: the budget is not reported when the shown ports have no PoE (test on a fake, not yet run) |
+
+Other findings: the line saying CPU is not reported for a chassis was printed again whenever another finding changed (fixed afterwards: each finding is logged when it is new); the persona reports a placeholder address as its own whatever `-device-ip` says (the address gate of issue #3, not this connector).

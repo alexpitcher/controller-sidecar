@@ -128,3 +128,22 @@ func TestAChassisReportsNoCPU(t *testing.T) {
 		t.Fatalf("CPU known=%v uptime known=%v", snap.CPUPct.Known(), snap.UptimeSec.Known())
 	}
 }
+
+// Seen on a lab 5406R: a line card without PoE showed the chassis's PoE budget.
+func TestNoPoEBudgetOnPortsWithoutPoE(t *testing.T) {
+	a := snmptest.New(t, "synthetic-ro")
+	a.Ticks("1.3.6.1.2.1.1.3.0", 500)
+	a.Gauge("1.3.6.1.2.1.105.1.3.1.1.2.1", 873)
+	f := newFake(t)
+	f.set(t, "system/status/switch", func(m map[string]any) { m["is_poe_supported"] = false })
+	r := f.reader(t)
+	defer r.Close(t.Context())
+	r.SNMP = health(t, a)
+	snap, err := r.Fetch(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.PoEBudgetW.Known() || !snap.UptimeSec.Known() {
+		t.Fatalf("budget known=%v uptime known=%v", snap.PoEBudgetW.Known(), snap.UptimeSec.Known())
+	}
+}

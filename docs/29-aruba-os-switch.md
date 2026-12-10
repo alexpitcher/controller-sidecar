@@ -12,7 +12,7 @@ One switch, in a lab, on one firmware. Everything else in this document comes fr
 | The same switch, could not be shown | A port delivering PoE to a device, a wired client on an access port, a transceiver, a trunk group, half duplex: the unit had none. |
 | Aruba 2530-24G (J9776A), 2530-24G-PoE+ (J9773A) | **Not run.** A pairing row from HPE's data sheet exists for each. The same connector and firmware family as the J9854A, so they are expected to behave alike, and nobody has seen it. |
 | Other 2530 models (J9772A, J9774A, J9775A, J9777A to J9783A, J9853A, J9855A, J9856A, JL070A) | **Not run.** Some have pairing rows from the maintainer's table; none was written for this connector. |
-| Aruba 5406R zl2 (J9850A) and other 5400R zl2 chassis | **Probe run on one lab J9850A (KB.16.11.0015), read-only, 2026-12-10; adoption not run yet.** Layout, port state, PoE (after a fix found by the first probe), the line cards' own part numbers, the MAC table, LLDP and the SNMP values were read and agree with the console, except the CPU figure, which did not match the console and is therefore not reported for a chassis. A whole chassis cannot be one persona; one line card at a time can. See "Modular chassis" and docs/11. |
+| Aruba 5406R zl2 (J9850A) and other 5400R zl2 chassis | **Run on one lab J9850A (KB.16.11.0015), read-only, 2026-12-10: probes of the whole chassis and of each card, and two cards adopted one at a time on an isolated controller** (the 10GBASE-T PoE+ card J9995A as USW-Pro-XG-8-PoE for 20 minutes, the SFP+ card J9993A as USW Aggregation for 10 minutes). Layout, port state, PoE, the cards' own part numbers, the MAC table, LLDP, a transceiver and the SNMP values were read and agree with the console; the CPU figure did not and is not reported for a chassis. The third card (J9990A) was probed, not adopted. A whole chassis cannot be one persona; one line card at a time can. No write of any kind was run on a chassis. See "Modular chassis" and docs/11. |
 | 5400 zl (K firmware), 2540, 2920, 2930F, 2930M, 3810 | **Not run.** HPE's REST guide lists all but the 5400 zl. No pairing rows were written for this connector. |
 | Stacks | Not supported: refused at start. |
 
@@ -221,9 +221,16 @@ Cards: A = J9993A, B = J9995A, C = J9990A; 40 ports. What each card is comes fro
 
 | `slots` | Card | Persona | What it shows on this unit | What it hides |
 |---|---|---|---|---|
-| `B` | J9995A | USW-Pro-XG-8-PoE (`USWED76`: 8 PoE copper + 2 SFP+, name unconfirmed) | the AP on B1: link, speed, PoE delivery, its address and LLDP row | the uplink (A8), so `uplink_ports` must be empty and no uplink is flagged |
+| `B` | J9995A | USW-Pro-XG-8-PoE (`USWED76`: 8 PoE copper + 2 SFP+; the controller calls it "USW Pro XG 8 PoE") | the AP on B1: link, speed, PoE delivery, its address and LLDP row | the uplink (A8), so `uplink_ports` must be empty and no uplink is flagged |
 | `A` | J9993A | USW-Aggregation (`USL8A`: 8 SFP+) | the uplink A8 and its LLDP neighbour | everything else |
 | `C` | J9990A | USW-Pro-HD-24-PoE (`USWED72`: 24 PoE copper + 4 SFP+, name unconfirmed) | twenty copper ports and four cages, all down; the lab's trunk Trk1 (LACP, both members down) on cages C23 and C24 | the AP and the uplink |
+
+Seen when cards B and A were adopted (docs/11, 2026-12-10), and to expect of a single card:
+
+- The persona has the UniFi model's ports, not the card's: card B's persona shows ten ports, its eight plus the model's two SFP+ cages, which carry no state.
+- A card that does not hold the switch's uplink has no uplink in the controller, so it sits in the topology with nothing upstream. Card A, which holds it, shows the uplink with its LLDP source.
+- The PoE budget is the whole chassis's (873 W here), not the card's share (443 W for card B on the console), which this connector cannot read. It is shown only when the card has PoE ports.
+- No CPU figure (see the SNMP section). PoE class is not reported: the model carries no such field.
 
 The persona's copper ports are multi-gigabit in all three; the speed shown is what the real port negotiated. If the blades do not report their own part numbers, a single card is matched by port count and PoE instead of by its row.
 

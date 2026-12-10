@@ -53,9 +53,9 @@ type Reader struct {
 	// Now is the clock (time.Now when nil); tests set it.
 	Now func() time.Time
 
-	mu      sync.Mutex
-	layout  []model.PortSpec
-	lastLog string
+	mu        sync.Mutex
+	layout    []model.PortSpec
+	lastNotes map[string]bool
 	// refused are optional resources this account may not read (401 or 403
 	// after a new login): they are not asked for again in this run, so a
 	// refusal costs one extra login, not one per poll.
@@ -414,6 +414,11 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	// On a lab 5406R zl2 the CPU object read 30 % with nothing running while
 	// the console's windows read 1-2 % (docs/11, 2026-12-10): a figure that
 	// does not match the switch's own is not reported.
+	// the budget is the whole switch's: it is not shown on ports without PoE
+	// (seen on the 5406R: a card of SFP+ cages showed the chassis's 873 W)
+	if !poeCapable {
+		snap.PoEBudgetW = model.Optional[float64]{}
+	}
 	if len(layout) > 0 && slotOf(layout[0].NativeID) != "" && snap.CPUPct.Known() {
 		snap.CPUPct = model.Optional[float64]{}
 		notes = append(notes, "SNMP: CPU is not reported for a modular chassis (its SNMP figure did not match the console's on the one chassis read)")
@@ -446,15 +451,20 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 		}
 	}
 	// findings are logged when they change, not on every poll
-	key := strings.Join(notes, "\n")
+	// (each one by itself: a MAC count that moves does not repeat the others)
+	now := make(map[string]bool, len(notes))
 	r.mu.Lock()
-	changed := key != r.lastLog
-	r.lastLog = key
-	r.mu.Unlock()
-	if changed {
-		for _, n := range notes {
-			log.Printf("aos-s: %s", n)
+	var fresh []string
+	for _, n := range notes {
+		now[n] = true
+		if !r.lastNotes[n] {
+			fresh = append(fresh, n)
 		}
+	}
+	r.lastNotes = now
+	r.mu.Unlock()
+	for _, n := range fresh {
+		log.Printf("aos-s: %s", n)
 	}
 	return snap, nil
 }
