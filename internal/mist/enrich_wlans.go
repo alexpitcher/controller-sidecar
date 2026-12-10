@@ -1,4 +1,4 @@
-package main
+package mist
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
@@ -116,7 +115,7 @@ func (w *wlanLister) withBSSIDs(in []model.APWLAN, radios []model.APRadio) []mod
 	return out
 }
 
-func (w *wlanLister) get(ctx context.Context, c *mist.Client, radios []model.APRadio) []model.APWLAN {
+func (w *wlanLister) get(ctx context.Context, c *Client, radios []model.APRadio) []model.APWLAN {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if time.Since(w.at) < 2*time.Minute {

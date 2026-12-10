@@ -385,22 +385,13 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 			interval = o.pollInterval
 		}
 		h.maxAge = effectiveMaxAge(o.MaxAge, interval)
-		wlanCache := &wlanLister{}
-		nbCache := &neighborLister{}
-		spCache := &spectrumReader{}
-		atCache := &attemptReader{}
+		bssidState := ""
 		if o.StateDir != "" {
-			wlanCache.path = filepath.Join(o.StateDir, "ap-bssids-"+p.apMAC+".json")
+			bssidState = filepath.Join(o.StateDir, "ap-bssids-"+p.apMAC+".json")
 		}
 		reader := &mist.APReader{
 			Client: p.client, MAC: p.apMAC, Names: p.names, Source: "mist-live",
-			Enrich: func(ctx context.Context, snap *model.APSnapshot) {
-				wlanCache.learn(snap.Clients, snap.Radios)
-				snap.WLANs = wlanCache.get(ctx, p.client, snap.Radios)
-				snap.Neighbors = nbCache.get(ctx, p.client, p.apMAC)
-				snap.Spectrum, snap.SpectrumAt = spCache.get(ctx, p.client, snap.DeviceID)
-				snap.Attempts = atCache.get(ctx, p.client, p.apMAC)
-			},
+			Enrich: mist.NewEnricher(p.client, p.apMAC, bssidState).Enrich,
 		}
 		poll := &poller.Poller[model.APSnapshot]{
 			Name: "mist", Interval: interval, Jitter: 0.1,

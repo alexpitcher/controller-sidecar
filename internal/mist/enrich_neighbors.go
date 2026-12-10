@@ -1,4 +1,4 @@
-package main
+package mist
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
@@ -37,7 +36,7 @@ type mistRogue struct {
 	LastSeen  *int64   `json:"last_seen"`
 }
 
-func (n *neighborLister) get(ctx context.Context, c *mist.Client, apMAC string) []model.APNeighbor {
+func (n *neighborLister) get(ctx context.Context, c *Client, apMAC string) []model.APNeighbor {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !n.at.IsZero() && time.Since(n.at) < 2*time.Minute {
@@ -157,7 +156,7 @@ type mistRRM struct {
 	OtherRSSI   *float64 `json:"other_rssi"`
 }
 
-func (s *spectrumReader) get(ctx context.Context, c *mist.Client, deviceID string) ([]model.APSpectrum, time.Time) {
+func (s *spectrumReader) get(ctx context.Context, c *Client, deviceID string) ([]model.APSpectrum, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if deviceID == "" || (!s.at.IsZero() && time.Since(s.at) < 2*time.Minute) {

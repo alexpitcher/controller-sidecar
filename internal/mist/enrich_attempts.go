@@ -1,11 +1,10 @@
-package main
+package mist
 
 import (
 	"context"
 	"sync"
 	"time"
 
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
@@ -26,7 +25,7 @@ const (
 	attemptOverlp = 2 * time.Minute // re-read slack so a late event is not missed
 )
 
-func (r *attemptReader) get(ctx context.Context, c *mist.Client, apMAC string) []model.APAttempt {
+func (r *attemptReader) get(ctx context.Context, c *Client, apMAC string) []model.APAttempt {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now()
@@ -43,7 +42,7 @@ func (r *attemptReader) get(ctx context.Context, c *mist.Client, apMAC string) [
 		return r.last
 	}
 	r.since = now
-	fresh := mist.CorrelateAttempts(mist.ParseClientEvents(raw))
+	fresh := CorrelateAttempts(ParseClientEvents(raw))
 	seen := map[string]bool{}
 	var merged []model.APAttempt
 	for _, a := range append(r.last, fresh...) {
