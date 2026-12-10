@@ -1301,3 +1301,20 @@ Reported by the lab test session from the lab's summary of its console reads (17
 | VLAN membership | **not observed** | Console: all three untagged in VLAN 1 only. Controller: no native or tagged keys, because `vlans-ports` was refused that day. |
 | Sessions | **PASS** | One operator session for the whole run. |
 | Counters, rates, host name, LLDP row against the console | **not compared** | The lab's summary does not cover them; the full console text is available from the lab. |
+
+### 2026-12-10: `aos-s` write test on the lab J9854A: port name and admin state pass; PoE rejected for a field in the body; stopped
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+d1c94ea`, manager test account, port 1, `write_ports` 1 to 8, after the lab changed the test host's authorized-managers entry to `access manager`. Steps of `agent-inbox/open/2026-12-09-aos-s-2530-write-test.md`; each command one login and one logout.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| `probe-switch`, operator account | **PASS** | `vlans-ports` refused (HTTP 400, "Access is unauthorized."), with the switch's text printed; chassis MAC read. |
+| `probe-switch`, manager account | **PASS** | No `vlans-ports` line: the VLAN membership resource is read at manager level. |
+| 2. `cx-write -type aos-s -port 1 -set description=sidecar-test`, dry run then `-apply -revert-after 60s` | **PASS** | Applied and verified by read-back; after 60 s restored to "" and verified. First write of this connector accepted by a real switch. |
+| 3. `-set admin=down`, dry run then `-apply -revert-after 60s` | **PASS** | Applied and verified (previous "up"); restored to "up" and verified. |
+| 4. `-set poe=off`, dry run | **PASS** | `before="on"`. |
+| 4. `-set poe=off -apply -revert-after 60s` | **FAIL** | `PUT ports/1/poe: HTTP 400`, the switch said: "allocated_power_in_watts can be set only when poe_allocation_method is PPAM_VALUE". Value unchanged, no revert sent. |
+| 5 to 9 | not run | Stopped, as the note requires. |
+| Console during the holds and afterwards; running-config comparison | not reported yet | With the lab session. |
+
+Finding: the PoE body echoed the port's `allocated_power_in_watts`, which this firmware refuses for a port that allocates by usage. Aruba's module sends that field only for allocation by value; the connector now does the same (the commit that records this; not run on hardware).

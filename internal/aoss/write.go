@@ -337,10 +337,15 @@ func (w *Writer) WritePortSetting(ctx context.Context, port string, s connector.
 		return err
 	}
 	// the port's own PoE settings go back unchanged, in the fields Aruba's
-	// module sends; only is_poe_enabled differs
+	// module sends; only is_poe_enabled differs. A 2530 on YA.16.11 refuses
+	// allocated_power_in_watts unless the port allocates by value ("can be set
+	// only when poe_allocation_method is PPAM_VALUE", docs/11 2026-12-10), which
+	// is also when Aruba's module sends it.
 	body := map[string]any{}
+	var method string
+	_ = json.Unmarshal(cur["poe_allocation_method"], &method)
 	for _, k := range poeKeys {
-		if v, ok := cur[k]; ok {
+		if v, ok := cur[k]; ok && (k != "allocated_power_in_watts" || method == "PPAM_VALUE") {
 			body[k] = v
 		}
 	}
