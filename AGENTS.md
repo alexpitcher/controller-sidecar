@@ -21,7 +21,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 |---|---|---|
 | Vendor | `internal/connector` | The contract between a vendor and the core: reader and writer interfaces, the registry, the `conformance` test suite with fake devices, the write-scope policy values every vendor shares (test VLAN range, home scope), and the test that holds the import boundary (`boundary_test.go`). |
 | | `internal/aoscx` | HPE Aruba CX switches over AOS-CX REST. |
-| | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; the read path has run on one lab 2530, the port and VLAN writers have run once on that 2530 through `cx-write` (docs/29). |
+| | `internal/aoss` | HPE Aruba switches on ArubaOS-Switch (2530 and relatives) over their REST API; the read path has run on one lab 2530, the port and VLAN writers have run on that 2530 through `cx-write` and once from the controller (docs/29). |
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
 | | `internal/aruba` | HPE Aruba access points on ArubaOS 8: Instant mode (the AP's REST API) and controller-managed (the mobility controller's API). Read-only; built from documentation, not yet run on hardware (`docs/30`). |
 | | `internal/hp1910` | HP 1910-24 switches (and, read-only, the HPE 1820-8G): reads over SNMPv2c, optionally filled in from the command line; writes of ports, link speed and VLANs over the command line (SSH) (`docs/31-hp1910.md`). Not yet run on hardware. |
@@ -141,7 +141,7 @@ Writes are capability interfaces in `internal/connector/write.go`. A connector i
 
 A connector supplies transport only. Scope, allowlists, audit, read-back and revert belong to `internal/writeguard` and are not reimplemented or bypassed in a connector. Register with `connector.RegisterSwitchWriters` or `connector.RegisterAPWriters`.
 
-State of the write wiring today: Mist AP writers are registered through the registry; the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests by `hp1910` (port, link and VLAN writers, never run on a switch) and by `aos-s` (port and VLAN writers, run once on a lab 2530 through `cx-write -type aos-s`, not from the controller).
+State of the write wiring today: Mist AP writers are registered through the registry; the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests by `hp1910` (port, link and VLAN writers, never run on a switch) and by `aos-s` (port and VLAN writers, run on a lab 2530 through `cx-write -type aos-s` and once from the controller, 2026-12-10).
 
 ### Done means
 

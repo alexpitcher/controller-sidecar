@@ -1626,3 +1626,22 @@ Card A (`slots: "A"`, `uplink_ports: ["A8"]`, J9993A), REST session 15:17:16Z-15
 | PoE budget | **FAIL** | `total_max_power` 873 on a card without a PoE port. Fixed afterwards: the budget is not reported when the shown ports have no PoE (test on a fake, not yet run) |
 
 Other findings: the line saying CPU is not reported for a chassis was printed again whenever another finding changed (fixed afterwards: each finding is logged when it is new); the persona reports a placeholder address as its own whatever `-device-ip` says (the address gate of issue #3, not this connector).
+
+### 2026-12-10: `aos-s` controller-driven run on the lab J9854A, phase B (applying): **PASS, eight writes, all port 1 or VLAN 3900, each read back**
+
+Run by the lab test session on the lab owner's word, at the lab's start time 15:45:00Z; changes made through the controller's API (no browser). Build `0.3.0-alpha.1+4b46ad0`, `lab -live-switch aos-s -cx-writes -cx-vlans -cx-writes-apply`, manager account, `write_ports: "1"`, `write_vlans: "3900"`, the SNMP setting on, a new state directory, the persona (`US24PRO`) adopted afresh on the isolated controller. Service stopped 15:59:00Z. 8 `APPLIED`, 0 `FAILED`, 0 `reconciling`, no `ignored`, `already set` or `DRIFT` line; 15 audit lines; two logins and two logouts. **Not yet observed: the lab's console reads after each action and its running-config comparison.**
+
+| # | Change in UniFi | Verdict | Log line |
+|---|---|---|---|
+| 0 | adoption, three minutes untouched | **PASS** | the "NOTHING is written" notice and the two `baseline taken` lines; no `APPLIED` |
+| 1 | port 1 name | **PASS** | `intent: APPLIED 1 description="sidecar-ui" verified by read-back (was "")` |
+| 2 | PoE off, the name dropped | **PASS** | `intent: APPLIED 1 description="" verified by read-back (was "sidecar-ui")`; `intent: APPLIED 1 poe="off" verified by read-back (was "on")` |
+| 3 | PoE auto | **PASS** | `intent: APPLIED 1 poe="on" verified by read-back (was "off")` |
+| 4 | a network for VLAN 3900 | **PASS** | `vlan intent: APPLIED vlan-create vlan 3900 verified by read-back` |
+| 5 | port 1 native network 3900, `tagged_vlan_mgmt: block_all` | **PASS** | `vlan intent: APPLIED port-access port 1 vlan 3900 verified by read-back` |
+| 6 | native network back to the default | **PASS** | `vlan intent: APPLIED port-restore port 1 verified by read-back` |
+| 7 | the network deleted | **PASS** | `vlan intent: APPLIED vlan-delete vlan 3900 verified by read-back` |
+
+The write followed the change in UniFi by 1 to 18 s (it arrives with the persona's next inform). The name removed in UniFi, which the controller sends as its default "Port 1", was written as an empty name, as intended. Afterwards: the port override reset, the persona forgotten, the test network gone from UniFi. The controller's record before the stop: memory 43.6 %, uptime right, PoE budget 195 W, CPU 20 % at the one read taken.
+
+One deviation from the request: the actions ran on a fixed timetable, so the console reads fell between actions by time rather than each being seen before the next action.
