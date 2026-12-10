@@ -13,7 +13,6 @@ import (
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
 )
 
@@ -60,18 +59,6 @@ func newAOSCXSessionScoped(cfg *config.Config, allowWrites bool, sc *aoscx.Scope
 var sessionLedgerDir string
 
 var reapOnce sync.Once
-
-func newMistClient(cfg *config.Config) (*mist.Client, error) {
-	s := cfg.Sources.Mist
-	if !s.Enabled {
-		return nil, errors.New("sources.mist.enabled is false")
-	}
-	tok, err := secret.Read(s.CredentialRef)
-	if err != nil {
-		return nil, err
-	}
-	return mist.NewClient(mist.Options{BaseURL: s.BaseURL, Token: tok, SiteID: s.SiteID})
-}
 
 const ackReadOnlyAccess = "ack-read-only-access"
 const ackWriteAccess = "ack-write-access"

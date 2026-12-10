@@ -33,7 +33,6 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
 	"github.com/alexpitcher/controller-sidecar/internal/intent"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/obs"
 	"github.com/alexpitcher/controller-sidecar/internal/poller"
@@ -58,7 +57,7 @@ type labOpts struct {
 	LiveSwitch          string
 	LiveMistSwitch      bool
 	AckPublicController bool
-	mistOverride        *mist.Client  // tests only: a loopback client in place of the real one
+	mistOverride        *mistSource   // tests only: a loopback client in place of the real one
 	pollInterval        time.Duration // tests only; production uses polling.*_seconds
 
 	// AP half (optional): one synthetic E7 reporting a Mist AP.
@@ -158,7 +157,7 @@ type labPlan struct {
 	ap       *apPlan                     // nil unless -with-ap
 	// mist is the shared read-only Mist client (switch source and/or live AP):
 	// one client, so one request budget.
-	mist       *mist.Client
+	mist       *mistSource
 	mistSwitch bool   // the switch is read through Mist
 	switchMAC  string // the real switch Mist knows (sources.mist.switch_mac)
 }
@@ -597,7 +596,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			for _, n := range plan.cfg.Personas.AP.TakeoverSSIDs {
 				handed[n] = true
 			}
-			aw.ensureOK = func(ssid string) bool { return strings.HasPrefix(ssid, mist.TestSSIDPrefix) || handed[ssid] }
+			aw.ensureOK = func(ssid string) bool { return strings.HasPrefix(ssid, writeguard.TestSSIDPrefix) || handed[ssid] }
 			aw.deleteRemoved = true
 			aw.keepAtStart = func(ssid string) bool { return handed[ssid] }
 			if plan.cfg.Controller.APIURL != "" {
@@ -734,7 +733,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			interval = o.pollInterval
 		}
 		swMaxAge = effectiveMaxAge(o.MaxAge, interval)
-		reader := &mist.SwitchReader{Client: plan.mist, MAC: plan.switchMAC, Layout: plan.layout, Source: "mist-switch-live"}
+		reader := mistSwitchReader(plan.mist, plan.switchMAC, plan.layout)
 		var poll *poller.Poller[model.SwitchSnapshot]
 		var stopPoll func()
 		snapshot, poll, stopPoll = startSwitchPoll(ctx, reg, "mist-switch", "mist-switch-live", reader, interval, swMaxAge)

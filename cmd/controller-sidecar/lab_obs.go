@@ -14,7 +14,6 @@ import (
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/obs"
 	"github.com/alexpitcher/controller-sidecar/internal/poller"
@@ -156,13 +155,14 @@ func registerSwitchView(reg *obs.Registry, latest func() (model.SwitchSnapshot, 
 }
 
 // registerAPView summarizes the newest AP observation and the Mist budget.
-func registerAPView(reg *obs.Registry, latest func() (model.APSnapshot, bool), client *mist.Client) {
+func registerAPView(reg *obs.Registry, latest func() (model.APSnapshot, bool), client *mistSource) {
 	reg.AddCollector(func() []obs.Sample {
 		var out []obs.Sample
 		if client != nil {
+			used, limit := mistBudget(client)
 			out = append(out,
-				g("sidecar_mist_requests_last_hour", "Mist API requests made in the rolling last hour.", float64(client.RequestsLastHour())),
-				g("sidecar_mist_requests_limit_per_hour", "Mist's documented per-token limit.", mist.MistHourlyLimit))
+				g("sidecar_mist_requests_last_hour", "Mist API requests made in the rolling last hour.", float64(used)),
+				g("sidecar_mist_requests_limit_per_hour", "Mist's documented per-token limit.", float64(limit)))
 		}
 		snap, ok := latest()
 		if !ok {

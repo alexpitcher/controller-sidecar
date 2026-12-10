@@ -6,13 +6,11 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/alexpitcher/controller-sidecar/internal/apintent"
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
 	"log"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -21,25 +19,18 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
-	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/poller"
 	"github.com/alexpitcher/controller-sidecar/internal/render"
-	"github.com/alexpitcher/controller-sidecar/internal/secret"
 	"github.com/alexpitcher/controller-sidecar/internal/unifi"
 )
-
-// replayAPMAC is the MAC the official Mist client example references; fixture
-// replay re-keys the AP and its clients onto it so the two payloads describe
-// one AP.
-const replayAPMAC = "5c5b358e6fea"
 
 type apPlan struct {
 	persona  unifi.Persona
 	modelID  string
 	mac, ip  string
-	apMAC    string       // the real AP being reported
-	client   *mist.Client // nil when replaying
+	apMAC    string      // the real AP being reported
+	client   *mistSource // the built-in Mist path; nil when replaying
 	replayed func() model.APSnapshot
 	names    bool
 	peer     *bridge.Peer // set by the switch side (lab.go): where this AP is plugged in
@@ -94,7 +85,7 @@ func apFromConnector(cfg *config.Config, typ string) (connector.APReader, connec
 	return r, id, nil
 }
 
-func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client) (*apPlan, error) {
+func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mistSource) (*apPlan, error) {
 	var errs []error
 	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
 	if o.APIP == "" {
@@ -179,24 +170,21 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			stats, err := shared.GetAPStats(ctx)
+			models, err := mistAPModels(ctx, shared, cfg.Sources.Mist.APMAC)
 			if err != nil {
 				return nil, fmt.Errorf("reading the AP's model to choose a persona: %w", err)
 			}
-			want, _ := model.NormalizeMAC(cfg.Sources.Mist.APMAC)
 			found := false
-			for _, st := range stats {
-				if m, _ := model.NormalizeMAC(st.MAC); m == want && st.Model != nil {
-					ch, cerr := catalog.ChooseAPPersona(*st.Model)
-					if cerr != nil {
-						return nil, cerr
-					}
-					name = ch.Persona.Name
-					if ch.Note != "" {
-						log.Printf("AP persona: %s", ch.Note)
-					}
-					found = true
+			for _, m := range models {
+				ch, cerr := catalog.ChooseAPPersona(m)
+				if cerr != nil {
+					return nil, cerr
 				}
+				name = ch.Persona.Name
+				if ch.Note != "" {
+					log.Printf("AP persona: %s", ch.Note)
+				}
+				found = true
 			}
 			if !found {
 				return nil, errors.New("the configured AP was not found (or reports no model), so its persona cannot be chosen")
@@ -259,73 +247,12 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mist.Client
 	return p, nil
 }
 
-func readMistFile[T any](dir, name string) ([]T, error) {
-	b, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil {
-		return nil, err
-	}
-	var f struct {
-		Data []T `json:"data"`
-	}
-	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	return f.Data, nil
-}
-
-// loadMistReplay replays the vendor's example payloads as a live observation:
-// the AP and clients are re-keyed to replayAPMAC and the client timestamps are
-// refreshed on every call, because a static file has no real age. Synthetic by
-// construction; the startup banner says so.
-// replayAPModel returns the first AP's model in a Mist fixture, "" if it has none.
-func replayAPModel(dir string) (string, error) {
-	aps, err := readMistFile[mist.APStat](dir, "ap-device-stats.example.json")
-	if err != nil {
-		return "", err
-	}
-	if len(aps) == 0 || aps[0].Model == nil {
-		return "", nil
-	}
-	return *aps[0].Model, nil
-}
-
-func loadMistReplay(dir string, names bool) (func() model.APSnapshot, error) {
-	aps, err := readMistFile[mist.APStat](dir, "ap-device-stats.example.json")
-	if err != nil {
-		return nil, err
-	}
-	clients, err := readMistFile[mist.WirelessClient](dir, "wireless-clients.example.json")
-	if err != nil {
-		return nil, err
-	}
-	if len(aps) == 0 {
-		return nil, errors.New("mist fixture has no AP")
-	}
-	aps[0].MAC = replayAPMAC
-	return func() model.APSnapshot {
-		now := time.Now()
-		ls := float64(now.Unix())
-		cs := make([]mist.WirelessClient, len(clients))
-		copy(cs, clients)
-		for i := range cs {
-			cs[i].APMAC, cs[i].LastSeen = replayAPMAC, &ls
-		}
-		snap, err := mist.NormalizeAP(aps[:1], cs, replayAPMAC, "mist-replay", now, mist.NormalizeOptions{IncludeNames: names, MaxClientAge: 10 * time.Minute})
-		if err != nil {
-			return model.APSnapshot{Source: "mist-replay", Health: model.SourceUnreachable}
-		}
-		snap.Provenance = "official Mist example payloads replayed as live"
-		snap.IP = "" // the example's address is not this AP's: -ap-ip is reported
-		return snap
-	}, nil
-}
-
 // apHandles lets the caller observe and stop what attach started.
 type apHandles struct {
 	stop   func()                          // stops the live poller (if any); defer it
 	status func() poller.Status            // nil when replaying
 	latest func() (model.APSnapshot, bool) // newest observation
-	client *mist.Client                    // nil when replaying
+	client *mistSource                     // nil when replaying
 	maxAge time.Duration                   // effective freshness limit (>= 3 poll intervals when polling)
 	// address is what the AP persona reports as its own now, and whether its source reported it
 	address func() (string, bool)
@@ -389,10 +316,7 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		if o.StateDir != "" {
 			bssidState = filepath.Join(o.StateDir, "ap-bssids-"+p.apMAC+".json")
 		}
-		reader := &mist.APReader{
-			Client: p.client, MAC: p.apMAC, Names: p.names, Source: "mist-live",
-			Enrich: mist.NewEnricher(p.client, p.apMAC, bssidState).Enrich,
-		}
+		reader := mistAPReader(p.client, p.apMAC, p.names, bssidState)
 		poll := &poller.Poller[model.APSnapshot]{
 			Name: "mist", Interval: interval, Jitter: 0.1,
 			Fetch: reader.Fetch,
@@ -449,8 +373,6 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 	}
 	return h, nil
 }
-
-var _ = secret.Read // keep the credential reader linked for newMistClient
 
 // assocStatePath is where the sent connectivity event ids are kept ("" without a state dir).
 func assocStatePath(stateDir, mac string) string {
