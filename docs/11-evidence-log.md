@@ -1300,7 +1300,8 @@ Reported by the lab test session from the lab's summary of its console reads (17
 | PoE on ports 1 and 24 | **PASS** | Console: searching, 0 W. Controller: `poe_good` false, no `poe_power`. Consistent; the 0 W is not reported because power is not requested for a searching port. |
 | VLAN membership | **not observed** | Console: all three untagged in VLAN 1 only. Controller: no native or tagged keys, because `vlans-ports` was refused that day. |
 | Sessions | **PASS** | One operator session for the whole run. |
-| Counters, rates, host name, LLDP row against the console | **not compared** | The lab's summary does not cover them; the full console text is available from the lab. |
+| Byte and error counters of the linked port; LLDP row | **PASS** | From the same console text: bytes slightly higher than the controller record read a few seconds earlier, all error counters 0; the neighbour's chassis id is a MAC address (the record says `chassis_id_subtype: mac`) and its port id has the form the record shows. |
+| Throughput rates, host name against the console | **not compared** | |
 
 ### 2026-12-10: `aos-s` write test on the lab J9854A: port name and admin state pass; PoE rejected for a field in the body; stopped
 
@@ -1315,7 +1316,7 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+d1c94e
 | 4. `-set poe=off`, dry run | **PASS** | `before="on"`. |
 | 4. `-set poe=off -apply -revert-after 60s` | **FAIL** | `PUT ports/1/poe: HTTP 400`, the switch said: "allocated_power_in_watts can be set only when poe_allocation_method is PPAM_VALUE". Value unchanged, no revert sent. |
 | 5 to 9 | not run | Stopped, as the note requires. |
-| Console during the holds and afterwards; running-config comparison | not reported yet | With the lab session. |
+| Console during the holds and afterwards; running-config comparison | **PASS** | The console agrees with the tool on every point: port 1 named `sidecar-test` during the hold and empty after; disabled during the hold and enabled after; PoE settings untouched; VLAN 3900 absent; running-config before and after identical; one REST session per command in the switch's log. |
 
 Finding: the PoE body echoed the port's `allocated_power_in_watts`, which this firmware refuses for a port that allocates by usage. Aruba's module sends that field only for allocation by value; the connector now does the same (the commit that records this; not run on hardware).
 
@@ -1346,3 +1347,18 @@ Also reported:
 
 Restore, read back by the tester: the test port without name and VLAN, the test VLAN gone, the test network gone from Mist and UniFi, the test personas forgotten, the lab's usual pair running. The tester put back through UniFi what the forgets had removed: the switch persona's 11 port overrides (which set the PoE port back to off) and the access point's 6 GHz width.
 
+
+### 2026-12-10: `aos-s` write test on the lab J9854A resumed: PoE and the VLAN steps pass
+
+Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+17deb66`, manager test account, port 1, `write_ports` 1 to 8, on the lab coordinator's go. Steps 4 to 8 of `agent-inbox/open/2026-12-09-aos-s-2530-write-test.md`; a dry run before each apply; ten commands, one login and one logout each.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| 4. `cx-write -type aos-s -port 1 -set poe=off`, then `-apply -revert-after 60s` | **PASS** | Applied and verified (previous "on"); restored to "on" and verified. The corrected body (no wattage for a port allocating by usage) is accepted. |
+| 5. `-set vlan-create=3900:hpen-test`, then `-apply` | **PASS** | The dry run read the missing VLAN as absent; created and verified by read-back. |
+| 6. `-port 1 -set vlan-trunk-add=3900`, then `-apply -revert-after 60s` | **PASS** | Applied and verified; port restored exactly and verified. |
+| 7. `-port 1 -set vlan-access=3900`, then `-apply -revert-after 60s` | **PASS** | Applied and verified; port restored exactly and verified. |
+| 8. `-set vlan-delete=3900`, then `-apply` | **PASS** | Deleted and verified by read-back. |
+| 9. Console: running-config comparison, `show vlans`, the holds, the account's log lines | **PASS** | The lab's timed console reads agree with the tool at every step: PoE disabled on port 1 during the hold and enabled after, priority and allocation unchanged; VLAN 3900 `hpen-test` listed after the create; port 1 untagged in 1 and tagged in 3900 during the tagged hold; untagged in 3900 only during the access hold; untagged in 1 only after each restore; only VLAN 1 at the end. Running-config before and after identical. Ten REST sessions in the switch's log for the ten commands; the switch logs nothing for the changes themselves. |
+
+The audit log has 18 lines and no password. With step 9 the write test's steps 0 to 9 are complete across three runs. Not exercised: `trunk-remove` on its own, any port other than 1, a port with link or a powered device, the controller-driven path (`lab -cx-writes`).
