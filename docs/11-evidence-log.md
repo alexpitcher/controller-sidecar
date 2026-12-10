@@ -1300,7 +1300,8 @@ Reported by the lab test session from the lab's summary of its console reads (17
 | PoE on ports 1 and 24 | **PASS** | Console: searching, 0 W. Controller: `poe_good` false, no `poe_power`. Consistent; the 0 W is not reported because power is not requested for a searching port. |
 | VLAN membership | **not observed** | Console: all three untagged in VLAN 1 only. Controller: no native or tagged keys, because `vlans-ports` was refused that day. |
 | Sessions | **PASS** | One operator session for the whole run. |
-| Counters, rates, host name, LLDP row against the console | **not compared** | The lab's summary does not cover them; the full console text is available from the lab. |
+| Byte and error counters of the linked port; LLDP row | **PASS** | From the same console text: bytes slightly higher than the controller record read a few seconds earlier, all error counters 0; the neighbour's chassis id is a MAC address (the record says `chassis_id_subtype: mac`) and its port id has the form the record shows. |
+| Throughput rates, host name against the console | **not compared** | |
 
 ### 2026-12-10: `aos-s` write test on the lab J9854A: port name and admin state pass; PoE rejected for a field in the body; stopped
 
@@ -1315,6 +1316,6 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+d1c94e
 | 4. `-set poe=off`, dry run | **PASS** | `before="on"`. |
 | 4. `-set poe=off -apply -revert-after 60s` | **FAIL** | `PUT ports/1/poe: HTTP 400`, the switch said: "allocated_power_in_watts can be set only when poe_allocation_method is PPAM_VALUE". Value unchanged, no revert sent. |
 | 5 to 9 | not run | Stopped, as the note requires. |
-| Console during the holds and afterwards; running-config comparison | not reported yet | With the lab session. |
+| Console during the holds and afterwards; running-config comparison | **PASS** | The console agrees with the tool on every point: port 1 named `sidecar-test` during the hold and empty after; disabled during the hold and enabled after; PoE settings untouched; VLAN 3900 absent; running-config before and after identical; one REST session per command in the switch's log. |
 
 Finding: the PoE body echoed the port's `allocated_power_in_watts`, which this firmware refuses for a port that allocates by usage. Aruba's module sends that field only for allocation by value; the connector now does the same (the commit that records this; not run on hardware).
