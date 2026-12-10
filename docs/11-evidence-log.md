@@ -1364,7 +1364,7 @@ Reported by the lab test session. Build `controller-sidecar 0.3.0-alpha.1+17deb6
 The audit log has 18 lines and no password. With step 9 the write test's steps 0 to 9 are complete across three runs. Not exercised: `trunk-remove` on its own, any port other than 1, a port with link or a powered device, the controller-driven path (`lab -cx-writes`).
 
 
-### 2026-12-10: 1820-8G persona (USW-Ultra) after about 21 hours: survives a controller self-update without re-adoption; no upgrade command; port rates read 0.0 (**FAIL, cause not established**)
+### 2026-12-10: 1820-8G persona (USW-Ultra) after about 21 hours: survives a controller self-update without re-adoption; no upgrade command; port rates read 0.0 (explained in the next entry)
 
 Reported by the rr test session, read-only, identifiers removed. Build `controller-sidecar 0.3.0-alpha.1+1de6326`, running since 2026-12-09 14:45Z. The check planned for 03:20Z was run late, at 11:26Z to 11:27Z.
 
@@ -1386,3 +1386,17 @@ On the throughput FAIL, what is established from the code and what is not:
 - Not shown, the working explanation: the controller computes the `*-r` keys itself from the change in byte counters between two informs, so they read 0.0 after about two informs in three. For it: on 2026-12-09 the keys were present and non-zero 21 s after a restart, when the service had polled once and could not have sent a rate. A series of reads to tell this from the controller (11.1.65) discarding the keys has been asked of the tester.
 
 UniFi Network 11.1.65 is not in `mapping/controller-versions.csv`; this run is the only observation of it and it is not marked verified.
+
+
+### 2026-12-10: the 0.0 port rates on the 1820 persona explained: the controller derives them from counter changes between informs
+
+Reported by the rr test session, read-only: 24 GETs of the persona's device record on the controller (UniFi Network 11.1.65), 10 s apart, all HTTP 200. Same build as the entry above (`1de6326`). The inform payload itself was not observed.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Byte counters of the linked ports | as expected | Changed 4 times in 221 s (gaps of about 70, 60 and 50 s), matching the service's 4 successful polls in that time. |
+| `rx_bytes-r` / `tx_bytes-r` | explained | Non-zero only in the read where a counter change appears and the one or two reads after it, 0.0 otherwise: 9 of 24 reads. Pattern `00NN00000NN0000NNN00NN00` against counter changes `?-C------C-----C----C---`. Each port shows one non-zero value per counter change. |
+| A port whose rx counter never moves | as expected | `rx_bytes-r` 0.0 in all reads; its tx side follows the pattern above. |
+| Device record | noted | `last_seen` changes about every 20 s (the informs); `uptime` changes exactly when the port counters do. The device-level `uplink` rate keys are non-zero more often and do not follow the port pattern. |
+
+Conclusion: the controller does not keep the rate the service sends. A rate sent by the service would be the same in every inform between two polls and so would read steady and non-zero; what is stored is non-zero for about one inform period after the counters change and 0.0 until they change again. With counters that move once per poll (about 60 s) and an inform about every 20 s, the controller therefore shows 0.0 about two-thirds of the time on any persona whose source is polled more slowly than it informs. The three reads of the entry above all fell in zero periods; "persistent" was wrong. This is not a reader fault and not new in 11.1.65: the single zero read of 2026-12-09 on 11.1.61 has the same cause. Nothing has been changed for it.
