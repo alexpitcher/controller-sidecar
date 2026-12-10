@@ -538,6 +538,11 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			if isLab {
 				iw.vlan.inRange, iw.vlan.reconcile, iw.vlan.uplinkWritable = sc.VLANOK, true, sc.PortOK
 			}
+			if o.LiveSwitch != "" {
+				// a registered connector's scope may be narrower than the test range:
+				// a VLAN outside it is ignored when read, never asked for
+				iw.vlan.inRange = sc.VLANOK
+			}
 			if o.StateDir != "" {
 				iw.vlan.path = filepath.Join(o.StateDir, "vlan-managed-state.json")
 				iw.vlan.load()

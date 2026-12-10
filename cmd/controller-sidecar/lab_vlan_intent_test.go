@@ -118,3 +118,39 @@ func TestEnsureVLANToleratesAnExistingVLAN(t *testing.T) {
 		t.Fatalf("the port op must go ahead: %v", w.calls)
 	}
 }
+
+// Seen on a real 2530 (docs/11, 2026-12-10): in a dry run the VLAN is not
+// created, so asking the switch about a port's membership in it failed. The
+// membership is now reported as a dry run without asking.
+func TestDryRunMembershipOfAVLANOnlyADryRunCreated(t *testing.T) {
+	w := &fakeVLANW{}
+	h := vh(false, w)
+	h.handle(context.Background(), vbase)
+	h.handle(context.Background(), vcfg)
+	for _, c := range w.calls {
+		if strings.HasPrefix(c, "port ") {
+			t.Fatalf("the switch was asked about a membership in a VLAN that does not exist yet: %v", w.calls)
+		}
+	}
+	if h.Counts()["dry_run"] != 2 || h.Counts()["failed"] != 0 {
+		t.Fatalf("counts = %v", h.Counts())
+	}
+}
+
+// A connector whose scope is narrower than the test range: a VLAN outside it
+// that the controller puts on the port is ignored, never created.
+func TestVLANOutsideTheConnectorsScopeIsIgnored(t *testing.T) {
+	w := &fakeVLANW{}
+	h := vh(true, w)
+	h.inRange = func(id int) bool { return id == 3901 }
+	h.handle(context.Background(), vbase)
+	h.handle(context.Background(), vcfg+"switch.vlan.3.id=3902\nswitch.vlan.3.status=enabled\nswitch.vlan.3.port.5.mode=tagged\n")
+	for _, c := range w.calls {
+		if strings.Contains(c, "3902") {
+			t.Fatalf("a VLAN outside the scope was asked for: %v", w.calls)
+		}
+	}
+	if h.Counts()["applied"] != 2 {
+		t.Fatalf("counts = %v, calls %v", h.Counts(), w.calls)
+	}
+}

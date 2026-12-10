@@ -194,7 +194,7 @@ Scope. The guard's policy is the usual one; the connector adds:
 
 - `settings.write_ports`: a comma list of the ports that may be written. There is no default, and writers are not built without it.
 - Never written, even if listed: the ports in `personas.switch.uplink_ports`, members of a trunk group, and trunk groups themselves.
-- VLANs 3900 to 3999 only; VLAN 1 never. A port can be put back on a VLAN outside that range only if it was read as a member of it (the revert).
+- VLANs 3900 to 3999 only; VLAN 1 never. `settings.write_vlans` ("3900" or "3900-3905") narrows that further and cannot widen it. A port can be put back on a VLAN outside that range only if it was read as a member of it (the revert).
 - The write session's transport enforces the same list by itself: any other method, path, port, VLAN or body field is refused before it is sent. Firmware, reboot, the CLI resource, users, routing and spanning tree have no request shape in the code at all.
 
 ```yaml
@@ -215,7 +215,7 @@ Cards: A = J9993A, B = J9995A, C = J9990A; 40 ports. What each card is comes fro
 |---|---|---|---|---|
 | `B` | J9995A | USW-Pro-XG-8-PoE (`USWED76`: 8 PoE copper + 2 SFP+, name unconfirmed) | the AP on B1: link, speed, PoE delivery, its address and LLDP row | the uplink (A8), so `uplink_ports` must be empty and no uplink is flagged |
 | `A` | J9993A | USW-Aggregation (`USL8A`: 8 SFP+) | the uplink A8 and its LLDP neighbour | everything else |
-| `C` | J9990A | USW-Pro-HD-24-PoE (`USWED72`: 24 PoE copper + 4 SFP+, name unconfirmed) | twenty copper ports and four cages, all down; a trunk if the lab configures one there | the AP and the uplink |
+| `C` | J9990A | USW-Pro-HD-24-PoE (`USWED72`: 24 PoE copper + 4 SFP+, name unconfirmed) | twenty copper ports and four cages, all down; the lab's trunk Trk1 on cages C23 and C24 | the AP and the uplink |
 
 The persona's copper ports are multi-gigabit in all three; the speed shown is what the real port negotiated. If the blades do not report their own part numbers, a single card is matched by port count and PoE instead of by its row.
 

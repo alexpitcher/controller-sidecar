@@ -40,6 +40,7 @@ type vlanHandler struct {
 	inRange    func(int) bool // VLAN ids this switch's scope allows; nil = the test range
 	reconcile  bool           // lab-owned switch: the first observation is applied, not just recorded
 	known      map[int]bool   // VLANs this process has confirmed exist on the switch
+	dryCreated map[int]bool   // VLANs a dry run would have created (they are still absent)
 	member     func(int) bool // reserved VLANs a port may still be on (the management VLAN): the switch's own, never created here
 	reconciled bool
 	// uplinkWritable lets a lab-owned switch write persona "uplink" (cage) ports that
@@ -48,7 +49,7 @@ type vlanHandler struct {
 }
 
 func newVLANHandler(w vlanWriter, pm *render.PortMap, apply bool, logf func(string, ...any)) *vlanHandler {
-	return &vlanHandler{w: w, pm: pm, apply: apply, logf: logf, first: map[string]writeguard.PortVLANResult{}, counts: map[string]int{}, known: map[int]bool{}}
+	return &vlanHandler{w: w, pm: pm, apply: apply, logf: logf, first: map[string]writeguard.PortVLANResult{}, counts: map[string]int{}, known: map[int]bool{}, dryCreated: map[int]bool{}}
 }
 
 // persisted is what survives a restart: the last desired state (so changes made
@@ -184,11 +185,15 @@ func (h *vlanHandler) ensureVLAN(ctx context.Context, id int, dry bool) bool {
 		h.logf("vlan intent: FAILED ensuring VLAN %d exists before using it: %v", id, r.Err)
 		return false
 	}
-	if !dry {
-		h.mu.Lock()
+	h.mu.Lock()
+	if dry {
+		if r.Err == nil {
+			h.dryCreated[id] = true // a dry run would have created it: it is still absent
+		}
+	} else {
 		h.known[id] = true
-		h.mu.Unlock()
 	}
+	h.mu.Unlock()
 	return true
 }
 
@@ -236,6 +241,11 @@ func (h *vlanHandler) exec(ctx context.Context, op vlanintent.Op) {
 			h.known[op.VLAN] = true
 			h.mu.Unlock()
 		}
+		if r.Err == nil && dry {
+			h.mu.Lock()
+			h.dryCreated[op.VLAN] = true
+			h.mu.Unlock()
+		}
 		report(op.String(), r.Err, r.Applied)
 	case "vlan-delete":
 		r := h.w.DoVLAN(ctx, writeguard.VLANOp{Action: "delete", ID: op.VLAN}, dry)
@@ -255,6 +265,16 @@ func (h *vlanHandler) exec(ctx context.Context, op vlanintent.Op) {
 			mode = "trunk-remove"
 		}
 		if mode != "trunk-remove" && !h.ensureVLAN(ctx, op.VLAN, dry) {
+			return
+		}
+		h.mu.Lock()
+		pending := dry && h.dryCreated[op.VLAN]
+		h.mu.Unlock()
+		if pending {
+			// the VLAN exists only in this dry run, so the switch cannot be asked
+			// about the port's membership in it
+			h.bump("dry_run")
+			h.logf("vlan intent: DRY RUN %s (the VLAN itself would be created first); run with -cx-writes-apply to write", op)
 			return
 		}
 		r := h.w.DoPortVLAN(ctx, writeguard.PortVLANOp{Port: port, Mode: mode, VLAN: op.VLAN}, dry)
