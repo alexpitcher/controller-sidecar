@@ -1499,15 +1499,30 @@ Run by the lab test session on the lab owner's word; nobody in the developing se
 
 | Probe | Verdict | Observed |
 |---|---|---|
-| Whole chassis, `uplink_ports: ["A8"]` | **PASS except PoE** | 6.0 s, exit 0, one login and logout. `J9850A`, 28 access + 12 cage ports, 40 port lines A1-A8, B1-B8, C1-C24, no management port. A and C21-C24 `uplink`, B and C1-C20 `access`. `persona: none`, naming the six cages the nearest model would show as copper and pointing to `settings.slots` (issue #6 behaviour). A8 up 10000; B1 up 1000 full; C23, C24 `Trk1`; the other 36 down. MAC table 8 addresses on 2 ports, LLDP 2 neighbours. These agree with the lab's stated facts; **the column-by-column console comparison is not yet observed**. |
+| Whole chassis, `uplink_ports: ["A8"]` | **PASS except PoE** | 6.0 s, exit 0, one login and logout. `J9850A`, 28 access + 12 cage ports, 40 port lines A1-A8, B1-B8, C1-C24, no management port. A and C21-C24 `uplink`, B and C1-C20 `access`. `persona: none`, naming the six cages the nearest model would show as copper and pointing to `settings.slots` (issue #6 behaviour). A8 up 10000; B1 up 1000 full; C23, C24 `Trk1`; the other 36 down. MAC table 8 addresses on 2 ports, LLDP 2 neighbours. These agree with the lab's stated facts; the console comparison is in the table below. |
 | PoE | **FAIL** | `PoE not reported` for the chassis and each card; B1 without PoE status, watts or volts, while the lab's own read has B1 delivering (about 5.4 W by LLDP). No `aos-s:` line explained it. |
 | `slots: "B"` | **PASS except PoE** | `J9995A`, 8 access + 0 cages, persona USW-Pro-XG-8-PoE (`USWED76`). |
 | `slots: "A"`, uplink A8 | **PASS** | `J9993A`, 0 access + 8 cages, UniFi Switch Aggregation (`USL8A`); A8 up, one neighbour. |
 | `slots: "C"` | **PASS** | `J9990A`, 20 access + 4 cages, USW-Pro-HD-24-PoE (`USWED72`); all down; C23/C24 `Trk1`, kind `uplink`. |
-| SNMP (UDP 161) | **answers; not yet compared with the console** | No `aos-s: SNMP:` line. Uptime 492, 532, 559, 585 s (the switch was reloaded at 13:43Z); memory 28 %; PoE budget 873 W; CPU 0, 0, 80, 5 %. |
+| SNMP (UDP 161) | **answers; see the console comparison below** | No `aos-s: SNMP:` line. Uptime 492, 532, 559, 585 s (the switch was reloaded at 13:43Z); memory 28 %; PoE budget 873 W; CPU 0, 0, 80, 5 %. |
 | Errors | **PASS** | No 405, 401 or timeout. The only 4xx: `vlans-ports` 400 "Access is unauthorized." once per probe (operator account), as on the 2530. |
 | Duplex of an up 10G port | **not read** | A8 printed `?`. |
 
 The switch's raw answers, read by the lab test session at 13:57Z with the same account (one session, five GETs, identifiers removed), give the cause. `system/status/switch` has **no `is_poe_supported` at the top level**; each blade carries `product_number`, `slot_id` and its own `is_poe_supported` (A false, B and C true); empty slots are blades with only `slot_id`. Data ports carry `poe_status` (`POES_DELIVERING` on B1, `POES_SEARCHING` on a down C port, none on A). An up 10G port has `oper_mode` `OM_10_GIG_FD`; a down port still reports `OM_1000_FDX`. The 10GBASE-T card: `sub_type` `10GbE-T`, `is_smartrate: true`. `ports/B1/poe/stats`: `PPDS_DELIVERING`, 54 V, `actual_power_drawn_in_watts` 6.7, class 4.
 
-Fix, built on those answers and tested on a fake only: PoE capability is taken from the top level where given, else from the shown line cards, else from a shown port carrying a PoE status; `OM_..._FD` is read as full duplex; the note about MAC rows left out now says they may be on line cards not shown. **The fix has not run on the switch.** Not yet run: the adoption of card B on the isolated controller, the transceiver keys, the console comparison.
+Fix, built on those answers and tested on a fake only: PoE capability is taken from the top level where given, else from the shown line cards, else from a shown port carrying a PoE status; `OM_..._FD` is read as full duplex; the note about MAC rows left out now says they may be on line cards not shown. **The fix has not run on the switch.** Not yet run: the adoption of card B on the isolated controller, the transceiver keys.
+
+Console side, read by the lab on the switch's CLI (show commands only) at 14:00:30Z, against the 13:52Z-13:53Z probes:
+
+| Item | Console | Probe | Verdict |
+|---|---|---|---|
+| Modules | A 8-port SFP+, B 8-port 10GBASE-T PoE+, C 20-port PoE+ / 4-port SFP+, all up | the cards' part numbers; 28 access + 12 cages | **agrees** |
+| Link | A8 up 10G, B1 up 1000 full, the rest down | the same | **agrees** |
+| Trunk | Trk1 = C23, C24, LACP, both down | `Trk1` on C23 and C24, down | **agrees** |
+| LLDP | A8 one neighbour, B1 one neighbour (the AP), one more on the out-of-band management port | A8 1, B1 1 | **agrees**; the management port's neighbour is left out as intended |
+| MAC counts | A8 6, B1 1 | A8 7 then 6, B1 1 | **agrees** (the uplink's count moved by one between reads) |
+| Uptime | 16 min at 14:00:30Z | 492-585 s at 13:52-13:53Z | **agrees** |
+| PoE budget (SNMP) | 873 W available from one supply; a second supply is fitted and faulted | 873 W | **agrees** |
+| CPU (SNMP) | one-minute average 4 % | 0, 0, 80, 5 % | **the 80 % reading is not borne out by the console**; as on the 2530, which window the object averages over is not known |
+| PoE on B1 | Delivering, class 4, 6.7-6.8 W, 54.7 V | nothing (the defect above); the raw REST read gave 6.7 W, 54 V, class 4 | **FAIL** on this build; the switch's REST values agree with the console |
+| PoE on the other B and C copper ports | Searching, 0 W | nothing | **FAIL** on this build |
