@@ -31,8 +31,13 @@
 //     bytes are never logged, stored or put in an error, and a test fails if
 //     the key or its value reaches a snapshot or an error string.
 //
-// Not done, because nothing supports it yet: the second password form some
-// operators use (a salted hash; docs/32 step 3, Form B); transmit power (the
+// The login has two password forms (docs/32 step 3). Form A, the password
+// itself inside the encrypted envelope, is the one reported to work on a
+// Beacon 3.1. Form B, a salted SHA-256 crypt hash of it, is what two community
+// clients send to one operator's Beacon 2; it is implemented from them and has
+// never been accepted by a device in front of this project.
+//
+// Not done, because nothing supports it yet: transmit power (the
 // device returns 100 in three fields and the unit is unknown); per-radio noise
 // and airtime (only in a POST read this package does not send); client byte
 // counters and link rates (present, but whose direction they are is unknown).
@@ -98,6 +103,12 @@ type Options struct {
 	BaseURL  string // https://<the Beacon's LAN address> (http only to loopback, for tests)
 	Username string // the web interface's admin user
 	Password string
+	// PasswordForm chooses how the password is sent: "plain" (Form A),
+	// "hashed" (Form B), or "" to decide from the device's login challenge:
+	// hashed if it offers a salt, plain otherwise. That rule is an assumption;
+	// the web application itself decides by operator. A refused login is
+	// never retried in the other form: failed logins may lock the account.
+	PasswordForm string
 	// CAFile is a PEM trust anchor; PinnedCertSHA256 trusts exactly one
 	// certificate by fingerprint (a Beacon presents a self-signed certificate
 	// that cannot be verified by name). At most one of the two. TLS
@@ -115,6 +126,7 @@ type Client struct {
 	base *url.URL
 	user string
 	pass string
+	form string
 	http *http.Client
 
 	mu      sync.Mutex
@@ -127,6 +139,9 @@ type Client struct {
 func NewClient(o Options) (*Client, error) {
 	if o.Username == "" || o.Password == "" {
 		return nil, errors.New(what + ": username and password required")
+	}
+	if o.PasswordForm != "" && o.PasswordForm != "plain" && o.PasswordForm != "hashed" {
+		return nil, errors.New(what + `: password_form must be "plain" or "hashed"`)
 	}
 	u, err := url.Parse(o.BaseURL)
 	if err != nil || u.Host == "" || u.User != nil {
@@ -160,7 +175,7 @@ func NewClient(o Options) (*Client, error) {
 	}
 	return &Client{
 		base: &url.URL{Scheme: u.Scheme, Host: u.Host},
-		user: o.Username, pass: o.Password,
+		user: o.Username, pass: o.Password, form: o.PasswordForm,
 		refused: map[string]time.Time{}, now: time.Now,
 		http: &http.Client{
 			Timeout:   o.Timeout,
@@ -281,8 +296,7 @@ func envelope(pub *rsa.PublicKey, key, iv []byte, plain string) (ct, ck string, 
 	return escB64(base64.StdEncoding.EncodeToString(buf)), escB64(base64.StdEncoding.EncodeToString(wrapped)), nil
 }
 
-// login performs the handshake (docs/32 step 3, Form A: the password itself
-// inside the encrypted envelope). c.mu is held.
+// login performs the handshake (docs/32 step 3). c.mu is held.
 func (c *Client) login(ctx context.Context) error {
 	c.cookie = ""
 	_, b, err := c.do(ctx, http.MethodPost, pathNonce, "", "userName="+url.QueryEscape(c.user))
@@ -293,6 +307,7 @@ func (c *Client) login(ctx context.Context) error {
 		Nonce     string `json:"nonce"`
 		RandomKey string `json:"randomKey"`
 		PubKey    string `json:"pubkey"`
+		Salt      string `json:"salt"`
 	}
 	if err := decode(b, &ch); err != nil || ch.Nonce == "" {
 		return fail("login", errors.New("the device did not offer a login challenge"))
@@ -301,6 +316,12 @@ func (c *Client) login(ctx context.Context) error {
 	if err != nil {
 		return fail("login", err)
 	}
+	response := c.pass
+	if c.form == "hashed" || (c.form == "" && ch.Salt != "") {
+		if response, err = sha256Crypt(c.pass, ch.Salt); err != nil {
+			return fail("login", errors.New("the hashed password form needs a salt the device did not offer in a usable form"))
+		}
+	}
 	key, iv := make([]byte, 16), make([]byte, 16)
 	if _, err := rand.Read(key); err != nil {
 		return fail("login", err)
@@ -308,7 +329,7 @@ func (c *Client) login(ctx context.Context) error {
 	if _, err := rand.Read(iv); err != nil {
 		return fail("login", err)
 	}
-	plain := "userhash=" + c.user + "&RandomKeyhash=" + ch.RandomKey + "&response=" + encodeURIComponent(c.pass) +
+	plain := "userhash=" + c.user + "&RandomKeyhash=" + ch.RandomKey + "&response=" + encodeURIComponent(response) +
 		"&nonce=" + escB64(ch.Nonce) +
 		"&enckey=" + escB64(base64.StdEncoding.EncodeToString(key)) +
 		"&enciv=" + escB64(base64.StdEncoding.EncodeToString(iv)) +
