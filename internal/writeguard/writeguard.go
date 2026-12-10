@@ -103,8 +103,11 @@ func DefaultPolicy() Policy {
 }
 
 // WithPort adds one extra port (e.g. the AP's 1/1/1) by explicit operator choice.
+// Everything else about the policy is kept: above all its Scope, so a port the
+// scope denies (a configured uplink) stays refused, the added one included.
 func (p Policy) WithPort(port string) Policy {
-	q := Policy{Allowed: map[string]bool{}}
+	q := p // every field; then a map of its own, so p is not changed
+	q.Allowed = map[string]bool{}
 	for k := range p.Allowed {
 		q.Allowed[k] = true
 	}

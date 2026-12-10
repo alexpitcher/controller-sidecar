@@ -199,3 +199,45 @@ func TestWriterWithoutATransportFailsClosed(t *testing.T) {
 		t.Fatalf("vlan: %+v", r)
 	}
 }
+
+// WithPort only adds a port. It used to return a policy without the Scope, so
+// with cx-write's -allow-port the guard fell back to the default home scope and
+// admitted a configured uplink inside 1/1/2-24 again (the transport still
+// refused it). The guard now refuses it itself.
+func TestWithPortKeepsThePolicysScope(t *testing.T) {
+	admits := func(p Policy, port string) bool {
+		return p.Validate(Op{Port: port, Kind: KindAdmin, Value: "down"}) == nil
+	}
+	base := HomePolicy([]string{"1/1/23"})
+	pol := base.WithPort("1/1/1")
+	if pol.Scope == nil || pol.Scope != base.Scope {
+		t.Fatal("WithPort must carry the policy's Scope over")
+	}
+	for port, want := range map[string]bool{
+		"1/1/1":  true,  // the port that was added
+		"1/1/5":  true,  // an ordinary access port
+		"1/1/23": false, // the configured uplink
+		"1/1/25": false, // never writable
+		"1/1/30": false, // not in the allowed set
+	} {
+		if got := admits(pol, port); got != want {
+			t.Errorf("after WithPort(1/1/1) the guard admits %s: %v, want %v", port, got, want)
+		}
+	}
+	// adding the uplink itself, or a never-writable port, does not open it
+	if admits(base.WithPort("1/1/23"), "1/1/23") || admits(base.WithPort("1/1/25"), "1/1/25") {
+		t.Error("a port the scope denies must stay refused even when it is the one added")
+	}
+	// the original policy is not changed by deriving from it
+	if admits(base, "1/1/1") || len(base.Allowed) != 23 {
+		t.Errorf("WithPort changed the policy it was called on: %d allowed ports", len(base.Allowed))
+	}
+	// a policy with no scope keeps working as before
+	if d := DefaultPolicy().WithPort("1/1/1"); d.Scope != nil || !admits(d, "1/1/1") || admits(d, "1/1/25") {
+		t.Error("DefaultPolicy().WithPort must admit the added port and still refuse 1/1/25")
+	}
+	// the VLAN range comes from the same scope before and after
+	if pol.ValidateVLAN(VLANOp{Action: "delete", ID: 3901}) != nil || pol.ValidateVLAN(VLANOp{Action: "delete", ID: 10}) == nil {
+		t.Error("the VLAN range must be unchanged by WithPort")
+	}
+}
