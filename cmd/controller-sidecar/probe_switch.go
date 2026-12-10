@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"io"
 	"os"
 	"strings"
@@ -97,8 +98,8 @@ func probeSwitchAs(ctx context.Context, r connector.SwitchReader, devType string
 		}
 		return map[bool]string{true: t, false: f}[v]
 	}
-	fmt.Fprintf(w, "%-6s %-7s %-6s %-5s %-9s %-7s %-11s %-7s %-6s %-14s %-14s %-9s %-9s %s\n",
-		"port", "kind", "admin", "link", "speedMbps", "duplex", "poe", "drawnW", "volts", "rxBytes", "txBytes", "rxErrors", "txErrors", "lag")
+	fmt.Fprintf(w, "%-6s %-7s %-6s %-5s %-9s %-7s %-11s %-7s %-6s %-14s %-14s %-9s %-9s %-5s %-8s %-18s %s\n",
+		"port", "kind", "admin", "link", "speedMbps", "duplex", "poe", "drawnW", "volts", "rxBytes", "txBytes", "rxErrors", "txErrors", "lag", "lacp", "sfp", "vlan")
 	for _, p := range snap.Ports {
 		a, aok := p.AdminUp.Get()
 		l, lok := p.LinkUp.Get()
@@ -123,9 +124,9 @@ func probeSwitchAs(ctx context.Context, r connector.SwitchReader, devType string
 		if lag == "" {
 			lag = "-"
 		}
-		fmt.Fprintf(w, "%-6s %-7s %-6s %-5s %-9s %-7s %-11s %-7s %-6s %-14s %-14s %-9s %-9s %s\n", p.NativeID, p.Kind,
+		fmt.Fprintf(w, "%-6s %-7s %-6s %-5s %-9s %-7s %-11s %-7s %-6s %-14s %-14s %-9s %-9s %-5s %-8s %-18s %s\n", p.NativeID, p.Kind,
 			yn(a, aok, "up", "down"), yn(l, lok, "up", "down"), speed, yn(d, dok, "full", "half"), st, drawn, volts,
-			optStr(p.RxBytes.Get()), optStr(p.TxBytes.Get()), optStr(p.RxErrors.Get()), optStr(p.TxErrors.Get()), lag)
+			optStr(p.RxBytes.Get()), optStr(p.TxBytes.Get()), optStr(p.RxErrors.Get()), optStr(p.TxErrors.Get()), lag, dash(p.LACP), portSFP(p), portVLANs(p))
 	}
 	known := func(b bool) string { return map[bool]string{true: "read", false: "not read"}[b] }
 	val := func(v any, ok bool, unit string) string {
@@ -182,4 +183,53 @@ func withSubsetHint(err error, devType string) error {
 		return fmt.Errorf("%w (for the %s connector a subset is chosen with %s)", err, devType, s)
 	}
 	return fmt.Errorf("%w (the %s connector has no setting that shows a subset)", err, devType)
+}
+
+func dash(v string) string {
+	if v == "" {
+		return "-"
+	}
+	return v
+}
+
+// portVLANs is the port's VLAN membership as read: "?" when it was not read,
+// else the mode, the untagged VLAN and the tagged ones ("access 1",
+// "native-untagged 1 +3900,3901").
+func portVLANs(p model.Port) string {
+	if p.VLANMode == "" && p.NativeVLAN == 0 && len(p.TrunkVLANs) == 0 {
+		return "?"
+	}
+	out := dash(p.VLANMode)
+	if p.NativeVLAN != 0 {
+		out += fmt.Sprintf(" %d", p.NativeVLAN)
+	}
+	if len(p.TrunkVLANs) > 0 {
+		ids := make([]string, len(p.TrunkVLANs))
+		for i, v := range p.TrunkVLANs {
+			ids[i] = fmt.Sprint(v)
+		}
+		out += " +" + strings.Join(ids, ",")
+	}
+	return out
+}
+
+// portSFP says what was read of a transceiver without printing its serial:
+// "-" for none, else the part (or "present"), "serial" when one was read and
+// "DOM" when any diagnostic value was.
+func portSFP(p model.Port) string {
+	dom := p.SFPTempC.Known() || p.SFPVolt.Known() || p.SFPCurrentMA.Known() || p.SFPTxDBm.Known() || p.SFPRxDBm.Known()
+	if p.SFPVendor == "" && p.SFPPart == "" && p.SFPSerial == "" && !dom {
+		return "-"
+	}
+	out := p.SFPPart
+	if out == "" {
+		out = "present"
+	}
+	if p.SFPSerial != "" {
+		out += " serial"
+	}
+	if dom {
+		out += " DOM"
+	}
+	return out
 }
