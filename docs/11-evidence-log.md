@@ -2188,3 +2188,25 @@ Relayed by the hypervisor session from the lab tester's final report of the EVE-
 
 Not covered: an access point; a physical switch; a controller that sees the real device as a client.
 
+### 2026-12-11: issue #5 on the home bed, parts A to C (`0.3.0-alpha.1+7e473b8`): **PASS**: against the real gateway the hypervisor's clients move below the hypervisor persona and stay there for an hour
+
+Reported by the home tester, 11:30Z to 13:39Z. Request `agent-inbox/open/2026-12-11-hypervisor-persona-home-test.md`; the maintainer's instruction of that day ("no lab; use home"). Production controller with a real UniFi gateway; the install in `mode: production`, managed and applying, both personas on their devices' own MACs. The hypervisor is on a link aggregation group of two cage ports of the switch (one member forwarding, one standby) and sends no LLDP. Counts and port numbers only. **Not observed: the topology page.** Parts D (`host_mac`) and D2 (LLDP from the host) were still running when this was written.
+
+Before: 35 wired clients of the hypervisor (the host and 34 guests) attributed to the gateway's port 11, none to the switch persona; the switch persona's uplink the gateway, local port 25, upstream port 11; ports 26 to 28 flagged as uplinks, no overrides, no profile. Kept for the way back: binary, config, unit, state directory.
+
+| Part | Verdict | Observed |
+|---|---|---|
+| A. Build only (`7e473b8`), reads at +2, +10, +30 | **PASS** | Both personas connected, 0 restarts, no new-adoption notice. Placeholder addresses for one 15-minute hold, then the real ones. 0 applied writes, audit logs unchanged, no alarm, uplink unchanged. |
+| Pre-check, `probe-aoscx -aggregates` (`992c446`, read-only) | **PASS** | `lag2: members 1/1/27 (link up), 1/1/28 (link up); forwarding: 1/1/28; 32 address(es) learned (32 rows in 7 VLAN(s))`. |
+| B. `personas.switch.uplink_ports: ["1/1/25"]` only, reads at +2, +10, +30 | **PASS** | Port 25 still flagged; 26, 27 and 28 no longer. The controller's view of 26 to 28 otherwise unchanged, and it sent no setting for them: no refused write, no applied write. Uplink unchanged. No client moved. Both personas on their real addresses from the start. No alarm. |
+| C, before adopting | **PASS** | The production warning line; `hypervisor persona "<name>": attached to switch persona port 28 with 31 address(es) below` (the forwarding member); uplink still the gateway on 25; no write, no alarm. |
+| C, adoption | **PASS** | `USL48B` with a placeholder address, connected 26.7 s after the adopt. The service's own host, a guest of this hypervisor, moved below the new device; informs and polls continued with 0 failures. |
+| C, +2, +5, +15, +60 minutes | **PASS** | Clients below the new device: 31, 31, 32, 33, one per port. On the gateway's port 11: 3, then **0, 0, 0**. On switch persona ports 27 and 28: 0. No client changed device in 220 reads 15 s apart; none returned to the gateway. Every client kept its name and address. Gateway, access point persona, switch persona and its uplink unchanged; 0 restarts. No alarm: only the informational discovered and adopted entries for the new device. 0 applied and 0 refused writes. |
+| C, the edge | As expected | Switch persona to the new device: upstream port 0, downstream port 48. The device shows its model's name. |
+
+Deviation: at a first start at 12:36Z the tester's script took the controller's "device discovered" entry for the pending device as an alert and undid part C before anything was adopted; it was started again at 12:38:45Z and ran without interruption.
+
+What this shows: a real UniFi gateway, which itself sees every one of those clients, gives them up to a deeper switch persona and does not take them back within an hour. The aggregate path of the AOS-CX reader works on a real switch, and the forwarding member is named. Unflagging the aggregate's members by listing only the real uplink changed nothing else that was read.
+
+**Not shown:** the page; more than an hour; a failover of the aggregate; `host_mac` and LLDP from the host (running); the way back.
+
