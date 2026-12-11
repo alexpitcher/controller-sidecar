@@ -195,7 +195,10 @@ func TestAReadOnlyLoginCannotWrite(t *testing.T) {
 	f := junostest.New(t)
 	c := clientFor(t, f) // the read-only login
 	sc := &WriteScope{Ports: map[string]bool{"ge-0/0/7": true}, VLANMin: 3900, VLANMax: 3999}
-	err := c.Configure(context.Background(), sc, "x", []string{"set interfaces ge-0/0/7 disable"}, nil)
+	if err := c.Configure(context.Background(), sc, "x", []string{"set interfaces ge-0/0/7 disable"}, nil); !errors.Is(err, safety.ErrMutationBlocked) || f.Sessions() != 0 {
+		t.Fatalf("a change without a read-back: %v", err)
+	}
+	err := c.Configure(context.Background(), sc, "x", []string{"set interfaces ge-0/0/7 disable"}, func(context.Context, configReader) error { return nil })
 	if !errors.Is(err, connector.ErrNoWriteAccess) {
 		t.Fatalf("got %v", err)
 	}
