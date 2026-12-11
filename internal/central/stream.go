@@ -163,6 +163,10 @@ func (f *feed) unsubscribe(st subscriber) {
 		case <-done:
 		case <-time.After(5 * time.Second):
 		}
+		// what the stream did, at its end: numbers only
+		for _, l := range feedLines(f) {
+			log.Printf("central: %s", strings.TrimSpace(l))
+		}
 	}
 }
 
