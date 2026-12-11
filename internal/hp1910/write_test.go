@@ -354,3 +354,45 @@ func TestCommandLineReadsFillGapsAndFailClosed(t *testing.T) {
 		t.Fatal("no note about the failed command-line read")
 	}
 }
+
+// Comware 7 needs no unlock: the login lands in the full command line. With
+// NoUnlock nothing is sent to open it, the health reads understand that
+// release's memory and PoE output, and a write goes through as before.
+func TestComware7CommandLineNeedsNoUnlock(t *testing.T) {
+	f := hp1910test.New(t, "S6X71A")
+	f.AddPoE(true)
+	c := f.StartCLI(t)
+	c.Comware7()
+	o := cliOptions(c)
+	if _, err := hp1910.NewCLI(func() hp1910.CLIOptions { o2 := o; o2.NoUnlock = true; return o2 }()); err == nil {
+		t.Fatal("an unlock command given together with NoUnlock was accepted")
+	}
+	o.UnlockCommand, o.UnlockPassword, o.NoUnlock = "", "", true
+	cli, err := hp1910.NewCLI(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	const port7 = "GigabitEthernet1/0/5"
+	h, err := cli.Health(ctx, []string{port7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.CPUPct != 6 || h.MemPct != 48 || !h.PoE[port7].Enabled || h.PoE[port7].Detection != "delivering-power" || h.PoE[port7].Watts != 3.6 {
+		t.Errorf("health: %+v", h)
+	}
+	w := &hp1910.PortWriter{R: f.Reader(t), CLI: cli}
+	if err := w.WritePortSetting(ctx, port7, connector.SettingDescription, "hpen-test"); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range c.Lines() {
+		if l == hp1910test.UnlockCommand || l == hp1910test.UnlockPassword || l == "y" || l == "save" {
+			t.Fatalf("line %q was sent to a command line that needs no unlock", l)
+		}
+	}
+	// the same switch refuses a transport that still tries to unlock it
+	old, _ := hp1910.NewCLI(cliOptions(c))
+	if _, err := old.Health(ctx, nil); err == nil {
+		t.Error("the unlock command was accepted by a Comware 7 command line")
+	}
+}

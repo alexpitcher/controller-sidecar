@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,10 @@ type CLIOptions struct {
 	HostKeySHA256 string
 	// UnlockCommand and UnlockPassword open the full command line.
 	UnlockCommand, UnlockPassword string
+	// NoUnlock says the login already lands in the full command line, as on
+	// Comware 7 (seen on two HPE Networking CW switches, docs/11): nothing is
+	// sent to open it, and UnlockCommand and UnlockPassword must be empty.
+	NoUnlock bool
 	// Timeout bounds each wait for the switch (10s when zero).
 	Timeout time.Duration
 }
@@ -53,22 +58,30 @@ type CLIOptions struct {
 // NewCLI checks the options; nothing is contacted until a write.
 func NewCLI(o CLIOptions) (*CLI, error) {
 	var missing []string
-	for k, v := range map[string]string{"address": o.Address, "username": o.Username, "password": o.Password,
-		"host key fingerprint": o.HostKeySHA256, "unlock command": o.UnlockCommand, "unlock password": o.UnlockPassword} {
+	required := map[string]string{"address": o.Address, "username": o.Username, "password": o.Password, "host key fingerprint": o.HostKeySHA256}
+	if o.NoUnlock {
+		if o.UnlockCommand != "" || o.UnlockPassword != "" {
+			return nil, errors.New("hp1910 cli: an unlock command or password was given for a command line that needs no unlock; give neither")
+		}
+	} else {
+		required["unlock command"], required["unlock password"] = o.UnlockCommand, o.UnlockPassword
+	}
+	for k, v := range required {
 		if strings.TrimSpace(v) == "" {
 			missing = append(missing, k)
 		}
 	}
+	sort.Strings(missing)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("hp1910 cli: missing %s", strings.Join(missing, ", "))
 	}
 	if !strings.HasPrefix(o.HostKeySHA256, "SHA256:") {
 		return nil, errors.New(`hp1910 cli: the host key fingerprint must be in the "SHA256:..." form ssh-keygen -lf prints`)
 	}
-	if !plainLine.MatchString(o.UnlockCommand) || !plainLine.MatchString(o.UnlockPassword) {
+	if !o.NoUnlock && (!plainLine.MatchString(o.UnlockCommand) || !plainLine.MatchString(o.UnlockPassword)) {
 		return nil, errors.New("hp1910 cli: the unlock command and password must each be one line of printable characters")
 	}
-	if notAnUnlock.MatchString(strings.TrimSpace(o.UnlockCommand)) {
+	if !o.NoUnlock && notAnUnlock.MatchString(strings.TrimSpace(o.UnlockCommand)) {
 		return nil, errors.New("hp1910 cli: the unlock command is a command that changes, saves or restarts the switch; it is refused")
 	}
 	if _, _, err := net.SplitHostPort(o.Address); err != nil {
@@ -178,8 +191,10 @@ func (c *CLI) with(ctx context.Context, fn func(*session) error) error {
 		return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
 	}
 	defer sh.close()
-	if err := sh.unlock(ctx, c.o.UnlockCommand, c.o.UnlockPassword); err != nil {
-		return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
+	if !c.o.NoUnlock {
+		if err := sh.unlock(ctx, c.o.UnlockCommand, c.o.UnlockPassword); err != nil {
+			return fmt.Errorf("%w: %v", safety.ErrMutationBlocked, err)
+		}
 	}
 	s := &session{sh: sh, view: "user", want: userPrompt}
 	return s.blocked(fn(s))

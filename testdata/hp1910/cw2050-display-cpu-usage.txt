@@ -1,0 +1,11 @@
+
+Slot 1 CPU 0 CPU usage:
+
+      25% in last 5 seconds
+
+      22% in last 1 minute
+
+      21% in last 5 minutes
+
+
+

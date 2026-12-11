@@ -45,8 +45,12 @@ type FakeCLI struct {
 	// stuck makes the interface command leave the prompt in system view.
 	stuck  bool
 	garble bool
-	ports  map[string]*portCfg
-	vlans  map[int]string
+	// seven makes the command line that of Comware 7 as two real switches
+	// showed it (docs/11): no unlock, and the memory and PoE outputs in that
+	// release's form.
+	seven bool
+	ports map[string]*portCfg
+	vlans map[int]string
 }
 
 // StartCLI starts the command line on 127.0.0.1; it stops when the test ends.
@@ -106,6 +110,12 @@ func (c *FakeCLI) Connections() int {
 	defer c.mu.Unlock()
 	return c.conns
 }
+
+// Comware7 makes the command line behave as Comware 7 does on the two real HPE
+// Networking CW switches whose output was seen: the login lands in the full
+// command line, and "display memory" and "display poe interface" print that
+// release's forms. The values are made up.
+func (c *FakeCLI) Comware7() { c.mu.Lock(); c.seven = true; c.mu.Unlock() }
 
 // NoHiddenMode makes the switch not know the unlock command.
 func (c *FakeCLI) NoHiddenMode() { c.mu.Lock(); c.locked = true; c.mu.Unlock() }
@@ -375,6 +385,9 @@ func (c *FakeCLI) shell(ch io.ReadWriter) {
 		}
 		c.mu.Lock()
 		locked, stuck := c.locked, c.stuck
+		if c.seven {
+			unlocked, locked = true, true
+		}
 		switch {
 		case view == "user" && l == UnlockCommand && !locked:
 			c.mu.Unlock()
@@ -400,8 +413,34 @@ func (c *FakeCLI) shell(ch io.ReadWriter) {
 			view = "system"
 		case view == "user" && l == "display cpu-usage":
 			fmt.Fprint(ch, "Slot 1 CPU usage:\r\n       6% in last 5 seconds\r\n      10% in last 1 minute\r\n       5% in last 5 minutes\r\n")
+		case view == "user" && l == "display memory" && c.seven:
+			fmt.Fprint(ch, "Memory statistics are measured in KB:\r\nSlot 1: \r\n"+
+				"             Total      Used      Free    Shared   Buffers    Cached   FreeRatio\r\n"+
+				"Mem:       1000000    480000    520000         0      1000    150000       52.0%\r\n"+
+				"-/+ Buffers/Cache:    329000    671000\r\nSwap:            0         0         0\r\n"+
+				"LowMem:     760000    280000    480000        --        --        --       63.2%\r\n"+
+				"HighMem:    240000    200000     40000        --        --        --       16.7%\r\n")
 		case view == "user" && l == "display memory":
 			fmt.Fprint(ch, "System Total Memory(bytes): 68565040\r\nTotal Used Memory(bytes): 35495496\r\nUsed Rate: 48%\r\n")
+		case view == "user" && strings.HasPrefix(l, "display poe interface ") && c.seven:
+			name := strings.TrimPrefix(l, "display poe interface ")
+			if _, known := c.f.ifxByName[name]; !known {
+				bad()
+				break
+			}
+			if !c.f.product.PoE {
+				fmt.Fprint(ch, " PoE is disabled.\r\n")
+				break
+			}
+			en, oper, det, mw := "Enabled", "On", "Delivering Power", 3600
+			if !c.cfg(name).poe {
+				en, oper, det, mw = "Disabled", "Off", "Disabled", 0
+			}
+			fmt.Fprintf(ch, " PoE Status                 : %s\r\n Power Priority             : Low\r\n Oper                       : %s\r\n"+
+				" IEEE Class                 : 4\r\n Detection Status           : %s\r\n Power Mode                 : Signal\r\n"+
+				" Current Power              : %-8d mW\r\n Average Power              : 3428     mW\r\n Peak Power                 : 6400     mW\r\n"+
+				" Max Power                  : 23200    mW\r\n Electric Current           : 66       mA\r\n Voltage                    : 55.6     V\r\n"+
+				" PD Description             : \r\n Legacy PD Detection        : Disabled\r\n PoE force power Status     : Disabled\r\n PD High Inrush             : Disabled\r\n", en, oper, det, mw)
 		case view == "user" && strings.HasPrefix(l, "display poe interface "):
 			name := strings.TrimPrefix(l, "display poe interface ")
 			if _, known := c.f.ifxByName[name]; !known || !c.f.product.PoE {

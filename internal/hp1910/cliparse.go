@@ -2,18 +2,21 @@ package hp1910
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-// The parsers below read the text of display commands. Each is written from
+// The parsers below read the text of display commands. Each was written from
 // the example output in the H3C S5120-SI Switch Series command references,
 // Release 1515 (docs/SOURCES.md), which is for a related switch series; the
-// examples are assumed to apply to the 1910 and no output of a real 1910 has
-// been seen. An output that does not have the documented shape is an error
-// naming the command: never a guess.
+// examples are assumed to apply to the 1910 (Comware 5) and no output of a
+// real 1910 has been seen. Where real output of Comware 7 has been seen (two
+// HPE Networking CW switches, Version 7.1.070, docs/11) and differs, both
+// forms are read and the comment says which is which. An output that has
+// neither shape is an error naming the command: never a guess.
 
 // PortConfig is one port's stored configuration, from "display this" in its
 // interface view (Fundamentals Command Reference, "display this": the example
@@ -183,6 +186,8 @@ type PoEReading struct {
 var (
 	reCPU = regexp.MustCompile(`(?m)^\s*(\d{1,3})% in last 5 seconds\s*$`)
 	reMem = regexp.MustCompile(`(?m)^\s*Used Rate:\s*(\d{1,3})%\s*$`)
+	// Comware 7: "Mem:  <total> <used> <free> <shared> <buffers> <cached>  <free ratio>%"
+	reMem7 = regexp.MustCompile(`(?m)^Mem:\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+\s+\d+\s+\d+\s+(\d{1,3}(?:\.\d+)?)%\s*$`)
 )
 
 // parseCPUUsage: "display cpu-usage" (Fundamentals Command Reference): per
@@ -200,11 +205,29 @@ func parseCPUUsage(out string) (float64, error) {
 	return float64(n), nil
 }
 
-// parseMemory: "display memory" (Fundamentals Command Reference): "Used Rate: N%".
+// parseMemory: "display memory". Two forms are read.
+//
+// Comware 5, from the Fundamentals Command Reference: one "Used Rate: N%" line.
+//
+// Comware 7, as two real switches print it (docs/11): a table per slot whose
+// "Mem:" row ends with the ratio of free memory; the used share is what is
+// left of 100. With more than one slot the figure is not one device's and is
+// refused.
 func parseMemory(out string) (float64, error) {
-	m := reMem.FindAllStringSubmatch(strings.ReplaceAll(out, "\r", ""), -1)
+	out = strings.ReplaceAll(out, "\r", "")
+	if m7 := reMem7.FindAllStringSubmatch(out, -1); len(m7) > 0 {
+		if len(m7) != 1 {
+			return 0, fmt.Errorf("hp1910 cli: \"display memory\" reports %d slots; the memory of one device is not given", len(m7))
+		}
+		free, err := strconv.ParseFloat(m7[0][4], 64)
+		if err != nil || free > 100 {
+			return 0, fmt.Errorf("hp1910 cli: \"display memory\" reports a free ratio of %s%%", m7[0][4])
+		}
+		return math.Round((100-free)*10) / 10, nil
+	}
+	m := reMem.FindAllStringSubmatch(out, -1)
 	if len(m) != 1 {
-		return 0, fmt.Errorf("hp1910 cli: the output of \"display memory\" is not in the documented form (%d \"Used Rate\" lines, want 1)", len(m))
+		return 0, fmt.Errorf("hp1910 cli: the output of \"display memory\" is not in a known form (%d \"Used Rate\" lines, want 1, and no \"Mem:\" row)", len(m))
 	}
 	n, _ := strconv.Atoi(m[0][1])
 	if n > 100 {
@@ -213,9 +236,18 @@ func parseMemory(out string) (float64, error) {
 	return float64(n), nil
 }
 
-// parsePoEInterface: "display poe interface <name>" (Network Management and
-// Monitoring Command Reference): "Field : value" lines; power in mW, current
-// in mA, voltage in V. All five fields used here must be present.
+// parsePoEInterface: "display poe interface <name>": "Field : value" lines;
+// power in mW, current in mA, voltage in V. All five fields used here must be
+// present. Two sets of field names are read:
+//
+// Comware 5, from the Network Management and Monitoring Command Reference:
+// "Port Power Enabled" (enabled, disabled), "Port Detection Status"
+// (delivering-power), "Port Current Power", "Port Current", "Port Voltage".
+//
+// Comware 7, as a real switch prints it (docs/11): "PoE Status" (Enabled,
+// Disabled), "Detection Status" (Delivering Power, Searching), "Current
+// Power", "Electric Current", "Voltage". The detection status is reported in
+// the Comware 5 spelling (lower case, hyphenated) either way.
 func parsePoEInterface(out string) (PoEReading, error) {
 	bad := func(what string) (PoEReading, error) {
 		return PoEReading{}, fmt.Errorf("hp1910 cli: the output of \"display poe interface\" is not in the documented form: %s", what)
@@ -241,19 +273,24 @@ func parsePoEInterface(out string) (PoEReading, error) {
 		return n, err == nil && n >= 0
 	}
 	var r PoEReading
-	switch fields["Port Power Enabled"] {
+	names := [5]string{"Port Power Enabled", "Port Detection Status", "Port Current Power", "Port Current", "Port Voltage"}
+	if _, seven := fields["PoE Status"]; seven {
+		names = [5]string{"PoE Status", "Detection Status", "Current Power", "Electric Current", "Voltage"}
+	}
+	switch strings.ToLower(fields[names[0]]) {
 	case "enabled":
 		r.Enabled = true
 	case "disabled":
 	default:
-		return bad("no \"Port Power Enabled\" of enabled or disabled")
+		return bad("no \"" + names[0] + "\" of enabled or disabled")
 	}
-	if r.Detection = fields["Port Detection Status"]; r.Detection == "" || strings.ContainsAny(r.Detection, " \t") {
-		return bad("no \"Port Detection Status\"")
+	r.Detection = strings.ToLower(strings.Join(strings.Fields(fields[names[1]]), "-"))
+	if r.Detection == "" {
+		return bad("no \"" + names[1] + "\"")
 	}
-	mw, ok1 := num("Port Current Power", "mW")
-	ma, ok2 := num("Port Current", "mA")
-	v, ok3 := num("Port Voltage", "V")
+	mw, ok1 := num(names[2], "mW")
+	ma, ok2 := num(names[3], "mA")
+	v, ok3 := num(names[4], "V")
 	if !ok1 || !ok2 || !ok3 {
 		return bad("power, current or voltage is missing or not in mW, mA and V")
 	}
