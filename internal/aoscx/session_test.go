@@ -60,6 +60,12 @@ func newSwitch(t *testing.T) *fakeSwitch {
 	return f
 }
 
+func (f *fakeSwitch) chassisNow() map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.chassis
+}
+
 func (f *fakeSwitch) pool() *x509.CertPool {
 	p := x509.NewCertPool()
 	p.AddCert(f.srv.Certificate())
@@ -136,8 +142,8 @@ func (f *fakeSwitch) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case r.URL.Path == base+"system/subsystems/chassis,1" && f.chassis != nil:
-		json.NewEncoder(w).Encode(f.chassis)
+	case r.URL.Path == base+"system/subsystems/chassis,1" && f.chassisNow() != nil:
+		json.NewEncoder(w).Encode(f.chassisNow())
 	case r.URL.Path == base+"system/vlans":
 		out := map[string]any{}
 		for id := range f.vlans {

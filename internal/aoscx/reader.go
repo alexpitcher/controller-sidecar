@@ -41,6 +41,10 @@ type Reader struct {
 	chassisTried bool
 	chassisMAC   string
 	noPoE        bool // the last Fetch found a switch that answers PoE reads without PoE power
+	// budgetNote is what the last Fetch had to say about the PoE budget read
+	// ("" = read). It is logged when it changes, not on every poll: a switch
+	// without PoE never has a budget to read.
+	budgetNote string
 }
 
 // NewReader wraps an open Session.
@@ -174,12 +178,28 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	} else {
 		res.Snapshot.CPUPct, res.Snapshot.MemPct = model.Some(cpu), model.Some(mem)
 	}
-	if w, perr := r.S.FetchPoEBudget(ctx); errors.Is(perr, ErrNoPoEBudget) && res.NoPoE {
-		// said once above; not a failed read
-	} else if perr != nil {
-		log.Printf("aoscx PoE budget not read this poll (the controller is told none): %v", perr)
-	} else {
+	w, perr := r.S.FetchPoEBudget(ctx)
+	note := ""
+	switch {
+	case perr == nil:
 		res.Snapshot.PoEBudgetW = model.Some(w)
+	case errors.Is(perr, ErrNoPoEBudget) && res.NoPoE:
+		note = "none" // said above with the no-PoE note; not a failed read
+	case errors.Is(perr, ErrNoPoEBudget):
+		note = "the switch reports no PoE power budget (the controller is told none); not said again while that stays so"
+	default:
+		note = "PoE budget not read (the controller is told none; not said again while the reason stays the same): " + perr.Error()
+	}
+	r.mu.Lock()
+	prev := r.budgetNote
+	r.budgetNote = note
+	r.mu.Unlock()
+	switch {
+	case note == prev || note == "none":
+	case note == "":
+		log.Printf("aoscx: the PoE budget is read again")
+	default:
+		log.Printf("aoscx: %s", note)
 	}
 	if r.Clients {
 		ci, cerr := r.S.FetchClients(ctx, layout)
