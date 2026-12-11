@@ -273,3 +273,39 @@ Going back means forgetting again and re-adopting under the virtual identity. A 
 - **Issue #3:** done: the defaults can no longer raise the alarm (the hold; unit-tested, and seen on the home bed as placeholders), and both ways are shown to give the real address without it. Open: the decision in 1; the fixed hold clock seen on a controller (the home install's next restart shows it); the README and container page saying how to get real addresses; way A leaving "experiment" status if it becomes a default.
 - **Issue #1:** the port number is shown with either way (seen on the home bed, both). It can close when the way that is chosen is no longer an experiment and the README's known limit says "shown once the persona carries the real MAC". Not known: a real UniFi device other than a gateway upstream.
 
+## Design note: a registered switch connector offering the device's own MAC (2026-12-11; not built)
+
+Asked for by the coordinating session after the `junos` lab run, where the service said at start that "the source does not report the device's own MAC" although the reader's snapshot carried the switch's chassis MAC. Both are true: rule 3 above asks only the two built-in sources (a Mist access point's configured MAC, an AOS-CX switch's base MAC), and a connector that came in through the registry is never asked. **This note proposes how it could be asked. It is not built, and it stays off for registered connectors until the maintainer has confirmed the default itself.**
+
+**The interface.** One optional interface in `internal/connector`, beside `SwitchReader`:
+
+```go
+// DeviceMACReader is implemented by a SwitchReader that can read the device's
+// own MAC: the one it sends as its LLDP chassis id. It is asked once, at the
+// first start of a new install, before the persona's identity is chosen.
+type DeviceMACReader interface {
+	DeviceMAC(ctx context.Context) (string, error)
+}
+```
+
+A reader that does not implement it is treated as today. The service's side is one place: the `ReadMAC` function `lab.go` hands to the identity choice asks the registered reader when it implements the interface, with a bounded context, after `Identify`. A failed read, an error or a value `identity.ValidateDeviceMAC` refuses gives a virtual MAC, as now; the choice is written to `identity-<role>.json` either way and is never revisited (rule 1). No vendor package is imported by the service for it: the interface is neutral.
+
+**Which connector could offer what.**
+
+| Connector | Source of the MAC | State |
+|---|---|---|
+| `junos` | `get-lldp-local-info`, `lldp-local-chassis-id` when its type is a MAC address | Already read into the snapshot's `ChassisMAC`; seen on a vJunos-switch 24.4R2 (lab, 2026-12-11). Not seen on a physical EX or a virtual chassis, where the chassis id may be the virtual chassis's, not the member's |
+| `aos-s` | `system/status`, `base_ethernet_address` | Already read into `ChassisMAC`; seen on a lab 2530 and a 5406R. For a modular chassis shown one line card at a time (`settings.slots`) every persona would get the same chassis MAC, so only one of them may take it |
+| `hp1910` | `lldpLocChassisId` (LLDP-MIB) or `dot1dBaseBridgeAddress` (BRIDGE-MIB) | Not read today; one more SNMP object. Never seen on a 1910 |
+
+**The limit that decides whether it helps.** The MAC wanted is the one the upstream device hears as the LLDP chassis id (issue #1) **and** the one that owns the management address in the controller's client list (issue #3). On a switch managed in-band these are usually one MAC. A Junos switch managed through a separate management port (`me0`, `vme`, `fxp0`: the lab's virtual switch is) owns its management address with that port's MAC, not the chassis MAC, so a persona on the chassis MAC would settle issue #1 and not issue #3. A connector would have to say which of the two it is offering, or offer both and let the service decide; this note does not settle that, and nobody has observed it.
+
+**What changes for an existing install: nothing.** Rules 1 and 2 come first: a persona with a kept choice or with adoption state under its virtual MAC stays as it is, whatever its connector learns to offer.
+
+**What is proposed, in two steps, each the maintainer's to allow:**
+
+1. *Opt-in only.* `personas.switch.identity: device` without `device_mac` takes the MAC from the connector when it implements the interface (today that combination needs `device_mac` written by hand for a registered connector). `auto` stays virtual for registered connectors. This changes no default and saves the operator copying a MAC.
+2. *The default.* `auto` on a new install takes the connector's MAC, as it does for AOS-CX, once the maintainer has confirmed the default for registered connectors and the management-port question above has an answer.
+
+**Tests it would need:** a fake connector with and without the interface through `planLab`; a failed and a refused read fall back to virtual and the choice is kept; an install with state under its virtual MAC stays virtual; a modular chassis shown as two personas gives the MAC to at most one; the MAC is in no log line.
+
