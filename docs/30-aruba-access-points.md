@@ -1,6 +1,6 @@
 # Aruba access points on ArubaOS 8: Instant mode and controller-managed
 
-**Status: built from manufacturer documentation, tested against fixtures made from that documentation. Nothing here has been run against a real access point or controller.** **Deferred beyond 0.3.0 by the maintainer on 2026-12-09 (this version is about switches): the readers stay in the build, unverified on hardware, and no hardware test is open.** One test on a lab AP-305 was started and stopped at sign-in, before the connector sent anything (docs/11); it is parked. Every statement about what a device returns is the documentation's, not an observation. The hardware checklist is at the end; results go in `docs/11-evidence-log.md`.
+**Status: built from manufacturer documentation, tested against fixtures made from that documentation. Nothing here has been run against a real access point or controller.** Deferred by the maintainer on 2026-12-09 and reopened by him on 2026-12-11 for the lab's Aruba access points, read-only. One test on a lab AP-305 stopped at sign-in on 2026-12-09, before the connector sent anything (docs/11); no other hardware test has run.
 
 An Aruba AP that runs ArubaOS 8 works in one of two ways, and each has its own read interface, so each has its own connector in `internal/aruba`:
 
@@ -82,7 +82,7 @@ sources:
         ap_name: "lab-ap-315"                # the AP's name on the controller
 ```
 
-Leave `personas.ap.unifi_model` unset (or `auto`): the persona is chosen from the model the device reports. `run` starts the AP on its own when no switch is configured; `lab` takes `-with-ap -live-ap aruba-instant` (or `aruba-aos8`) beside a switch source. The poll interval is `polling.mist_seconds` (the access point interval, whatever the vendor).
+Leave `personas.ap.unifi_model` unset (or `auto`): the persona is chosen from the model the device reports. `run` starts the AP on its own when no switch is configured; `lab` takes `-with-ap -live-ap aruba-instant` (or `aruba-aos8`) beside a switch source. The poll interval is the entry's own `poll_seconds` when set (floor 10), otherwise `polling.mist_seconds`. The persona reports a placeholder address to UniFi, not the AP's (issue #3, docs/34).
 
 Whether a read-only account can use either API is not established: the documents show administrator logins.
 
@@ -128,7 +128,7 @@ Everything. In particular:
 
 ## Hardware checklist
 
-The request for the lab's AP-305 in Instant mode, with the changes the AP needs first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md`. It is **parked**: withdrawn when the work was deferred, not to be run until the maintainer reopens it. A factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off (HPE's Instant user guide and REST API guide). On the lab's AP-305 the serial number was refused as the password on 2026-12-09, for a reason not yet known (docs/11); the rest is not observed.
+The request for an Instant-mode AP the lab names, with the changes the AP may need first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md` (first written for one AP-305, rewritten on 2026-12-11; not started). HPE's Instant user guide and REST API guide say a factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off. On the lab's AP-305 on 2026-12-09 the serial number and the older default were both refused, for a reason never found (docs/11); the rest is not observed. A model without a row in `mapping/ap-mapping.csv` is refused at start: add its row from its data sheet before the run.
 
 Read-only. Stop conditions: the UniFi controller is not the isolated one; any write-shaped request in the device's own log; a burst of 4xx or 5xx; an identifier about to reach Git.
 
@@ -145,7 +145,7 @@ Before starting, the operator records (identifiers removed): model, mode, softwa
 | # | Step | Expected | Result |
 |---|---|---|---|
 | A0 | `controller-sidecar probe-shape -config <cfg> -ack-read-only-access -aruba "<commands>"`: for Instant `show aps,show stats ap,show clients,show client debug,show clients debug,show network,show version,show running-config`; for a controller `show ap active ap-name <n>,show ap bss-table ap-name <n>,show ap association ap-name <n>` | Prints table titles, column names, row counts and configuration keywords, never a value, so the output can be pasted whole. It settles items 1 to 5 of "What is not verified" and the questions under "Writes" | not run |
-| A1 | `controller-sidecar run -config <cfg> -state-dir <new dir> -ap-ip <unused address> -metrics-addr off -ack-isolated-controller -ack-read-only-access` with the entry above and no switch source (`lab` needs a switch; an access point on its own is `run`) | Start-up logs `AP persona chosen from the hardware (<type> reports AP-<model>, bands [...])` and names UAP-nanoHD | not run |
+| A1 | `controller-sidecar run -config <cfg> -state-dir <new dir> -ap-ip 192.0.2.50 -metrics-addr off -ack-isolated-controller -ack-read-only-access` with the entry above and no switch source (`lab` needs a switch; an access point on its own is `run`) | Start-up logs `AP persona chosen from the hardware (<type> reports AP-<model>, bands [...])` and names UAP-nanoHD | not run |
 | A2 | Adopt the new device in the isolated controller | It adopts and stays connected; the log shows no poll failure | not run |
 | A3 | Compare the controller's radios with the AP's own CLI (`show aps` / `show ap bss-table`) | Same channel and width per band | not run |
 | A4 | Associate one test client to a test network on each band | The client appears under the persona on the right band and network within two polls; its network shows as broadcast | not run |
