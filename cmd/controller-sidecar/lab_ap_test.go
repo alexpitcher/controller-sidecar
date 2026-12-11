@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"log"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -406,5 +408,43 @@ func TestDoctorIdentityLine(t *testing.T) {
 	}
 	if got := identityLine("switch", "device", dir, "switch"); !strings.Contains(got, "identity: device") {
 		t.Fatal(got)
+	}
+}
+
+// One address line per persona at a start: which one depends on the kept clock.
+func TestAddressStartLinesSayWhichCaseApplies(t *testing.T) {
+	cfg, err := config.Load("../../config.lab.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := emu.New("http://127.0.0.1:1/inform")
+	const mac = "02:00:00:aa:00:07"
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	start := func(dir, adoption string) string {
+		buf.Reset()
+		g := newAddressGate(cfg, e, "switch", mac, "10.0.0.9", dir, true)
+		g.Adoption = func() string { return adoption }
+		g.Allow(time.Now(), "identity")
+		return buf.String()
+	}
+	const until, ended, again = "reports a placeholder address until", "had ended before this start", "a placeholder address again"
+
+	dir := t.TempDir()
+	if got := start(dir, "a1"); strings.Count(got, "address:") != 1 || !strings.Contains(got, until) {
+		t.Fatalf("a first start: the placeholder line only:\n%s", got)
+	}
+	// the kept clock says the hold ended long ago
+	path := filepath.Join(dir, "address-hold-switch-"+strings.ReplaceAll(mac, ":", "")+".json")
+	old, _ := json.Marshal(map[string]any{"since": time.Now().Add(-time.Hour), "adoption": "a1", "attached": "identity"})
+	os.WriteFile(path, old, 0o600)
+	if got := start(dir, "a1"); strings.Count(got, "address:") != 1 || !strings.Contains(got, ended) || strings.Contains(got, until) {
+		t.Fatalf("a restart after the hold: only the line saying it had ended:\n%s", got)
+	}
+	// the same file, but the persona was adopted anew while the service was stopped
+	os.WriteFile(path, old, 0o600)
+	if got := start(dir, "a2"); strings.Count(got, "address:") != 1 || !strings.Contains(got, again) || strings.Contains(got, ended) {
+		t.Fatalf("a new adoption found at start: only the line saying the hold runs again:\n%s", got)
 	}
 }
