@@ -377,6 +377,47 @@ The runs were:
 
 **What the lab cannot answer:** a real UniFi gateway's competing claim (open question 4), real MAC tables with VLANs and ageing, and a real hypervisor. Those need the service itself against lab hardware on the isolated controller.
 
+## 8. A hypervisor on a real UniFi device's port (design question, nothing built)
+
+**Why it matters.** Neither of the maintainer's networks has its hypervisor where the first version attaches (read-only looks by the two site testers, 2026-12-11, counts only):
+
+| Site | Where the hypervisor is | What the service's switch sees | First version |
+|---|---|---|---|
+| Home | On an aggregate of two cage ports of the switch | Its MACs, on the aggregate | Not attached: the members are flagged as uplinks. A configuration question (section 6) |
+| The other site | On a port of the real UniFi gateway, not on the 1820 | Its MACs behind the 1820's uplink (16 MACs there, 8 of them looking like guests); the controller attributes all 11 guest-looking wired clients to the gateway's port | Cannot attach: the port is no persona's |
+
+So the second case needs a hypervisor persona whose upstream is a real UniFi device.
+
+### Can the persona hang below a real device's port?
+
+Probably, with one known gap. All **inference** unless marked.
+
+- The persona would report what it reports today, with the upstream being the gateway: an `if_table` row and an `lldp_table` row naming the gateway's MAC and "Port N". This is what the switch persona already does for its own uplink to the real gateway, and that edge is drawn on both production controllers (**observed**).
+- **The upstream port number will probably be missing.** For a gateway upstream, the controller takes the port from the gateway's own LLDP row naming the downlink device (**observed**, issue #1: a `port_id` of "Port N" in the downlink's row did not set it for a gateway, although it does for a switch upstream). The gateway hears no LLDP from the hypervisor, so the edge would be drawn to "port undefined", as the switch persona's was before issue #1 was fixed.
+- Two things might supply the number, both untested: the host sends LLDP (an `lldpd` on Proxmox) and its MAC is declared on the persona with `host_mac`, so the gateway's row names a MAC of the persona, which is what fixed issue #1; or the controller derives it from the gateway holding the host's MAC as a client on that port once that MAC is the persona's.
+- **Will the clients move below the persona?** A real gateway attributes the guests to its own port. The lab saw clients stay below a deeper switch persona for 10 minutes against a synthetic gateway only, whose client table creates no client at all (**observed**), so the competition with a real gateway has never been seen anywhere. This is the open question of the whole design, and the same one the lab-hardware run is waiting to answer.
+- The rule is unchanged: the gateway's MAC appears only inside the inform protocol, as it already does in the switch persona's uplink row. No frame is sent.
+
+### Where the guest list would come from
+
+No switch the service reads has the guests on an access port, so "everything learned on the named port" has nothing to work with.
+
+| | Source | What it gives | Cost and risk |
+|---|---|---|---|
+| a | The MACs the service's switch learns behind its uplink, kept if they match a list or a prefix the operator gives | Presence is still an observation: a MAC is reported only while the switch has it in its table. Needs no credential and no new reader: those entries are already in the snapshot and are only left out of the uplink's row | Which MACs belong to the hypervisor is the operator's statement, not something read. A prefix (section 3) takes every guest of every hypervisor with that prefix, misses guests with other MACs (6 of 34 at home are locally administered) and cannot work for two hosts. A list has to be kept up by hand. A switch on another VLAN or behind a router sees none of them |
+| b | The hypervisor's API (the read-only Proxmox source of section 3) | The exact guests, their names and which bridge they are on; nothing to keep up by hand | A credential and a new kind of source. Presence would come from the hypervisor (a guest is running), not from the network. Declined for now (D-130) |
+| c | The controller's own client list for that gateway port | Exactly what the controller already attributes there, with no list and no hypervisor credential | The service would have to read the controller (it can today only for optional extras, with an API key). **It feeds on itself:** once the persona has taken the clients they are no longer attributed to the gateway's port, so the source empties unless the service also treats "attributed to my persona" as present, and then it never learns that a guest is gone except from the controller's own ageing, which its reports keep refreshing. Anything else on that port (an unmanaged switch) is taken too |
+
+**Assessment.** (b) is the only source that is right by construction; it is what the maintainer declined for now. (a) with an explicit list is the smallest honest step: every MAC shown is one the switch really has, and the list is the operator saying "these are that host's". (a) with a prefix is a convenience on top of it for a site with one hypervisor. (c) should not be built as the source of presence, because of the loop; reading the controller once to propose a list for the operator to confirm would be a safer use.
+
+None of this is designed in detail. The configuration would need an upstream given as a device and a port in place of `switch_port`, and a guest source. It should wait for two answers: whether clients stay below a persona against a real gateway (the lab-hardware run), and what the probe below shows.
+
+### What the lab can test with synthetic devices
+
+`cmd/topoprobe` has the scene: `-hypervisor vswitch -hypervisor-upstream gateway` puts the virtual switch persona below the synthetic gateway's port after `-gateway-port`. The gateway lists the host and the guests on that port, as a real one would. Variants: `vswitch-gw-host-lldp` (the gateway hears the host's LLDP on that port) and `vswitch-gw-control` (a positive control that cannot exist on a real network: the gateway's row names the persona itself).
+
+It can answer: whether the edge to a gateway port is drawn at all; whether it has a port number; whether the host's LLDP together with the host's MAC declared on the persona supplies the number; whether the clients are drawn below the persona. It cannot answer the competition with a real gateway.
+
 ## The addition to `cmd/topoprobe`
 
 The probe could not put clients behind a downstream switch below the switch persona. It now can (flags fixed for a run, variants switchable without re-adopting; see `-list` and the comment at the top of `cmd/topoprobe/main.go`):
@@ -384,6 +425,7 @@ The probe could not put clients behind a downstream switch below the switch pers
 - `-hypervisor flat | vswitch`, `-hypervisor-port`, `-guests`
 - `-vswitch-model`, `-vswitch-uplink-port`, `-vswitch-uplink-name`, `-vswitch-host client | interface | identity`
 - variants `vswitch-guest-names`, `vswitch-no-upstream-lldp`, `vswitch-stray-upstream`, `vswitch-guests-upstream`, `vswitch-shared-port`, `vswitch-port-is-uplink`, and for a hypervisor on an aggregate `vswitch-lag`, `vswitch-lag-uplinks`, `vswitch-lag-other-member` (the second member is the port after `-hypervisor-port`); each does nothing without `-hypervisor vswitch`
+- `-hypervisor-upstream gateway` with the variants `vswitch-gw-host-lldp` and `vswitch-gw-control` (section 8)
 
 Tested offline only (`cmd/topoprobe/main_test.go`): what each scene and variant puts in the informs. Not run against any controller.
 

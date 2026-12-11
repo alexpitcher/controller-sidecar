@@ -358,6 +358,9 @@ func TestHypervisorScenes(t *testing.T) {
 		if !strings.HasPrefix(name, vsVariants) {
 			continue
 		}
+		if strings.HasPrefix(name, "vswitch-gw-") {
+			continue // TestHypervisorOnTheGateway
+		}
 		check, ok := checks[name]
 		if !ok {
 			t.Errorf("%s has no check", name)
@@ -400,5 +403,78 @@ func TestHypervisorFlagsRefused(t *testing.T) {
 	p := &probe{swPort: 25, swPorts: 28}
 	if err := p.setHypervisor("vswitch", 2, 4, "USMINI", "interface", 5, ""); err != nil || p.vsPorts != 5 || p.vsUplinkNm != "Port 5" {
 		t.Fatalf("four guests fit a five-port model when the host is not a client: %v %+v", err, p)
+	}
+}
+
+// The hypervisor on a port of the gateway (the rr site's case, docs/36).
+func TestHypervisorOnTheGateway(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "variant")
+	mk := func(host string) *probe {
+		p := &probe{file: file, gwPort: 2, swPort: 25, gwPorts: 4, swPorts: 28, swPortName: "QSFP28 1"}
+		if err := p.setHypervisor("vswitch", 2, 3, "USL48B", host, 48, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.setUpstream("gateway"); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	gw := func(p *probe) map[string]any { return payload(t, "uxg", 4, p.gateway(time.Time{})) }
+	sw := func(p *probe) map[string]any { return payload(t, "usw", 28, p.sw(time.Time{})) }
+	vs := func(p *probe) map[string]any { return payload(t, "usw", 52, p.vswitch(time.Time{})) }
+	writeFile(file, "baseline")
+	p := mk("client")
+
+	// The virtual switch names the gateway's port 3; the switch persona is not involved.
+	v := vs(p)
+	if r := lldpFor(v, gwMAC); r == nil || r["port_id"] != "Port 3" || r["local_port_idx"] != float64(48) || lldpFor(v, swMAC) != nil {
+		t.Fatalf("the virtual switch must name the gateway's port 3: %v", v["lldp_table"])
+	}
+	if got := macs(portRow(t, v, 1)["mac_table"]); !reflect.DeepEqual(got, []string{hostMAC}) {
+		t.Fatalf("host and guests are still its clients: %v", got)
+	}
+	plain := &probe{file: file, gwPort: 2, swPort: 25, gwPorts: 4, swPorts: 28, swPortName: "QSFP28 1"}
+	if !reflect.DeepEqual(sw(p), sw(plain)) {
+		t.Fatal("the switch persona's inform must be the plain one")
+	}
+	// The gateway lists them on that port, as a real one would, and hears nobody there.
+	g := gw(p)
+	if got := macs(portRow(t, g, 3)["mac_table"]); !reflect.DeepEqual(got, []string{hostMAC, guestMAC(1), guestMAC(2), guestMAC(3)}) || portRow(t, g, 3)["up"] != true {
+		t.Fatalf("gateway port 3: %v", portRow(t, g, 3))
+	}
+	if len(g["lldp_table"].([]any)) != 1 {
+		t.Fatal("baseline: the gateway hears no neighbour on the hypervisor's port")
+	}
+	// The two variants change the gateway's lldp_table only.
+	for name, chassis := range map[string]string{"vswitch-gw-host-lldp": hostMAC, "vswitch-gw-control": vsMAC} {
+		writeFile(file, name)
+		g2 := gw(p)
+		if r := lldpFor(g2, chassis); r == nil || r["local_port_idx"] != float64(3) {
+			t.Errorf("%s: the gateway must name %s on port 3: %v", name, chassis, g2["lldp_table"])
+		}
+		if !reflect.DeepEqual(vs(p), v) || !reflect.DeepEqual(sw(p), sw(plain)) {
+			t.Errorf("%s must change the gateway only", name)
+		}
+		if !reflect.DeepEqual(gw(plain), payload(t, "uxg", 4, (&probe{file: file + ".none", gwPort: 2, swPort: 25, gwPorts: 4, swPorts: 28}).gateway(time.Time{}))) {
+			t.Errorf("%s must do nothing without -hypervisor-upstream gateway", name)
+		}
+	}
+	// With the host as an interface the control names the same persona.
+	writeFile(file, "baseline")
+	if got := macs(vs(mk("interface"))["if_table"]); !reflect.DeepEqual(got, []string{vsMAC, hostMAC}) {
+		t.Fatalf("if_table: %v", got)
+	}
+
+	for name, q := range map[string]*probe{
+		"not vswitch":  {gwPort: 2, gwPorts: 4, hypervisor: "flat"},
+		"no such port": {gwPort: 4, gwPorts: 4, hypervisor: "vswitch"},
+		"edge uses it": {gwPort: 2, gwPorts: 4, hypervisor: "vswitch", clientRecord: "edge"},
+	} {
+		if q.setUpstream("gateway") == nil || q.hvOnGW {
+			t.Errorf("%s must be refused", name)
+		}
+	}
+	if (&probe{}).setUpstream("router") == nil || (&probe{}).setUpstream("switch") != nil {
+		t.Error("only switch and gateway")
 	}
 }

@@ -38,6 +38,10 @@
 //	                        switch: it reports the guests, one per port, and names the
 //	                        switch persona's port as its uplink. The vswitch-* variants
 //	                        change one input of that scene each
+//	-hypervisor-upstream    gateway: the hypervisor is on a port of the GATEWAY (the one
+//	                        after -gateway-port), not of the switch persona. The virtual
+//	                        switch names the gateway's port as its uplink, and the gateway
+//	                        lists the host and the guests on that port, as a real one would
 //	-vswitch-host           where the host's own MAC goes: a client of the virtual switch,
 //	                        a second interface of it, or its identity
 //
@@ -117,6 +121,8 @@ var variants = map[string]string{
 	"vswitch-lag":              "the hypervisor is on a two-member aggregate (the hypervisor's port and the next): both members are up, the first holds the virtual switch, and the switch persona sends no lldp_table row for it (compare with vswitch-no-upstream-lldp)",
 	"vswitch-lag-uplinks":      "as vswitch-lag, with both members flagged as uplinks and no mac_table on either: the edge rests on the virtual switch's own report alone",
 	"vswitch-lag-other-member": "as vswitch-lag, with the edge moved to the second member: it holds the virtual switch, and the virtual switch names it",
+	"vswitch-gw-host-lldp":     "with -hypervisor-upstream gateway: the gateway's lldp_table has a row for the hypervisor's port naming the HOST's MAC, as it would if the host sent LLDP",
+	"vswitch-gw-control":       "with -hypervisor-upstream gateway, POSITIVE CONTROL, not available on a real network: the gateway's lldp_table row for that port names the virtual switch persona's MAC",
 	"vswitch-guest-names":      "the virtual switch's rows for the guests carry a hostname (guest-01, ...); the key is a guess the controller kept once (docs/11, 2026-12-09)",
 	"gw-control":               "POSITIVE CONTROL, not available on a real network: the gateway's lldp_table names the persona's MAC; expect the port number",
 }
@@ -139,6 +145,7 @@ type probe struct {
 	vsPorts    int
 	vsUplink   int
 	vsUplinkNm string
+	hvOnGW     bool // -hypervisor-upstream gateway
 
 	mu      sync.Mutex
 	current string
@@ -196,6 +203,28 @@ func (p *probe) apID() string {
 }
 
 func (p *probe) edgePort() int { return p.gwPort + 1 }
+
+// hvGWPort is the gateway port the hypervisor is on with -hypervisor-upstream gateway.
+func (p *probe) hvGWPort() int { return p.gwPort + 1 }
+
+// setUpstream checks and takes -hypervisor-upstream.
+func (p *probe) setUpstream(up string) error {
+	switch up {
+	case "switch":
+		return nil
+	case "gateway":
+	default:
+		return fmt.Errorf("-hypervisor-upstream %q must be switch or gateway", up)
+	}
+	if p.hypervisor != "vswitch" {
+		return errors.New("-hypervisor-upstream gateway needs -hypervisor vswitch")
+	}
+	if p.hvGWPort() > p.gwPorts || p.on("edge") {
+		return fmt.Errorf("-hypervisor-upstream gateway uses gateway port %d: the gateway must have it, and -client-record edge or both uses the same port", p.hvGWPort())
+	}
+	p.hvOnGW = true
+	return nil
+}
 
 // vsID is the virtual switch persona's identity: virtual, or the host's MAC.
 func (p *probe) vsID() string {
@@ -337,7 +366,10 @@ func (p *probe) secondMember(v string, r map[string]any) {
 // unless it is the persona itself, and the guests are its wired clients.
 func (p *probe) vswitch(time.Time) inform.Telemetry {
 	v := p.variant("vswitch")
-	edge := p.edgeMember(v)
+	edge, upstream, upstreamName := p.edgeMember(v), p.swID(), "topoprobe-switch"
+	if p.hvOnGW {
+		edge, upstream, upstreamName = p.hvGWPort(), gwMAC, "topoprobe-gateway"
+	}
 	var members []map[string]any
 	if p.vsHost == "client" {
 		members = append(members, client(hostMAC))
@@ -391,8 +423,8 @@ func (p *probe) vswitch(time.Time) inform.Telemetry {
 		System: health(),
 		Ports:  ports,
 		LLDP: []map[string]any{{
-			"chassis_id": p.swID(), "chassis_id_subtype": "mac", "port_id": "Port " + strconv.Itoa(edge),
-			"chassis_name": "topoprobe-switch", "local_port_idx": p.vsUplink, "local_port_name": p.vsUplinkNm, "is_wired": true,
+			"chassis_id": upstream, "chassis_id_subtype": "mac", "port_id": "Port " + strconv.Itoa(edge),
+			"chassis_name": upstreamName, "local_port_idx": p.vsUplink, "local_port_name": p.vsUplinkNm, "is_wired": true,
 		}},
 		Extra: map[string]any{"if_table": ift},
 	}
@@ -412,7 +444,8 @@ func (p *probe) on(source string) bool { return p.clientRecord == source || p.cl
 
 func (p *probe) gateway(time.Time) inform.Telemetry {
 	chassis := realMAC
-	if p.variant("gateway") == "gw-control" {
+	gv := p.variant("gateway")
+	if gv == "gw-control" {
 		chassis = swMAC
 	}
 	edge := p.on("edge")
@@ -424,7 +457,12 @@ func (p *probe) gateway(time.Time) inform.Telemetry {
 		ports = append(ports, map[string]any{
 			"port_idx": i, "ifname": "eth" + strconv.Itoa(i-1), "name": "Port " + strconv.Itoa(i), "media": "GE",
 		})
-		row := map[string]any{"port_idx": i, "up": i == 1 || i == p.gwPort || (edge && i == p.edgePort()), "speed": 1000, "full_duplex": true}
+		row := map[string]any{"port_idx": i, "up": i == 1 || i == p.gwPort || (edge && i == p.edgePort()) || (p.hvOnGW && i == p.hvGWPort()), "speed": 1000, "full_duplex": true}
+		if p.hvOnGW && i == p.hvGWPort() {
+			// what a real gateway learns on the hypervisor's port; a gateway's
+			// mac_table was seen to create no client (docs/11, 2026-12-09)
+			row["mac_table"] = p.behindPort()
+		}
 		if i == p.gwPort && p.on("gateway") {
 			row["mac_table"] = p.clients()
 		}
@@ -434,6 +472,12 @@ func (p *probe) gateway(time.Time) inform.Telemetry {
 		"chassis_id": chassis, "port_id": "1/1/" + strconv.Itoa(p.swPort), "chassis_name": "real-switch",
 		"local_port_idx": p.gwPort, "local_port_name": "eth" + strconv.Itoa(p.gwPort-1), "is_wired": true,
 	}}
+	if heard := map[string]string{"vswitch-gw-host-lldp": hostMAC, "vswitch-gw-control": p.vsID()}[gv]; p.hvOnGW && heard != "" {
+		lldp = append(lldp, map[string]any{
+			"chassis_id": heard, "port_id": heard, "chassis_name": "topoprobe-hypervisor",
+			"local_port_idx": p.hvGWPort(), "local_port_name": "eth" + strconv.Itoa(p.hvGWPort()-1), "is_wired": true,
+		})
+	}
 	if edge {
 		lldp = append(lldp, map[string]any{
 			"chassis_id": edgeMAC, "port_id": "Port " + strconv.Itoa(p.swPort), "chassis_name": "topoprobe-edge",
@@ -546,10 +590,10 @@ func (p *probe) sw(time.Time) inform.Telemetry {
 			r["up"], r["speed"], r["full_duplex"] = true, 1000, true
 			r["mac_table"] = []map[string]any{{"mac": p.apID(), "vlan": 1, "static": false}}
 		}
-		if p.hypervisor != "" && i == p.hvPort {
+		if p.hypervisor != "" && i == p.hvPort && !p.hvOnGW {
 			hvRow = p.hypervisorPort(v, r)
 		}
-		if p.hypervisor == "vswitch" && i == p.hvPort+1 && strings.HasPrefix(v, "vswitch-lag") {
+		if p.hypervisor == "vswitch" && i == p.hvPort+1 && strings.HasPrefix(v, "vswitch-lag") && !p.hvOnGW {
 			p.secondMember(v, r)
 		}
 		ports = append(ports, r)
@@ -601,6 +645,7 @@ func run(args []string) error {
 	apModel := fs.String("ap-model", "UAPA697", "access point model code, with -with-ap")
 	clientRecord := fs.String("client-record", "none", "who reports the real MACs as wired clients with the personas' addresses: none, gateway, edge (a third synthetic switch) or both")
 	ipPrefix := fs.String("ip-prefix", "192.0.2.", "first three octets of the addresses the synthetic devices report (hosts .21 to .25); a /24 of the isolated controller's own network makes the client-record scene closer to a real one. Use addresses nothing else has")
+	hvUpstream := fs.String("hypervisor-upstream", "switch", "what the hypervisor is plugged into, with -hypervisor vswitch: switch (the switch persona's -hypervisor-port) or gateway (the gateway's port after -gateway-port)")
 	hypervisor := fs.String("hypervisor", "none", "a hypervisor on a port of the switch persona: none, flat (the host and its guests are clients of that port) or vswitch (a further switch persona holds them)")
 	hvPort := fs.Int("hypervisor-port", 2, "the switch persona port the hypervisor is on; one the controller names \"Port <n>\"")
 	guests := fs.Int("guests", 3, "how many guests the hypervisor has")
@@ -669,6 +714,9 @@ func run(args []string) error {
 		return fmt.Errorf("-with-ap puts the access point on switch port %d, which must not be the uplink", apPort)
 	}
 	if err := p.setHypervisor(*hypervisor, *hvPort, *guests, *vsModel, *vsHost, *vsUplink, *vsUplinkName); err != nil {
+		return err
+	}
+	if err := p.setUpstream(*hvUpstream); err != nil {
 		return err
 	}
 	type dev struct {
