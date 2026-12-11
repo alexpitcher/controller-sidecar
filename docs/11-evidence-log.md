@@ -2299,3 +2299,37 @@ Port names, asked separately (the same lab, read-only, a captured inform): the i
 
 **Not observed, and now not observable without a rebuild** (the lab, both virtual switches and the vSRX were removed at 14:29Z, before two last read-only items reached the tester): the refusal of a non-switch on a real device (`579ab89`; tested against the recorded replies and the fake only); CPU against the switch's one-minute column; a port losing its link during a run; a failed multi-statement change being rolled back on a device; PoE writes (the switch has none). No physical Junos device has been read or written.
 
+### 2026-12-11: issue #5 on the home bed, parts D, D2 and the rename (`7e473b8` to `0.3.0-alpha.2+da8519f`): **PASS**: the hypervisor is the device, on a numbered port of the switch, under its own name, with its guests below it; left running
+
+Reported by the home tester, 13:40Z to 15:30Z; it continues the entry above (parts A to C). Same install and controller. Counts and port numbers only. **Not observed: the topology page.** 0 alarms and 0 applied or refused writes to the switch or to Mist in every read; the switch persona's uplink (gateway port 11 to switch port 25) and the switch-to-access-point edge (1, 1) unchanged throughout; every restart without re-adoption.
+
+| Step | Build | Verdict | Observed |
+|---|---|---|---|
+| D, `host_mac`; +5, +15 min | `7e473b8` | **PASS** | Log: `attached to switch persona port 28 with 31 address(es) below; the host's own address is there and is declared as the persona's second interface`. The device's record lists two interfaces. The host's client record went 5 min 45 s after the restart and did not return. 32 guests below, 0 on the gateway's port, 0 on switch ports 27 and 28. |
+| Move to the tag; +2, +10 min | `v0.3.0-alpha.2` | **PASS**, rename **FAIL** | Everything as before. The hypervisor device was not renamed: the controller names an adopted `USL48B` "USW-48-G2", which the rename did not know as a default, so it recorded the device as named by its owner. |
+| D2, stock `lldpd` on the host; +2, +5, +15 min | `v0.3.0-alpha.2` | Done, **no port number** | The switch hears the host on both member ports, not on the aggregate; the switch persona reports both neighbours. The edge stays (0, 48): the chassis id `lldpd` sends is the MAC of the host's lowest-numbered physical card, an unused one, not the bond's MAC that `host_mac` holds. |
+| Rename, second try; +2, +10 min | `5e2d538` | **FAIL** | No row: the loop skipped a device already marked as decided before the new recheck could run. |
+| D2b, `lldpd` with the bond's first member as chassis source; +2, +5, +15 min | `5e2d538` | **PASS** | Naming the bond itself made `lldpd` fall back to a host-name chassis id: it takes only physical interfaces. Naming the bond's first member, whose permanent MAC is the bond's, gave a chassis id equal to `host_mac` on both member ports. The edge became **(27, 48)** within 2 minutes and stayed; the device's `uplink_remote_port` 27. The controller rewrote the stored neighbour rows to the hypervisor device. It took port 27, the standby member; the service's own report names 28. |
+| Rename, third try; +2, +10 min | `4e6c353` | **FAIL** | One row, `reverted`: the name was written, the read-back at once still showed the old name, and the old name was written back (`revert_error` nil: a second write). The device list lags a write on this controller; the switch persona had the same on 2026-12-10 and succeeded five minutes later. No later pass, because the device still counted as decided. |
+| Rename, fourth try; +2, +10 min | `da8519f` | **PASS** | One row: `renamed`, `verified: true`, 30 s after the start. The device carries its configured name. Its entry in `controller-rename.json` went from `owner` to `renamed`; the switch and access point entries and names untouched, no row for either. |
+| End state, +10 min | `da8519f` | **PASS** | Three devices connected. Edges (11, 25), (1, 1), (27, 48). 32 guests below the hypervisor device; the host is the device, not a client; 0 clients on the gateway's port and on switch ports 27 and 28; `has_unknown_switch` false. |
+
+Left in place: the install on `0.3.0-alpha.2+da8519f` with `uplink_ports`, the hypervisor entry with `host_mac`, and the production flag; `lldpd` on the hypervisor with its chassis id taken from the bond's first member.
+
+The way back, as it stands on those two hosts (the tester's inventory; `B` is the backup directory `/var/backups/controller-sidecar-issue5-pre-partA` on the service's host):
+
+| To undo | Do |
+|---|---|
+| The chassis id setting of `lldpd` (hypervisor host) | `cp -a /etc/default/lldpd.pre-d2b.bak /etc/default/lldpd && systemctl restart lldpd` |
+| `lldpd` altogether (hypervisor host) | `apt-get remove -y lldpd` |
+| `host_mac` | Restore `B/pre-partD.config.yaml` as `/etc/controller-sidecar/config.yaml`; restart the service. The controller keeps the declared MAC on the device until the device is forgotten |
+| The hypervisor persona | Restore `B/pre-partC.config.yaml` and `B/pre-partC.service` (the unit without the flag); `systemctl daemon-reload`; restart; forget the hypervisor device in UniFi |
+| `uplink_ports` | Restore `B/pre-partB.config.yaml`; restart |
+| The build | Stop; install one of `B/pre-da8519f…` (`4e6c353`), `B/pre-4e6c353…` (`5e2d538`), `B/v0.3.0-alpha.2…`, `B/pre-alpha2…` (`0.3.0-alpha.1+7e473b8`), `B/controller-sidecar.bin` (`0.3.0-alpha.1+4a78704`, with `B/state-dir/` as the state from before part A) as `/usr/local/bin/controller-sidecar`; start |
+
+The way back was not run. Not known: how long the clients take to return to the gateway's port after the device is forgotten, and whether the host's own client record returns.
+
+What this adds: `host_mac` on a production controller; the edge's port number from the host's own LLDP, with nothing synthetic, and what `lldpd` needs for it; three defects of the rename found and fixed in the hour each was seen (`9b14f94`, `7d90d54`, `3e5978d`), the last of which had been undoing renames that worked.
+
+**Not shown:** the page; more than about three hours in all; a failover of the aggregate; the way back.
+

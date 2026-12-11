@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Hypervisor persona on the home network, production controller, by the maintainer's instruction (issue #5)
 date: 2026-12-11
-status: open
+status: closed
 to: home-tester
 refs: docs/36-hypervisor-topology.md
 ---
@@ -115,3 +115,5 @@ On a stop: undo the part you are in by its way back, read again, report at once.
 Any write to the switch, the access point or Mist; any change to the controller other than adopting and forgetting the one new device; the hypervisor's own configuration; a Proxmox API.
 
 This note is closed by the development agent once the result is recorded in `docs/11-evidence-log.md`.
+
+**Closed 2026-12-11:** run, parts A to D and the later steps; the result and the way back are in `docs/11-evidence-log.md` (2026-12-11, two entries for issue #5 on the home bed). The install was left running with the hypervisor persona in place.
