@@ -298,6 +298,13 @@ func TestProbeAOSCXPrintsSummaryWithoutWriting(t *testing.T) {
 	if err := probeAOSCXMainNeedsAck(); err == nil {
 		t.Error("probe must refuse without the ack")
 	}
+	out.Reset()
+	if err := probeAggregates(context.Background(), s, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "link aggregation groups:") || strings.Contains(out.String(), "02:") {
+		t.Errorf("aggregate summary must print counts and no address:\n%s", out.String())
+	}
 	if sw.count("PUT")+sw.count("PATCH")+sw.count("DELETE") != 0 {
 		t.Fatal("write reached the switch")
 	}
