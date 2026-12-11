@@ -180,9 +180,24 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 			}
 			return
 		}
-		// The switch does not say which member carries the traffic (with an
-		// active-backup bond on the host only one does). The edge names one
-		// member: the lowest-numbered one that is up, kept while it stays up.
+		// The edge names one member. Where the switch says which members are
+		// forwarding in the aggregate (with an active-backup bond on the host
+		// only one is), one of those is preferred over a member that merely has
+		// link. Among the candidates: the one already named while it remains
+		// one, else the lowest-numbered.
+		var active []int
+		for _, m := range agg.ActiveMembers {
+			if e, ok := idxOf[m]; ok {
+				for _, i := range up {
+					if i == e.Idx {
+						active = append(active, i)
+					}
+				}
+			}
+		}
+		if len(active) > 0 {
+			up = active
+		}
 		sort.Ints(up)
 		pick := up[0]
 		for _, i := range up {

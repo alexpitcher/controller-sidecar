@@ -207,6 +207,28 @@ func TestHypervisorOnAnAggregate(t *testing.T) {
 		t.Fatalf("the edge stays on a member that is still up: %q", got)
 	}
 
+	// The switch says which member is forwarding: that one is named, not the
+	// lower one that merely has link; and the edge follows a failover.
+	act := agg(guest("01"))
+	act.Aggregates[0].ActiveMembers = []string{"1/1/26"}
+	fresh := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "lag1"}
+	fh := &Hypervisor{Link: fresh, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+	named := func(s model.SwitchSnapshot) any {
+		fresh.take(swRows(s), s, testMap())
+		return fh.Telemetry(time.Unix(1_700_000_000, 0)).LLDP[0]["port_id"]
+	}
+	if got := named(act); got != "Port 26" {
+		t.Fatalf("the forwarding member: %v", got)
+	}
+	act.Aggregates[0].ActiveMembers = []string{"1/1/25"}
+	if got := named(act); got != "Port 25" {
+		t.Fatalf("after a failover: %v", got)
+	}
+	act.Aggregates[0].ActiveMembers = []string{"1/1/99"} // names no port of the persona: ignored
+	if got := named(act); got != "Port 25" {
+		t.Fatalf("fallback to a linked member: %v", got)
+	}
+
 	// A member flagged as an uplink is never named (lab, 2026-12-11: such an
 	// edge took the switch persona's own uplink away from the gateway). With
 	// one member flagged the other is used; with both, nothing is claimed.

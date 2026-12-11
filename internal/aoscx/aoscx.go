@@ -72,6 +72,10 @@ type Interface struct {
 	// Interfaces are a LAG interface's members: a list of references, or (real
 	// firmware at depth=2) an object keyed by member name. See FetchPortConfig.
 	Interfaces json.RawMessage `json:"interfaces"`
+	// BondStatus is a LAG member's state in its aggregate: {"state": "up"} for a
+	// forwarding member, "blocked" for a standby one (reported by the home
+	// tester from a real switch, 2026-12-11; no sample is in the repository).
+	BondStatus json.RawMessage `json:"bond_status"`
 	LinkSpeed  *int64          `json:"link_speed"` // bits per second; pointer so absent != 0
 	Statistics *struct {
 		RxBytes *int64 `json:"rx_bytes"`
@@ -246,7 +250,13 @@ func Normalize(raw RawObservation, layout []PortSpec, source, provenance string,
 			if strings.HasPrefix(name, lagPrefix) {
 				if m := memberNames(in.Interfaces); len(m) > 0 {
 					sortStrings(m)
-					snap.Aggregates = append(snap.Aggregates, model.Aggregate{Name: name, Members: m})
+					agg := model.Aggregate{Name: name, Members: m}
+					for _, member := range m {
+						if bondState(raw.Interfaces[member].BondStatus) == "up" {
+							agg.ActiveMembers = append(agg.ActiveMembers, member)
+						}
+					}
+					snap.Aggregates = append(snap.Aggregates, agg)
 				}
 			}
 		}
@@ -254,6 +264,18 @@ func Normalize(raw RawObservation, layout []PortSpec, source, provenance string,
 	sortStrings(unmapped)
 	sortAggregates(snap.Aggregates)
 	return Result{Snapshot: snap, Unmapped: unmapped}
+}
+
+// bondState reads the state of a bond_status object; "" when there is none or
+// it has another shape.
+func bondState(raw json.RawMessage) string {
+	var o struct {
+		State string `json:"state"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &o) != nil {
+		return ""
+	}
+	return strings.ToLower(o.State)
 }
 
 // lagPrefix is how AOS-CX names a link aggregation interface ("lag1").

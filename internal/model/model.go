@@ -197,6 +197,10 @@ type Aggregate struct {
 	Name string `json:"name"`
 	// Members are the native names of its member ports; nil = not read.
 	Members []string `json:"members,omitempty"`
+	// ActiveMembers are the members the switch reports as forwarding in the
+	// aggregate (with an active-backup bond on the far side only one is); nil =
+	// the switch did not say.
+	ActiveMembers []string `json:"active_members,omitempty"`
 	// MACs are the addresses learned on the aggregate; each entry's Port is Name.
 	MACs []MACEntry `json:"macs,omitempty"`
 }

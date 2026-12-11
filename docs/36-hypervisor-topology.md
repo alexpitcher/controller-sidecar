@@ -275,7 +275,7 @@ The controller keeps a declared interface until the persona is forgotten. Removi
 |---|---|---|
 | Where the MACs come from | The switch's MAC table, entries on that port | `Aggregates` of the neutral model: entries learned on the aggregate, which are in no port's table |
 | Checked at start | The port exists and is not an uplink of the switch persona | Nothing: a name that is no port is taken as an aggregate, and the log says while running whether the switch reports one of that name |
-| The edge names | That port | One member: the lowest-numbered member that is up and not flagged as an uplink, kept for as long as it stays up. The switch does not say which member carries the traffic. In the lab the controller did not move an edge it already had when another member was named |
+| The edge names | That port | One member that is up and not flagged as an uplink. Where the switch says which members are forwarding (AOS-CX: a member's `bond_status.state` is "up", "blocked" for a standby one; read from the interface list already fetched), one of those; otherwise any with link. Among the candidates the one already named is kept, else the lowest-numbered. In the lab the controller did not move an edge it already had when another member was named |
 | The switch persona's row | Holds the hypervisor persona only | The named member holds the hypervisor persona, beside anything learned on the member itself (which the controller then also draws below the persona: lab, 2026-12-11). A member flagged as an uplink is never named: with every member flagged, the persona shows nothing and the log says why |
 
 Never name the port or aggregate that faces the gateway: everything learned behind it would be shown below the persona. A port flagged as an uplink is refused at start, and a member flagged as an uplink is never named: in the lab an edge to an uplink-flagged port took the switch persona's own uplink away from the gateway, once with damage that only a fresh adoption cleared.
@@ -339,7 +339,7 @@ To undo: remove the block and the flag, restart, and forget that device in UniFi
 - that clients stay below the persona against a real gateway's claim;
 - the persona's name (it sends the configured name as its hostname), its documentation address, and `USL48B` with this service's payload;
 - the VLAN of the switch persona's row for the hypervisor persona, which is the lowest VLAN learned there because the row needs one;
-- the AOS-CX aggregate read on a real switch;
+- the AOS-CX aggregate read on a real switch, and `bond_status`, whose shape is the home tester's report from a real switch (2026-12-11) with no sample in the repository;
 - `host_mac` in the service: the lab saw the shape with `cmd/topoprobe` only;
 - anything in the web page.
 

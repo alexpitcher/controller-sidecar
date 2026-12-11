@@ -62,6 +62,9 @@ func TestFetchClientsReadsMACsAndLLDPAndPlacesThemOnPorts(t *testing.T) {
 	}
 	raw := RawObservation{Interfaces: map[string]Interface{
 		"lag2":   {Interfaces: []byte(`{"1%2F1%2F26":"/rest/v10.18/system/interfaces/1%2F1%2F26","1%2F1%2F25":"/rest/v10.18/system/interfaces/1%2F1%2F25"}`)},
+		"1/1/25": {BondStatus: []byte(`{"state":"blocked"}`)},
+		"1/1/26": {BondStatus: []byte(`{"state":"up"}`)},
+		"1/1/3":  {BondStatus: []byte(`"up"`)}, // another shape: not understood, so not claimed
 		"lag9":   {Interfaces: []byte(`["/rest/v10.18/system/interfaces/1%2F1%2F3"]`)},
 		"vlan10": {Interfaces: []byte(`["/rest/v10.18/system/interfaces/1%2F1%2F4"]`)},
 	}}
@@ -73,7 +76,10 @@ func TestFetchClientsReadsMACsAndLLDPAndPlacesThemOnPorts(t *testing.T) {
 	if a := agg.Aggregates[0]; a.Name != "lag2" || strings.Join(a.Members, ",") != "1/1/25,1/1/26" || len(a.MACs) != 1 {
 		t.Fatalf("lag2: %+v", a)
 	}
-	if a := agg.Aggregates[1]; a.Name != "lag9" || len(a.MACs) != 0 {
+	if a := agg.Aggregates[0].ActiveMembers; len(a) != 1 || a[0] != "1/1/26" {
+		t.Fatalf("the forwarding member: %v", a)
+	}
+	if a := agg.Aggregates[1]; a.Name != "lag9" || len(a.MACs) != 0 || a.ActiveMembers != nil {
 		t.Fatalf("lag9: %+v", a)
 	}
 	for _, m := range agg.MACs {
