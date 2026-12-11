@@ -508,3 +508,27 @@ func TestHP1910WritersOnComware7NeedNoUnlock(t *testing.T) {
 		}
 	}
 }
+
+// The two HPE Networking CW switches are paired from the table by product
+// number: the PoE model with a PoE persona, the other with one without PoE,
+// both 48 copper ports and four cages.
+func TestComwareCWModelsArePairedByProductNumber(t *testing.T) {
+	for number, want := range map[string]string{
+		"S6X71A": "(US48PRO): from the pairing table: CW 2050 S6X71A -> USW-Pro-48-PoE",
+		"S6X52A": "(US48PRO2): from the pairing table: CW 2150 S6X52A -> USW-Pro-48 ",
+	} {
+		f := hp1910test.New(t, number)
+		r, err := connector.NewSwitch(t.Context(), "hp1910", connector.Settings{"address": f.Addr(), "secret": hp1910test.Community})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		if err := probeSwitch(t.Context(), r, "", &out); err != nil {
+			t.Fatalf("%s: %v", number, err)
+		}
+		r.Close(t.Context())
+		if got := out.String(); !strings.Contains(got, want) || !strings.Contains(got, "48 access + 4 cage ports") {
+			t.Errorf("%s: want %q in:\n%s", number, want, strings.SplitN(got, "\nport ", 2)[0])
+		}
+	}
+}

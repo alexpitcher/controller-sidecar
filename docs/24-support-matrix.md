@@ -196,6 +196,8 @@ The model comes from the maintainer's pairing table; a pairing that cannot show 
 | HP | 1910 | JE008A | USW-Pro-HD-24-PoE | USWED72 | no | yes | Unverified: built from documentation and never run on a device |
 | HP | 1910 | JG538A | USW-Pro-24 | US24PRO2 | no | yes | Unverified: built from documentation and never run on a device |
 | HP | 1910 | JG539A | USW-Pro-24-PoE | US24PRO | no | yes | Unverified: built from documentation and never run on a device |
+| HPE | CW 2050 | S6X71A | USW-Pro-48-PoE | US48PRO | no | yes | Unverified: never read by the project and never adopted |
+| HPE | CW 2150 | S6X52A | USW-Pro-48 | US48PRO2 | no | yes | Unverified: never read by the project and never adopted |
 | HPE | OfficeConnect 1820 | J9979A | USW-Ultra | USM8P | no | yes | Adopted once on a production UniFi Network 11.1.61 controller with ports matching the real switch and no PoE reported (docs/11 2026-12-09). No CPU or memory or temperature is shown for it: the switch has no SNMP object for them (docs/31) |
 | Juniper | EX2300-C | EX2300-C-12P | USW-Pro-Max-16-PoE | USPM16P | no | yes | Catalog comparison only |
 | Juniper | EX2300-C | EX2300-C-12T | USW-Pro-Max-16 | USPM16 | no | yes | Catalog comparison only |
