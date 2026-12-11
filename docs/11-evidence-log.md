@@ -2175,3 +2175,16 @@ For issues #1 and #3: the fresh install took the device's own MAC as the switch 
 
 **Not shown:** a real UniFi gateway upstream (the home test); failover of an aggregate member; the page.
 
+### 2026-12-11: issues #1 and #3, a new install takes the default identity (`0.3.0-alpha.1+79d862b`), switch only: final
+
+Relayed by the hypervisor session from the lab tester's final report of the EVE-NG run, 12:09Z to 13:16Z; this session saw neither. The run's own record is the 2026-12-11 hypervisor entry of this log. It completes the interim entry above.
+
+- **Identity:** the device's own MAC at the first start ("a new install, and the source knows the device's own MAC"); `identity-switch.json` appeared in the state directory; later starts say "chosen at an earlier start".
+- **Adoption:** adopted and connected for the whole run, across six restarts of the service, without re-adoption.
+- **Address:** a placeholder from adoption until 12:25:27Z, then "now reports its real address ... 15m0s". A restart 2 minutes into the hold did not start it again: the hold counted from the first connection. This is the mid-hold case of the hold-clock fix, seen on a controller.
+- **A second instance** on the upstream virtual switch took that switch's own MAC the same way, and the edge between the two switch personas carried both port numbers.
+- **`doctor` printed no identity line.** A defect: it looked for the kept choice only where `run` keeps adoption state, and this install ran `lab -state-dir`. Fixed in the commit that adds this entry.
+- **One interface address of the downstream switch showed as a client on the upstream persona's port.** A switch has more MACs than its base MAC; the persona carries only that one. Not investigated: which interface, whether a physical switch does the same, and whether such a client record can meet the persona's address (the alarm of issue #3 needs the same address on both).
+
+Not covered: an access point; a physical switch; a controller that sees the real device as a client.
+

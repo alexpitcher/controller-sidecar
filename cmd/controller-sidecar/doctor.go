@@ -243,8 +243,13 @@ func runDoctor(ctx context.Context, cfgPath, metrics, stateDir string, out io.Wr
 	for _, p := range []struct{ role, name, configured string }{
 		{"switch", "switch", cfg.Personas.Switch.Identity}, {"ap", "access point", cfg.Personas.AP.Identity},
 	} {
-		if msg := identityLine(p.name, p.configured, filepath.Join(stateDir, "adoption"), p.role); msg != "" {
-			ok("%s", msg)
+		// `run` keeps adoption state in <state-dir>/adoption; a unit that runs
+		// `lab -state-dir` keeps it in the directory itself
+		for _, dir := range []string{filepath.Join(stateDir, "adoption"), stateDir} {
+			if msg := identityLine(p.name, p.configured, dir, p.role); msg != "" {
+				ok("%s", msg)
+				break
+			}
 		}
 	}
 
