@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased (on `next`, after 0.3.0-alpha.3)
+## 0.3.0-rc.1
+
+A release candidate from the `next` branch, published under its own tag only: `:latest` and `main` stay on 0.2.1. It gathers everything since 0.2.1 (the three 0.3.0 alphas below) and what was added and corrected since 0.3.0-alpha.3. The changed default for new installs (a Mist access point or Aruba CX switch persona presents its device's own MAC; D-131) is still the maintainer's to confirm before a stable 0.3.0.
+
+Run since 0.3.0-alpha.3 (docs/11 has each run with its build):
+
+- **Aruba Central streaming, `central-ap` with `stream: "true"` (issue #11):** a 15-minute listen and a one-hour service run against new Central on an isolated controller: both streams connected once and stayed up, nine REST requests in the hour, none refused; CPU, memory and radio utilisation reached UniFi from the stream between REST reads. Only statistics events were seen: no state event, no client event (no client was on the access point), no reconnect. Streaming is off by default. The switch stream has never met Central.
+- **The new default identity on real devices:** a new install against a physical Aruba CX switch and a Mist access point on an isolated controller took each device's own MAC, held the placeholder address for 15 minutes and kept it across restarts; it found that the choice was not saved when the state directory did not exist yet (fixed here).
+- **A production install (Aruba CX 6300M, Mist access point, hypervisor on an aggregate):** runs this code's hypervisor persona; the aggregate's speed is reported as 25 of 50 Gbit/s for an active-backup bond, which is what the link carries. UniFi has no field for an aggregate's installed capacity.
+- **An access point persona on its own (no switch persona), on an isolated controller:** shows its wired link now; the port media names `2.5GE` and `10GE` are accepted where `2.5GbE` and `10GbE` were not.
+- **A hypervisor directly below a gateway's port:** against a synthetic gateway only.
+- **HPE Networking CW 2050 and CW 2150 (Comware 7):** their console output, typed by a lab, corrected two command-line parsers. The reader itself has not run against them: their SNMP agents are off and the lab's path to them is down (issue #13).
+- **`aruba-aos8` and a real access point (issue #12): not achieved.** A virtual Mobility Controller 8.13.3.2 was rebuilt, licensed for one access point and locked to one allow-listed unit; a spare AP-305 was served the controller by DHCP (options 43 and 60) and by the names `aruba-master` and `aruba-conductor`, and across two of its own restarts sent nothing to the controller. Why is not established (a stored controller address, or a unit that is not on a campus image). The reader therefore remains verified against a controller with no access points only: no radio, network or client row has been seen. Found on the way: an approved allowlist entry lapses after 120 minutes unused.
+
+Known in this candidate:
+
+- A persona's Wi-Fi network is shown in UniFi only when UniFi has a network of the same name; for a U6 Enterprise persona UniFi 11.1.61 keeps no link state in the port row of its classic device view, although the uplink and the newer view show the link (docs/30).
+- `junos`, `hp1910` on a 1910 or a Comware switch, the Nokia Beacon reader, the Aruba Instant reader, `central-switch`, Classic Central and every Central write have not run against a physical device of their kind; the per-connector documents say what each rests on.
+
+Changes since 0.3.0-alpha.3:
 
 - Central streaming, first service run recorded (docs/11, docs/39): 60 minutes on one access point with `stream: "true"`, 9 REST requests, two stream connections that never dropped, CPU, memory and airtime reaching UniFi between REST reads. Still not observed: state events, client events, reconnects, token renewal on a stream, switches. The service now logs each stream's event counts when it stops.
 - `hp1910` knows the front panels of two HPE Networking Comware switches, CW 2050 48G PoE+ (S6X71A) and CW 2150 48G (S6X52A), so its reader can be pointed at a lab's units. Paired from the table with USW-Pro-48-PoE and USW-Pro-48; for the PoE model the persona overstates the cage speed (10G for 2.5G), the PoE class of eight ports and the budget (600 W for 410 W). Unverified: nothing has been read from either by the project, and neither has been adopted.
@@ -15,7 +34,6 @@
 - **Port media name `2.5GbE` is now `2.5GE`** in every profile that had it (13 access point and 3 gateway profiles). The controller does not recognise `2.5GbE`: it logged two errors per inform and stored no speed capabilities for the port; `2.5GE`, the name real UniFi gateways report, is accepted (same evidence). `10GbE` is likewise now `10GE` (5 access point and 4 gateway profiles): the controller rejects the first and accepts the second for a 10G port (docs/11, the follow-up run of the same day).
 - Documented: UniFi shows a Wi-Fi network of an access point persona only if a network of the same name is configured on the controller (README, docs/30, docs/37).
 - `lab` gains `-ap-only` (the access point persona with no switch persona, as `run` already does by itself) and `-exp-ap-media` (an experiment for an isolated lab controller: the media name the access point persona's ports report).
-
 - **New, unverified, off by default: a hypervisor cabled to the UniFi gateway itself (issue #5, docs/36 section 8).** A `personas.hypervisors` entry may give `upstream_mac`, `upstream_port` and `guest_macs` in place of `switch_port`. The persona then names that port of the real UniFi device as its upstream, inside the inform protocol only, and shows those of the listed MACs that the switch has learned behind its own uplink. Nothing is read from the hypervisor or the gateway; the switch persona's own report is unchanged; refused in `mode: production` without the same flag. Run once on an isolated controller against a synthetic gateway (docs/11, 2026-12-11); no real gateway has seen it. `cmd/topoprobe` gains `-hypervisor external` for a lab run of it.
 
 ## 0.3.0-alpha.3

@@ -30,7 +30,7 @@ controller-sidecar is one small container. It reads each device through its vend
 
 Other models and versions: [support matrix](docs/24-support-matrix.md).
 
-**0.3.0 alpha.** The pre-release `0.3.0-alpha.3` adds Aruba 2530 and 5400R switches, the HP 1910 and HPE 1820-8G, readers for Juniper EX switches, Aruba Central and Nokia Beacons, and an experimental hypervisor persona. Some of it has run on real hardware and some has not: the [changelog](CHANGELOG.md) says which. To try it, use the image tag `0.3.0-alpha.3`; `latest` stays on the stable release.
+**0.3.0 release candidate.** The pre-release `0.3.0-rc.1` adds Aruba 2530 and 5400R switches, the HP 1910 and HPE 1820-8G, readers for Juniper EX switches, Aruba Central (with its streaming API) and Nokia Beacons, and an experimental hypervisor persona. Some of it has run on real hardware and some has not: the [changelog](CHANGELOG.md) says which. To try it, use the image tag `0.3.0-rc.1`; `latest` stays on the stable release.
 
 ## Quick start
 

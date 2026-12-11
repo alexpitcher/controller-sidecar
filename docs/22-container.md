@@ -140,7 +140,7 @@ One instance serves one switch and one access point; a config with a second one 
 A second service in one compose file, with a config file for a connector the `SIDECAR_*` variables do not cover (they configure AOS-CX and Mist only; an `aos-s`, `hp1910` or `nokia-beacon` device needs a config file, see above):
 ~~~yaml
   sidecar-2530:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.3.0-alpha.3
+    image: ghcr.io/alexpitcher/controller-sidecar:0.3.0-rc.1
     network_mode: host
     restart: unless-stopped
     read_only: true
