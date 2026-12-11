@@ -2,6 +2,7 @@
 
 ## Unreleased (on `next`, after 0.3.0-alpha.1)
 
+- Pairing row for the Aruba AP-503H (as U6-Lite), from its data sheet; unverified, like the other Aruba AP rows.
 - `probe-shape -aruba` against a controller also accepts `show ap database` and `show version`.
 - `hp1910` knows the front panels of two HPE Networking Comware switches, CW 2050 48G PoE+ (S6X71A) and CW 2150 48G (S6X52A), so its reader can be pointed at a lab's units. Unverified: nothing has been read from either yet, and no persona is paired with them.
 - Aruba access point readers (`aruba-instant`, `aruba-aos8`): reopened by the maintainer on 2026-12-11 after being deferred on 2026-12-09. No change of behaviour; still **unverified on hardware**. The lab request is rewritten for any Instant-mode AP the lab names (docs/30).

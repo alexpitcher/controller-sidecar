@@ -53,6 +53,7 @@ From the maintainer's AP table. "Adopted" means the project adopted that exact p
 | HPE Aruba Networking | AP-305 | UniFi AP-nanoHD | U7NHD | no | Meets compared capacity floors | None established on rated dimensions; see comparison note | Catalog candidate only; the Aruba connectors are built from manufacturer documentation and tested against fixtures made from it; no real AP-315 has been read and nothing has been adopted |
 | Nokia | Beacon 2 | U6-Lite | UAL6 | no | Partial | one Ethernet port < 2 | Catalog candidate only; the nokia-beacon connector is built from community descriptions and one reported run on a Beacon 3.1; no Beacon 2 has been read, the model string a Beacon 2 reports is an assumption, and nothing has been adopted |
 | Nokia | Beacon 3.1 | U6+ | UAPL6 | no | Partial | one Ethernet port < 3 | Catalog candidate only; the model string is as reported from one retail Beacon 3.1 read by its owner on 2026-12-09 (docs/32), whose captures this project has not received; the connector has not been run by the project and nothing has been adopted |
+| HPE Aruba Networking | AP-503H | U6-Lite | UAL6 | no | Partial | one Ethernet port < 3 | Catalog candidate only; added 2026-12-11 because the work lab has AP-503H units in Instant mode; none has been read and nothing has been adopted |
 
 ## Switches
 
