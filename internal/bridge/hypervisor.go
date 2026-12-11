@@ -110,7 +110,7 @@ func (d *Downlink) lldpNote(snap model.SwitchSnapshot) string {
 	case d.HostMAC == "":
 		return "; the switch hears an LLDP neighbour there, but the controller numbers the switch's end of the edge only if host_mac is set to that neighbour's chassis id"
 	default:
-		return "; the switch hears an LLDP neighbour there whose chassis id is not host_mac, so the controller will not number the switch's end of the edge: make the host send the MAC of the interface it is attached by as its chassis id (lldpd: -C <interface>, docs/36)"
+		return "; the switch hears an LLDP neighbour there whose chassis id is not host_mac, so the controller will not number the switch's end of the edge: make the host send host_mac as its chassis id (lldpd: -C <a physical interface with that MAC; for a bond its first member, not the bond itself>, docs/36)"
 	}
 }
 

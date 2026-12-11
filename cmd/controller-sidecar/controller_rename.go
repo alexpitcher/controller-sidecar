@@ -176,13 +176,15 @@ func renamerFor(c *unifictl.Client, stateDir string) *unifictl.Renamer {
 // is what happened on 0.3.0-alpha.2+5e2d538 (home, 2026-12-11).
 func renamePass(ctx context.Context, r *unifictl.Renamer, ts []unifictl.Target) (pending int) {
 	for _, tg := range ts {
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		cctx, cancel := context.WithTimeout(ctx, 90*time.Second) // a write's read-back may take 30 s
 		res, err := r.Check(cctx, tg, true)
 		cancel()
 		if err != nil {
 			log.Printf("controller rename (%s): %v", tg.Role, err)
 		}
-		if !r.Decided(tg.MAC) && res != unifictl.AlreadyNow {
+		// Still to do: anything not decided for good, except a device given up
+		// on for this run.
+		if !r.Decided(tg.MAC) && res != unifictl.AlreadyNow && res != unifictl.GaveUp {
 			pending++
 		}
 	}
