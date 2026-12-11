@@ -258,6 +258,8 @@ Two rounds by the lab tester with `probe-ap -shapes`, one online AP-635 and one 
 
 **Not observed:** any client (the list was empty at all three reads), so none of the client fields; whether utilisation 0 on both radios was true; a second radio on one band; the switch reader; Classic Central; any write.
 
+The switch reader could not be tried: the lab's records show no switch in that workspace (gateways and access points only). It stays documentation only.
+
 Classic Central was asked for once and declined by the lab for now (a token made for a test might disturb the tokens its own tools hold): the Classic side, with its rotating refresh token and daily quota, stays documentation only.
 
 The AP-615 reported bands 2.4 and 6 GHz: its second radio was on 6 GHz, as the pairing row's "one radio on either 5 or 6 GHz" allows.

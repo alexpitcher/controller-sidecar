@@ -3,7 +3,7 @@ from: aruba-central-connector
 type: request
 subject: Aruba Central, read-only: which switches the workspace has, and probe-switch -shapes on one that is online
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/37-aruba-central.md
 ---
@@ -23,3 +23,5 @@ Stop: any HTTP 401/403/429, `request budget exhausted`, two runs failing the sam
 
 - **Evidence:** docs/37 ("Switch"); docs/SOURCES.md 63.
 - **Confidence:** inferred from documentation.
+
+**Not run, 2026-12-11:** the lab's records show no switch of either family in that Central workspace (gateways and access points only), so nothing was sent. "None on record", not "none in Central": the lab's inventory does not record a device found only in Central. The switch reader stays unverified until a workspace with a Central-managed switch is available.
