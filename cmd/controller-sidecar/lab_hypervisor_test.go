@@ -258,6 +258,40 @@ func TestHypervisorPersonaOnAnAggregateEndToEnd(t *testing.T) {
 	if !strings.Contains(text, "taken as a link aggregation group") {
 		t.Errorf("the banner must say the name was taken as an aggregate:\n%s", text)
 	}
+
+	// The speed of an aggregate, through the service's own path from the
+	// switch's replies to the inform (issue #5; a first version summed nothing
+	// on a real switch, because it took the rendered speed for another type).
+	// Both members have link at 25G in the fixture.
+	for name, tc := range map[string]struct {
+		active     string
+		speed, max float64
+	}{
+		"both forward":  {`, "active_members": ["1/1/27", "1/1/28"]`, 50000, 50000},
+		"active-backup": {`, "active_members": ["1/1/28"]`, 25000, 50000},
+		"not reported":  {``, 25000, 50000},
+	} {
+		body := `{"macs": [], "aggregates": [{"name": "lag2", "members": ["1/1/27", "1/1/28"]` + tc.active + `, "macs": [
+   {"port": "lag2", "mac": "02:00:5e:00:00:11", "vlan": 10}]}]}`
+		if err := os.WriteFile(fx, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sw, hv, text := hvRun(t, `{name: "pve1", switch_port: "lag2"}`, fx)
+		if hv == nil {
+			t.Fatalf("%s: the hypervisor persona did not inform:\n%s", name, text)
+		}
+		eth0 := hv["if_table"].([]any)[0].(map[string]any)
+		_, up := tableOf(t, hv, 48)
+		_, guest := tableOf(t, hv, 1)
+		if eth0["speed"] != tc.speed || eth0["max_speed"] != tc.max || up["speed"] != tc.speed || guest["speed"] != tc.speed {
+			t.Errorf("%s: eth0 %v of %v, uplink port %v, guest port %v; want %v of %v", name, eth0["speed"], eth0["max_speed"], up["speed"], guest["speed"], tc.speed, tc.max)
+		}
+		for _, idx := range []int{27, 28} {
+			if _, r := tableOf(t, sw, idx); r["speed"] != float64(25000) {
+				t.Errorf("%s: switch port %d must keep its own 25G: %v", name, idx, r["speed"])
+			}
+		}
+	}
 }
 
 func TestPlanHypervisorsRefusals(t *testing.T) {

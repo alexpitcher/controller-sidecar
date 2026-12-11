@@ -37,24 +37,26 @@ func testMap() *render.PortMap {
 	}}
 }
 
-// swRows is what render gives the switch persona: access ports carry the MAC
-// table of the snapshot.
-func swRows(snap model.SwitchSnapshot) []map[string]any {
-	rows := []map[string]any{
-		{"port_idx": 6, "up": true, "speed": 1000, "mac_table": []map[string]any{}},
-		{"port_idx": 7, "up": true, "speed": 2500, "full_duplex": true, "mac_table": []map[string]any{}},
-		{"port_idx": 25, "up": true, "speed": 25000, "mac_table": []map[string]any{}},
-		{"port_idx": 26, "up": true, "speed": 25000, "mac_table": []map[string]any{}},
-	}
-	for _, m := range snap.MACs {
-		for _, e := range testMap().Ports {
-			if e.Native == m.Port {
-				r := rowOf(rows, e.Idx)
-				r["mac_table"] = append(r["mac_table"].([]map[string]any), map[string]any{"mac": m.MAC, "vlan": m.VLAN, "static": m.Static})
-			}
+// swRows is what the switch persona's rows are in the service: the snapshot
+// through render.Switch, with the types render gives (a speed is an int64).
+// Four ports with link: 6 at 1G, 7 at 2.5G full duplex, 25 and 26 at 25G.
+func swRows(snap model.SwitchSnapshot) []map[string]any { return rendered(snap, testMap()) }
+
+func rendered(snap model.SwitchSnapshot, pm *render.PortMap) []map[string]any {
+	now := time.Unix(1_700_000_000, 0)
+	snap.Health, snap.ObservedAt = model.SourceOK, now
+	for native, sp := range map[string]int64{"1/1/6": 1000, "1/1/7": 2500, "1/1/25": 25000, "1/1/26": 25000} {
+		p := model.Port{NativeID: native, LinkUp: model.Some(true), SpeedMbps: model.Some(sp)}
+		if native == "1/1/7" {
+			p.FullDuplex = model.Some(true)
 		}
+		snap.Ports = append(snap.Ports, p)
 	}
-	return rows
+	res := render.Switch(snap, pm, now, time.Minute)
+	if res.Stale {
+		panic("swRows: the test snapshot rendered as stale")
+	}
+	return res.Rows
 }
 
 func onPort7(macs ...string) model.SwitchSnapshot {
@@ -494,13 +496,9 @@ func TestHypervisorLLDPHintInTheLog(t *testing.T) {
 func TestHypervisorBelowAnUpstreamDevice(t *testing.T) {
 	const gw, host = "02:00:00:00:0f:01", "02:00:00:00:01:aa"
 	pm := &render.PortMap{Ports: []render.PortMapEntry{{Native: "1/1/6", Idx: 6}, {Native: "1/1/25", Idx: 25, Uplink: true}}}
-	rows := func() []map[string]any {
-		return []map[string]any{
-			{"port_idx": 6, "up": true, "is_uplink": false, "mac_table": []map[string]any{{"mac": guest("03")}}},
-			{"port_idx": 25, "up": true, "is_uplink": true, "speed": 1000},
-		}
-	}
-	snap := model.SwitchSnapshot{MACsKnown: true, MACs: []model.MACEntry{
+	var snap model.SwitchSnapshot
+	rows := func() []map[string]any { return rendered(snap, pm) }
+	snap = model.SwitchSnapshot{MACsKnown: true, MACs: []model.MACEntry{
 		{Port: "1/1/25", MAC: guest("01"), VLAN: 1}, {Port: "1/1/25", MAC: guest("02"), VLAN: 1},
 		{Port: "1/1/25", MAC: "02:00:00:00:09:09", VLAN: 1}, // behind the uplink, not listed
 		{Port: "1/1/6", MAC: guest("03"), VLAN: 1},          // listed, but on an access port of the switch
@@ -586,7 +584,7 @@ func TestHypervisorAggregateSpeed(t *testing.T) {
 			t.Errorf("%s: status %q", name, said)
 		}
 		for _, i := range []int{25, 26} {
-			if r := rowOf(rows, i); i != tc.down && r["speed"] != 25000 {
+			if r := rowOf(rows, i); i != tc.down && r["speed"] != int64(25000) {
 				t.Errorf("%s: the switch persona's port %d must keep its own rate: %v", name, i, r["speed"])
 			}
 		}
