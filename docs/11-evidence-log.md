@@ -2073,3 +2073,14 @@ Command, per access point: `controller-sidecar probe-ap -config <file> -type cen
 - **Not observed:** the model, radios, networks, clients, every other request.
 
 Changed because of it (not yet re-run): every scalar the readers take is accepted as a number, a numeric string or null, and anything else leaves that field unavailable instead of failing the reply; the nested parts of the AP details are decoded one by one; a decode error names the key and the two JSON types, never a value; `probe-ap -shapes` prints the shapes whether or not the reader could parse the replies.
+
+### 2026-12-11: issues #1 and #3, a new install takes the default identity (`0.3.0-alpha.1+79d862b`), switch only: interim, from the service's log
+
+Relayed by the hypervisor session from the lab tester's EVE-NG run (issue #5); this session saw neither the install nor the log. Mode lab, a fresh state directory, the built-in AOS-CX source against a **virtual** AOS-CX 10.18 switch, `personas.switch.identity` not set, isolated UniFi Network 11.1.61. No access point persona.
+
+- **First start:** `identity: the switch persona uses its real device's own MAC, inside the inform protocol to the controller only (nothing is sent on the network with it): a new install, and the source knows the device's own MAC`. So the base MAC was read (`system_mac` answered on a second AOS-CX, a virtual one) and the default applied.
+- **Adoption:** adopted and connected 11 s after the adopt, under a persona chosen by capability.
+- **Address lines:** "reports a placeholder address until ... 15m0s" at the first start and at a restart 2 minutes later; at a restart 18 minutes after the first start, "reports its real address to UniFi (the hold of 15m0s had ended before this start; the same adoption and attached MAC)".
+
+Not yet reported: whether `identity-switch.json` is in the state directory, whether the persona stayed connected throughout, and what the controller showed as its address. Not covered by this run: an access point; a controller that sees the real device as a client (this one is isolated); a physical switch.
+
