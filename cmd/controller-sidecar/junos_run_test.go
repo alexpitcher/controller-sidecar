@@ -124,9 +124,19 @@ service:
 	for _, leak := range switchLeaks(p, mini.srv.URL, f.Addr(), junostest.Password) {
 		t.Errorf("the informs contain %s", leak)
 	}
-	// only reads reached the switch, on one session, closed politely at the end
-	reqs := f.Requests()
-	for _, r := range reqs {
+	// Only reads reached the switch, on one session, and that session is gone
+	// after the stop. Whether the last thing sent is close-session depends on
+	// where the stop found the reader: a poll cut off in mid-request leaves a
+	// session that can only be dropped, not closed with a request. The fake
+	// notices the end of a session a moment after the client, hence the wait.
+	deadline := time.Now().Add(5 * time.Second)
+	for f.Open() != 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := f.Open(); n != 0 {
+		t.Errorf("%d NETCONF session(s) still open after the service stopped", n)
+	}
+	for _, r := range f.Requests() {
 		if !strings.HasPrefix(r, "get-") && r != "close-session" {
 			t.Errorf("request %q reached the switch", r)
 		}
@@ -134,8 +144,8 @@ service:
 			t.Errorf("the read-only service asked for the configuration")
 		}
 	}
-	if f.Sessions() != 1 || reqs[len(reqs)-1] != "close-session" {
-		t.Errorf("%d session(s); last request %q", f.Sessions(), reqs[len(reqs)-1])
+	if f.Sessions() != 1 {
+		t.Errorf("%d sessions opened, want one kept across polls", f.Sessions())
 	}
 	if len(f.Loaded()) != 0 || len(f.Commits()) != 0 {
 		t.Error("something was written")
