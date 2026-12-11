@@ -93,6 +93,11 @@ type Fake struct {
 	refresh  string
 	issued   int
 	requests []Request
+	streams  []*StreamConn
+	queue    map[string][][]byte
+	// Pings counts the pings the fake received on its streams;
+	// ClientDataFrames the data frames (the connector must never send one).
+	Pings, ClientDataFrames int
 
 	// Fail maps a path fragment to an HTTP status the fake answers with.
 	Fail map[string]int
@@ -387,6 +392,10 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid_token", "error_description": "The access token provided is invalid"})
+		return
+	}
+	if f.API == "new" && (r.URL.Path == StreamAP || r.URL.Path == StreamClients) {
+		f.serveStream(w, r)
 		return
 	}
 	if f.API == "new" {

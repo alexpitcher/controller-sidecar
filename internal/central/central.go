@@ -27,6 +27,7 @@ package central
 
 import (
 	"context"
+	crand "crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -169,7 +170,7 @@ func (c *Client) hold(named time.Duration, code int) *RateLimitedError {
 		how = "no Retry-After was given, so this connector's own wait, which doubles with each refusal in a row"
 	}
 	log.Printf("central: Central refused with HTTP %d. Nothing is sent to Central by this connector until %s (%s; %s). The data shown goes stale until then. The limit is shared with every other tool that uses the same API client (docs/37)",
-		code, c.heldUntil.UTC().Format("15:04:05Z"), left.Round(time.Second), how)
+		code, st.Until.UTC().Format("15:04:05Z"), left.Round(time.Second), how)
 	c.saveHold(st)
 	return &RateLimitedError{RetryAfter: left}
 }
@@ -178,6 +179,15 @@ func (c *Client) saveHold(st holdState) {
 	if c.holdFile == "" {
 		return
 	}
+	// one writer at a time (a REST refusal and two streams can be refused
+	// together), and what is written is the hold as it stands now
+	c.holdSave.Lock()
+	defer c.holdSave.Unlock()
+	c.mu.Lock()
+	if c.heldUntil.After(st.Until) {
+		st = holdState{Until: c.heldUntil, Strikes: c.strikes}
+	}
+	c.mu.Unlock()
 	b, _ := json.Marshal(st)
 	tmp := c.holdFile + ".tmp"
 	if os.WriteFile(tmp, b, 0o600) != nil || os.Rename(tmp, c.holdFile) != nil {
@@ -254,6 +264,14 @@ type Options struct {
 	// restart does not ask again before the time Central named. It holds a
 	// time and a count, no secret. Empty: the hold lives in memory only.
 	HoldFile string
+	// SubscriberID is the Subscriber-Id of this service's streaming
+	// connections (a UUID, kept in the state directory by the caller): with
+	// its own id a connection gets every event; without one Central shares
+	// the events out between all connections on the account's default id
+	// (docs/39). Empty: a random one for this process.
+	SubscriberID string
+	// StreamPing is how often an idle stream is pinged (60 s when zero).
+	StreamPing time.Duration
 	// MinGap is the least time between two requests (250 ms when zero).
 	MinGap  time.Duration
 	Timeout time.Duration
@@ -292,6 +310,14 @@ type Client struct {
 	strikes   int
 	holdFile  string
 	headers   string // the rate-limit header names last logged
+
+	// streaming (stream.go)
+	subscriberID string
+	streamBase   string // ws(s)://host
+	pingEvery    time.Duration
+	holdSave     sync.Mutex
+	fmu          sync.Mutex
+	feeds        map[string]*feed
 }
 
 var (
@@ -398,6 +424,17 @@ func NewClient(o Options) (*Client, error) {
 	}
 	c.holdFile = o.HoldFile
 	c.loadHold()
+	c.subscriberID = o.SubscriberID
+	if c.subscriberID == "" {
+		c.subscriberID = NewSubscriberID()
+	} else if !uuidOK.MatchString(c.subscriberID) {
+		return nil, errors.New("central: the subscriber id must be a UUID")
+	}
+	c.streamBase = map[string]string{"https": "wss", "http": "ws"}[c.base.Scheme] + "://" + c.base.Host
+	c.pingEvery = o.StreamPing
+	if c.pingEvery <= 0 {
+		c.pingEvery = streamPingEvery
+	}
 	sharedOnce.Do(func() {
 		log.Printf("central: note: Central's rate limit is shared with every other tool that uses the same API client (client id), and is lower than HPE documents (docs/37). Give this service an API client of its own; with a shared one, a refusal stops the other tools too")
 	})
@@ -415,6 +452,53 @@ func NewClient(o Options) (*Client, error) {
 }
 
 var sharedOnce sync.Once
+
+var uuidOK = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// NewSubscriberID makes a random UUID (version 4) for the Subscriber-Id header.
+func NewSubscriberID() string {
+	var b [16]byte
+	if _, err := crand.Read(b[:]); err != nil {
+		panic("central: no random bytes")
+	}
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// heldFor is how long nothing may be sent (0: no hold).
+func (c *Client) heldFor() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if left := c.heldUntil.Sub(c.now()); left > 0 {
+		return left
+	}
+	return 0
+}
+
+// streamURL is the WebSocket URL of a streaming endpoint with its event types.
+func (c *Client) streamURL(path, types string) string {
+	u := c.streamBase + path
+	if types != "" {
+		u += "?event-types=" + url.QueryEscape(types)
+	}
+	return u
+}
+
+// tokenExpiry returns a valid access token and the moment from which the
+// token store hands out a new one (zero: not known). A stream is left and
+// rejoined then, before Central closes it at the token's end.
+func (c *Client) tokenExpiry(ctx context.Context) (string, time.Time, error) {
+	tok, err := c.tokens.Token(ctx)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if cc, ok := c.tokens.(*clientCredentials); ok {
+		cc.mu.Lock()
+		defer cc.mu.Unlock()
+		return tok, cc.exp.Add(-margin(cc.life)), nil
+	}
+	return tok, time.Time{}, nil
+}
 
 // API reports which generation of Central the client speaks.
 func (c *Client) API() API { return c.api }

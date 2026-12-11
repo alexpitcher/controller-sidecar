@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -34,6 +35,8 @@ func probeAPMain(args []string) error {
 	fs.StringVar(&cfgPath, "config", "", "config file")
 	fs.StringVar(&typ, "type", "", "the sources.devices type to read (a registered access point connector)")
 	fs.BoolVar(&shapes, "shapes", false, "also print the key names and value types of the connector's raw replies (never a value)")
+	var stream time.Duration
+	fs.DurationVar(&stream, "stream", 0, "listen to the connector's event stream for this long and print what arrived (counts, intervals, field names; never a value) instead of reading the device")
 	fs.BoolVar(&ack, ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -52,7 +55,7 @@ func probeAPMain(args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute+stream)
 	defer cancel()
 	r, err := connector.NewAP(ctx, typ, settings)
 	if err != nil {
@@ -65,7 +68,24 @@ func probeAPMain(args []string) error {
 			fmt.Fprintf(os.Stderr, "close: %v\n", err)
 		}
 	}()
+	if stream > 0 {
+		return probeStream(ctx, r, stream, os.Stdout)
+	}
 	return probeAP(ctx, r, shapes, os.Stdout)
+}
+
+// probeStream listens to the connector's event stream and prints what came.
+// It makes no read of the device.
+func probeStream(ctx context.Context, r any, d time.Duration, w io.Writer) error {
+	p, ok := r.(connector.StreamProber)
+	if !ok {
+		return errors.New("this connector has no event stream")
+	}
+	fmt.Fprintf(w, "listening to the event stream for %s; nothing is read otherwise\n", d)
+	for _, l := range p.ProbeStream(ctx, d) {
+		fmt.Fprintln(w, l)
+	}
+	return nil
 }
 
 func probeAP(ctx context.Context, r connector.APReader, shapes bool, w io.Writer) error {
