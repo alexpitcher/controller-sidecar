@@ -415,9 +415,8 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		},
 	}
 	h.address, h.addressStatus = tel.Address, gate.Status
-	if o.ExpAPIfTable && p.peer == nil {
-		tel.ExpOwnIfTable = p.mac
-		log.Printf("EXPERIMENT: the access point persona reports an if_table of its own eth0")
+	if p.peer == nil {
+		tel.OwnMAC = p.mac
 	}
 	if err := e.SetTelemetry(p.mac, tel); err != nil {
 		h.stop()

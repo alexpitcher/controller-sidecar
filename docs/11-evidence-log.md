@@ -2344,3 +2344,41 @@ Reported by the lab tester at 15:42Z; nobody in the developer session saw Centra
 - **FAIL, located by the capture (share-check passed; values are the capture's pseudonyms):** the controller's record of the persona shows no network and no wired port link or speed. The inform as sent, twice, carried a `vap_table` of two rows (the one network on 5 GHz and on 6 GHz, `up: true`, `state: RUN`, with BSSID, channel, width and power), a `port_table` row `eth0` `up: true`, `speed: 2500`, `media: "2.5GbE"`, and an `ethernet_table` row; no `if_table`, `uplink` or `uplink_table`. So the reader and the render did their part and **the controller did not show what it was sent; why is not established.** Leads from the tester, unproven: that controller's log has long printed `un-identifiable media name: 2.5GbE`, and no uplink table is sent for an access point persona without a switch persona.
 - **Not observed:** a token renewal (the run was under 2 hours), a client, a refusal (so the hold has only met the fake).
 - A wording defect: the request-count line is printed when a request is made, not every ten minutes; with a 30-minute poll it appeared once.
+
+### 2026-12-11: an access point persona on its own (`7a2cd2b`): the wired link needs an `if_table`, the Wi-Fi network needs a controller network of the same name, and `2.5GbE` is not a media name the controller knows
+
+Reported by the lab test session, following `agent-inbox/closed/2026-12-11-ap-only-persona-network-and-wired-link.md`. Build `v0.3.0-alpha.3-7-g7a2cd2b` from `origin/next`. Mist's published example replayed as a U6-Enterprise persona (`U6ENT`) with no switch persona, isolated UniFi Network 11.1.61, each step a fresh device, six captures all passing `capture-check`. Central was not contacted and no real device was read. The question came from the Aruba Central service run earlier the same day, where the controller showed no network and no wired link for such a persona.
+
+Step 1's capture has the Central run's shape: `vap_table`, `port_table` (`eth0`, `up`, `media: "2.5GbE"`), `ethernet_table`; no `if_table`, `uplink` or `lldp_table`.
+
+The controller's `stat/device` record after at least five informs:
+
+| Step | Changed | `port_table[0]` | `uplink` | `ethernet_table` | `vap_table` | `num_sta` |
+|---|---|---|---|---|---|---|
+| 1 | nothing | media `2.5GbE`, `speed_caps` 0 | absent | empty | empty | 0 |
+| 2 | media `GE` | media `GE`, `speed_caps` 1048623 | absent | empty | empty | 0 |
+| 3 | media `2.5GE` | media `2.5GE`, `speed_caps` 1048687 | absent | empty | empty | 0 |
+| 4 | an `if_table` of the persona's own `eth0` | as step 1 | **present**: type `wire`, speed 1000, up, full duplex, `max_speed` 2500 | 1 row `eth0` | empty | 0 |
+| 5 | both (media `GE`) | as step 2 | as step 4 | 1 row `eth0` | empty | 0 |
+| 6, before | nothing | as step 1 | absent | empty | empty | 0 |
+| 6, a controller network named as the fixture's | | as step 1 | absent | empty | **1 row**, up, 1 client | 1 |
+| 6, network deleted | | as step 1 | absent | empty | empty | 0 |
+
+What it shows:
+
+- **The wired link:** the controller records an uplink, and keeps the `ethernet_table` row it was sent, only when the persona sends an `if_table`. The media name does not change that. (The newer `/v2/api/site/default/device` view showed the port up at 1000 in every step; its `uplink` likewise only in steps 4 and 5.)
+- **The Wi-Fi network:** the controller keeps a reported network and its client only while a network of exactly that name is configured on it, as measured on 2026-12-06. For the Central run this means the controller most likely held no network of the name Central reported; that name was never printed, so this is inference.
+- **The media name:** `2.5GbE` is not recognised. Per inform the controller logs `Error: getting speed_caps for port_table entry of port_idx: 1 w/ un-identifiable media name: 2.5GbE` and `Error: getting max speed for un-identifiable media name: 2.5GbE`, and stores `speed_caps` 0. `GE` and `2.5GE` raise no error and get a `speed_caps`. The same errors exist for `10GbE` (42 lines on 8 December, from an earlier persona). 53,960 such lines since 7 December on that controller, all from personas of this project.
+- Not established: where the uplink's `max_speed` 2500 comes from (the `if_table` row said 1000). The device page in the UI was not looked at; all readings are from the API.
+
+Step 6's network was limited to an AP group holding only the test persona, existed for 49 seconds and was deleted; the controller's network list read back as before. The tester stopped its own lab pair for those minutes because that pair copies controller networks to a real access point, and restarted it afterwards (both personas back without re-adoption, nothing applied).
+
+Done in the commit after `7a2cd2b`:
+
+| Finding | Disposition |
+|---|---|
+| No uplink without an `if_table` | Fixed: an access point persona with no switch persona reports its own `eth0`, as the source observed it and only while the source reports it up, as an `if_table` row under the persona's MAC; no `lldp_table`. Test added. A persona that has a switch persona is unchanged. Not re-run on a controller in its final form (step 4 ran the same table behind a flag). |
+| `2.5GbE` unrecognised | Fixed in the profile data: `2.5GE` in the 13 access point and 3 gateway profiles that had it. For access points this rests on step 3; for gateways on what real UniFi gateways report (2026-12-06). |
+| `10GbE` unrecognised | **Not changed**: 5 access point and 4 gateway profiles still send it. Its replacement was not measured (`10GE` is in the UI's list, untested against the server). One more step with `-exp-ap-media 10GE` on a persona that has it would settle it. |
+| Network needs a same-named controller network | Documented in README, docs/30 and docs/37. Nothing to fix in the service. |
+

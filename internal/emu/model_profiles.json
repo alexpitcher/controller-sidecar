@@ -1585,7 +1585,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -1632,7 +1632,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -1913,20 +1913,20 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         },
         {
           "ifname": "eth1",
           "name": "eth1",
           "port_idx": 2,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         },
         {
           "ifname": "eth2",
           "name": "eth2",
           "port_idx": 3,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         }
       ],
       "radios": [
@@ -1999,7 +1999,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -2271,7 +2271,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -2319,7 +2319,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -2367,7 +2367,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -2754,7 +2754,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -2926,7 +2926,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -3012,20 +3012,20 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         },
         {
           "ifname": "eth1",
           "name": "eth1",
           "port_idx": 2,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         },
         {
           "ifname": "eth2",
           "name": "eth2",
           "port_idx": 3,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         }
       ],
       "radios": [
@@ -3330,7 +3330,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -3405,7 +3405,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -4244,7 +4244,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         }
       ],
@@ -20631,26 +20631,26 @@
           "ifname": "eth0",
           "name": "LAN",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         },
         {
           "ifname": "eth1",
           "name": "LAN",
           "port_idx": 2,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         },
         {
           "ifname": "eth2",
           "name": "LAN",
           "port_idx": 3,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         },
         {
           "ifname": "eth3",
           "name": "LAN",
           "port_idx": 4,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         },
         {
           "ifname": "eth4",
@@ -20701,13 +20701,13 @@
           "ifname": "eth3",
           "name": "LAN",
           "port_idx": 4,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         },
         {
           "ifname": "eth4",
           "name": "WAN",
           "port_idx": 5,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         }
       ]
     },
@@ -20723,14 +20723,14 @@
           "ifname": "eth0",
           "name": "WAN",
           "port_idx": 1,
-          "media": "2.5GbE",
+          "media": "2.5GE",
           "is_uplink": true
         },
         {
           "ifname": "eth1",
           "name": "LAN",
           "port_idx": 2,
-          "media": "2.5GbE"
+          "media": "2.5GE"
         },
         {
           "ifname": "eth2",

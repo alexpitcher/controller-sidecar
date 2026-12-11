@@ -86,6 +86,12 @@ Leave `personas.ap.unifi_model` unset (or `auto`): the persona is chosen from th
 
 A read-only account is enough for the controller reader: on a Mobility Controller 8.13.3.2 an account made with `mgmt-user <name> read-only` signed in to the API and ran the show commands (docs/11, 2026-12-11). Use one. Whether a read-only account can use the Instant REST API is not established: the documents show administrator logins.
 
+## What UniFi shows
+
+**UniFi shows a Wi-Fi network of the access point only if a network with exactly that name is configured on the UniFi controller.** The persona reports every network the access point broadcasts, but the controller drops a reported network (and its clients) whose name matches none of its own; the name is all that has to match. Measured on isolated controllers on 2026-12-06 and again on 2026-12-11 (docs/11). To see a network and its clients, create a network of the same name on the controller; in a read-only setup assign it to no real UniFi access point.
+
+The wired port: neither Aruba reader reads the access point's Ethernet port, so the persona reports no wired link for it.
+
 ## Why UAP-nanoHD
 
 Both APs are 802.11ac Wave 2 with a 2.4 GHz and a 5 GHz radio and one 1G Ethernet port (Aruba 310 Series and 300 Series data sheets, docs/SOURCES.md 38). A persona is never a newer Wi-Fi generation and never has a radio the AP lacks.
