@@ -2479,3 +2479,49 @@ Reported by the lab test session, on the coordinating session's instruction. Two
 
 What this does and does not show: on this platform the reported AP capacity became 1 only with both an `MC-VA-<country group>` licence and an `Access Points` licence. It does **not** show what an access point does when the capacity is 0, because no access point had joined before the licences went in: whether an unlicensed access point joins, or brings its radios up, is now not observable on this controller and remains unobserved. `license add <key>` exists under that name.
 
+### 2026-12-11: issue #5, the hypervisor's link speed on the home bed ("50G connection, UniFi shows 25G"): the link runs at 25G; the service now reports 25G of 50G; **the controller has no place for the 50G**
+
+Reported by the home tester, 18:35Z to 19:18Z. Reads only on the host, the bond and the switch; two installs of the service with no config change (`206b6bf`, then `dcdbf8f`), 0 alarms, 0 applied or refused writes, the three devices connected and the three edges unchanged ((11, 25), (1, 1), (27, 48)) throughout. **The page was not observed**; controller values are from its API.
+
+**The real link, read from both ends:**
+
+| Where | Read |
+|---|---|
+| Hypervisor host | The bond is active-backup, not LACP. Four member interfaces: two with link at 25G full duplex, two without link. One of the two is the active member, the other the backup. The bond's own speed: 25000. No interface supports more than 25G |
+| Switch, the aggregate | LACP active, static fallback on. LACP status "defaulted", reason "Remote LACP not responding on interfaces". The aggregate's own speed: 25000 |
+| Switch, the two members | Both link up at 25G. One forwards (fallback active). The other is blocked: not forwarding, blocked at the aggregation layer by LACP |
+| `probe-aoscx -aggregates` | Two members with link, one forwarding, 34 addresses learned |
+
+So two 25G cables are installed and one carries traffic. 50G would need the host's bond in LACP mode (802.3ad); the switch side is already configured for it. Nothing here changed either.
+
+**The service.** Up to `da8519f` it reported the rate of the one member port the edge names: 25000, right here by coincidence. `6d8d128` (speed = sum over forwarding members, `max_speed` = sum over members with link) summed nothing on the real switch: it took the rendered speed for an `int` where the render layer gives the model's `int64`, and the tests had fed it hand-made rows. Seen at once at home on `206b6bf`: the log line had no figures. Fixed in `e86dbe3`, whose tests build their rows through the render layer and run the cases end to end.
+
+| Build | The service's log, the aggregate part | Verdict |
+|---|---|---|
+| `206b6bf` | `1 of 2 member link(s) with link are forwarding`, no figures | **FAIL** (the type defect) |
+| `dcdbf8f` | `1 of 2 member link(s) with link are forwarding: 25000 of 50000 Mbit/s` | **PASS** |
+
+The inform itself was not captured. With that log line the code sends `speed` 25000 and `max_speed` 50000 on the persona's interfaces, and `speed` 25000 on its uplink port and the guests' ports; the end-to-end test asserts the same payload against the fake controller.
+
+**The controller (UniFi Network 11.1.61), on `dcdbf8f` at +2 and +10 minutes, the same on `206b6bf` and before:**
+
+| Field | Value |
+|---|---|
+| The hypervisor device's `uplink.speed` | 25000 |
+| Its `uplink.max_speed` | **1000**, with `media` "GE": the persona model's own port descriptor, not what the device reports |
+| Its port 48, each guest's port | `speed` 25000 |
+| A guest's `wired_rate_mbps` | 25000 |
+| The switch-to-hypervisor edge's `rateMbps` | 25000 |
+| Any 50000 anywhere in the device's record, in either device view | **None** |
+| The switch persona's two member ports | 25000 each, not marked as aggregated; no link aggregation group on the device |
+
+**Findings.**
+
+- The 25G that UniFi shows is the true usable rate.
+- The controller takes the uplink's maximum speed from the model, and stores the reported `max_speed` nowhere. The installed 50G can be said in the service's log and documents only.
+- Seen in passing: a guest that is silent for a while falls out of the switch's table between polls, is then not reported below the persona, and one or two such clients showed on the gateway's port for a moment before returning. No alarm.
+
+**Not shown:** the page; both members forwarding on a real switch (50G of 50G is tested against the fake only); whether the controller accepts a speed of 50000 on a port.
+
+Way back: the previous builds are kept beside the earlier ones, `pre-206b6bf…` (`da8519f`) and `pre-dcdbf8f…` (`206b6bf`).
+
