@@ -203,14 +203,20 @@ func (f *Fake) fill() {
 		"serialNumber": APSerial, "macAddress": "02:00:00:a0:00:01", "siteId": SiteScopeID, "deviceName": APName,
 		"ipv4": APIP, "model": APModel, "firmwareVersion": "10.7.0.0_90000", "status": "ONLINE",
 		"uptimeInMillis": 1702794777, "deployment": "Standalone", "bandSelection": "Tri band",
-		"apStats": map[string]any{"cpuUtilization": 25.5, "memoryUtilization": 45.2, "clientCount": 3},
+		// OBSERVED SHAPE (2026-12-11, docs/11): apStats and a radio's radioStats
+		// are lists of objects, a radio's power and bandwidth carry a unit, and a
+		// port's speed is a bare whole number. HPE's reference says otherwise.
+		"apStats": []map[string]any{{"cpuUtilization": 25.5, "memoryUtilization": 45.2, "clientCount": 3}},
 		"radios": []map[string]any{
-			{"macAddress": Radio24, "band": "2.4 GHz", "status": "UP", "radioNumber": 1, "bandwidth": "20 MHz", "channel": "6", "power": "9"},
-			{"macAddress": Radio5, "band": "5 GHz", "status": "UP", "radioNumber": 0, "bandwidth": "80 MHz", "channel": "36", "power": "15"},
-			{"macAddress": Radio6, "band": "6 GHz", "status": "UP", "radioNumber": 2, "bandwidth": "160 MHz", "channel": "37", "power": "18"},
+			{"macAddress": Radio24, "band": "2.4 GHz", "status": "UP", "radioNumber": 1, "bandwidth": "20 MHz", "channel": "6", "power": "9 dBm",
+				"radioStats": []map[string]any{{"channelUtilization": "41", "noiseFloor": "-92"}}},
+			{"macAddress": Radio5, "band": "5 GHz", "status": "UP", "radioNumber": 0, "bandwidth": "80 MHz", "channel": "36E", "power": "15 dBm",
+				"radioStats": []map[string]any{{"channelUtilization": "17", "noiseFloor": "-96"}}},
+			{"macAddress": Radio6, "band": "6 GHz", "status": "UP", "radioNumber": 2, "bandwidth": "160 MHz", "channel": "37S", "power": "18 dBm",
+				"radioStats": []map[string]any{{"channelUtilization": "2", "noiseFloor": "-97"}}},
 		},
 		"ports": []map[string]any{
-			{"macAddress": "02:00:00:a0:00:01", "name": "eth0", "portIndex": 0, "status": "UP", "speed": "2.5 Gbps", "duplex": "Full", "connector": "RJ45", "isUplink": true},
+			{"macAddress": "02:00:00:a0:00:01", "name": "eth0", "portIndex": 0, "status": "UP", "speed": "2500", "duplex": "Full", "connector": "RJ45", "isUplink": true},
 			{"macAddress": "02:00:00:a0:00:02", "name": "eth1", "portIndex": 1, "status": "DOWN", "speed": "-", "duplex": "Auto", "connector": "RJ45", "isUplink": false},
 		},
 		"wlans": []map[string]any{
@@ -223,8 +229,8 @@ func (f *Fake) fill() {
 	f.Radios = []map[string]any{
 		{"macAddress": Radio24, "status": "UP", "band": "2.4 GHz", "channel": "6", "bandwidth": "20 MHz", "mode": "Client Access", "radioNumber": 1, "power": "9",
 			"channelUtilization": "41", "nonWifiInterference": "3", "txUtilization": "5", "rxUtilization": "12", "noiseFloor": "-92", "clientCount": 1, "id": APSerial + "/radios/1"},
-		{"macAddress": Radio5, "status": "UP", "band": "5 GHz", "channel": 36, "bandwidth": "80 MHz", "mode": "Client Access", "radioNumber": 0, "power": 15,
-			"channelUtilization": 17, "nonWifiInterference": 0, "txUtilization": 4, "rxUtilization": 6, "noiseFloor": -96, "clientCount": 1, "id": APSerial + "/radios/0"},
+		{"macAddress": Radio5, "status": "UP", "band": "5 GHz", "channel": "36E", "bandwidth": "80 MHz", "mode": "Client Access", "radioNumber": 0, "power": "15",
+			"channelUtilization": "17", "nonWifiInterference": "0", "txUtilization": "4", "rxUtilization": "6", "noiseFloor": "-96", "clientCount": 1, "id": APSerial + "/radios/0"},
 		{"macAddress": Radio6, "status": "UP", "band": "6 GHz", "channel": "37", "bandwidth": "160 MHz", "mode": "Client Access", "radioNumber": 2, "power": "18",
 			"channelUtilization": "2", "nonWifiInterference": "0", "txUtilization": "1", "rxUtilization": "1", "noiseFloor": "-97", "clientCount": 1, "id": APSerial + "/radios/2"},
 	}

@@ -130,7 +130,7 @@ func TestNewCentralSnapshotIsWhatCentralReported(t *testing.T) {
 	if len(s.Radios) != 3 {
 		t.Fatalf("%d radios", len(s.Radios))
 	}
-	r5 := radio(t, s, "5") // sent as JSON numbers, the 2.4 GHz radio as strings: both documented forms
+	r5 := radio(t, s, "5") // channel "36E": a suffix, as Central sent (docs/11)
 	some(t, "5 GHz channel", r5.Channel, 36)
 	some(t, "5 GHz width", r5.WidthMHz, 80)
 	some(t, "5 GHz power", r5.TxPowerDBm, 15)
@@ -1081,7 +1081,7 @@ func TestParsers(t *testing.T) {
 			t.Errorf("parseChannel(%q) = %d %d %v", in, ch, w, ok)
 		}
 	}
-	for in, want := range map[string]int{"5 Gbps": 5000, "2.5 Gbps": 2500, "1 Gbps": 1000, "100 Mbps": 100, "10 Mbps": 10, "-": 0, "Auto": 0, "1000": 0} {
+	for in, want := range map[string]int{"5 Gbps": 5000, "2.5 Gbps": 2500, "1 Gbps": 1000, "100 Mbps": 100, "10 Mbps": 10, "-": 0, "Auto": 0, "1000": 1000, "2500": 2500, "": 0} {
 		if got, _ := speedMbps(in); got != want {
 			t.Errorf("speedMbps(%q) = %d", in, got)
 		}
@@ -1112,8 +1112,8 @@ func TestScalarsOfAnotherJSONTypeDoNotLoseTheReply(t *testing.T) {
 	ctx := context.Background()
 	f := centraltest.New(t, "new")
 	f.AP["uptimeInMillis"] = "1702794777"
-	f.AP["apStats"] = map[string]any{"cpuUtilization": "25.5", "memoryUtilization": "n/a", "clientCount": "3"}
-	f.AP["model"] = 635 // a number where a string is documented
+	f.AP["apStats"] = map[string]any{"cpuUtilization": "25.5", "memoryUtilization": "n/a", "clientCount": "3"} // the documented object form, as strings
+	f.AP["model"] = 635                                                                                        // a number where a string is documented
 	f.Radios[0]["clientCount"] = "1"
 	f.Radios[1]["clientCount"] = "many"
 	f.Clients[0]["snr"] = "31"
@@ -1173,4 +1173,72 @@ func TestScalarsOfAnotherJSONTypeDoNotLoseTheReply(t *testing.T) {
 			t.Errorf("classic: %v %d %d", err, len(s.Radios), len(s.Clients))
 		}
 	}
+}
+
+// What the first parsed read of new Central showed (2026-12-11, docs/11):
+// apStats is a list, and a port's speed is a bare number. A list of several
+// stats is not read: nothing says which is current.
+func TestObservedNewCentralShapes(t *testing.T) {
+	ctx := context.Background()
+	f := centraltest.New(t, "new")
+	s, err := apReader(t, f).Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	some(t, "cpu from a list of one", s.CPUPct, 25.5)
+	some(t, "port speed from a bare number", s.Ports[0].SpeedMbps, 2500)
+	if len(s.Warnings) != 0 {
+		t.Errorf("%v", s.Warnings)
+	}
+	f.AP["apStats"] = []map[string]any{{"cpuUtilization": 10}, {"cpuUtilization": 90}}
+	s, err = apReader(t, f).Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.CPUPct.Known() || !strings.Contains(strings.Join(s.Warnings, " "), "apStats (a list of several") {
+		t.Errorf("cpu known=%v warnings=%v", s.CPUPct.Known(), s.Warnings)
+	}
+	f.AP["apStats"] = []any{}
+	if s, err = apReader(t, f).Fetch(ctx); err != nil || s.CPUPct.Known() || len(s.Warnings) != 0 {
+		t.Errorf("an empty list: %v %v", err, s.Warnings)
+	}
+	// a radio with no channel, width or power (null): present in the identity, not a serving radio
+	f.Radios[0]["status"], f.Radios[0]["channel"], f.Radios[0]["bandwidth"], f.Radios[0]["power"] = "DOWN", nil, nil, nil
+	id, err := apReader(t, f).Identify(ctx)
+	if err != nil || strings.Join(id.Bands, ",") != "2.4,5,6" {
+		t.Errorf("%+v %v", id, err)
+	}
+	if s, err = apReader(t, f).Fetch(ctx); err != nil || len(s.Radios) != 2 {
+		t.Errorf("%v %d radios", err, len(s.Radios))
+	}
+}
+
+// An access point Central lists as offline is answered like any other (seen
+// 2026-12-11, docs/11): no uptime, every radio without channel, width or
+// power, no networks. That is a snapshot of a device that is not connected,
+// with nothing invented.
+func TestAnOfflineAccessPointIsASnapshotOfNothingKnown(t *testing.T) {
+	f := centraltest.New(t, "new")
+	f.AP["status"], f.AP["uptimeInMillis"], f.AP["wlans"] = "OFFLINE", nil, []any{}
+	f.AP["ports"].([]map[string]any)[0]["status"], f.AP["ports"].([]map[string]any)[0]["speed"] = "DOWN", "-"
+	for _, list := range [][]map[string]any{f.Radios, f.AP["radios"].([]map[string]any)} {
+		for _, rd := range list {
+			rd["status"], rd["channel"], rd["bandwidth"], rd["power"] = "DOWN", nil, nil, nil
+		}
+	}
+	f.BSSIDs, f.Clients = nil, nil
+	r := apReader(t, f)
+	id, err := r.Identify(context.Background())
+	if err != nil || id.Model != "AP-635" || len(id.Bands) != 3 {
+		t.Fatalf("%+v %v", id, err)
+	}
+	s, err := r.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	some(t, "connected", s.Connected, false)
+	if s.UptimeSec.Known() || len(s.Radios) != 0 || len(s.WLANs) != 0 || len(s.Clients) != 0 || s.Ports[0].SpeedMbps.Known() {
+		t.Errorf("%+v", s)
+	}
+	some(t, "port down", s.Ports[0].Up, false)
 }
