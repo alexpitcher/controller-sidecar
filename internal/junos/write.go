@@ -199,6 +199,9 @@ func (c *Client) Configure(ctx context.Context, sc *WriteScope, comment string, 
 	if len(lines) == 0 {
 		return blocked("nothing to send")
 	}
+	if verify == nil {
+		return blocked("a change without a read-back is not sent")
+	}
 	for _, l := range lines {
 		if err := sc.checkLine(l); err != nil {
 			return err
