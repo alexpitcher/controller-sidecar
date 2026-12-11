@@ -463,3 +463,48 @@ func TestThe1820IsReadOnly(t *testing.T) {
 		t.Fatal("something other than a read reached the switch")
 	}
 }
+
+// A Comware 7 switch (the two HPE Networking CW models) needs no unlock:
+// settings.cli_unlock "none" builds the writers without an unlock command or
+// password, a write goes through the guard, and giving both is refused.
+func TestHP1910WritersOnComware7NeedNoUnlock(t *testing.T) {
+	ctx := context.Background()
+	f := hp1910test.New(t, "S6X71A")
+	f.AddPoE(true)
+	c := f.StartCLI(t)
+	c.Comware7()
+	dir := t.TempDir()
+	login := filepath.Join(dir, "login")
+	if err := os.WriteFile(login, []byte(hp1910test.CLIPassword+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set := connector.Settings{"address": f.Addr(), "secret": hp1910test.Community, "cli_address": c.Addr(), "cli_username": hp1910test.CLIUser,
+		"cli_host_key_sha256": c.HostKey(), "cli_password_ref": "file:" + login, "cli_unlock": "none", "write_ports": "GigabitEthernet1/0/5"}
+	sw, err := connector.NewSwitchWriters(ctx, "hp1910", set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sw.Close(ctx)
+	w := &writeguard.Writer{V: sw.Port, LV: sw.Link, VV: sw.VLAN, Policy: writeguard.LabPolicy(sw.Scope), Audit: filepath.Join(dir, "audit.jsonl")}
+	if r := w.Do(ctx, writeguard.Op{Port: "GigabitEthernet1/0/5", Kind: writeguard.KindDescription, Value: "test port"}, false); r.Err != nil || !r.Verified {
+		t.Fatalf("%+v", r)
+	}
+	for _, l := range c.Lines() {
+		if l == hp1910test.UnlockCommand || l == "save" {
+			t.Fatalf("line %q was sent", l)
+		}
+	}
+	for name, edit := range map[string]func(connector.Settings){
+		"an unlock reference too": func(s connector.Settings) { s["cli_unlock_command_ref"] = "file:" + login },
+		"another value":           func(s connector.Settings) { s["cli_unlock"] = "skip" },
+	} {
+		bad := connector.Settings{}
+		for k, v := range set {
+			bad[k] = v
+		}
+		edit(bad)
+		if _, err := connector.NewSwitchWriters(ctx, "hp1910", bad); err == nil || !strings.Contains(err.Error(), "cli_unlock") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

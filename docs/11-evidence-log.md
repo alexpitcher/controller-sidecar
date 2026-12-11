@@ -2535,3 +2535,33 @@ Run by the lab tester on the lab coordinator's word; listening only. Build `cont
 - **PASS** for this AP: `stats.device` 15 times, 61 s apart, `cpu_utilization` and `memory_utilization` present each time; `stats.radio` 9 times (three radios, about 5 minutes apart), `noise_floor`, `total_utilization`, `tx_utilization`, `rx_utilization`, `tx_bytes`, `rx_bytes` present each time.
 - **Not observed:** a state event of any kind, for any device; a client event for this AP. The probe held 3 radios and no channel, BSSID, network, port or client.
 - Found by the tester's source check and changed afterwards: connection attempts were not capped (now 12 an hour per stream); the probe lost its summary when stopped by a signal (it now prints it).
+
+
+### 2026-12-11: the two lab Comware switches (CW 2050 S6X71A, CW 2150), console captures: first real Comware output; two parsers wrong for Comware 7 and fixed; no unlock needed; **SNMP agent disabled on both, nothing read by the project's code**
+
+Reported by the lab test session. The pod had no network path (issue #13), so the lab's own session typed the commands of `agent-inbox/open/2026-12-11-comware-cw-console-read-run.md` on each switch's serial console: `display` commands in the first view, plus `screen-length disable` for the session; no `system-view`, nothing saved. The lab cut secret-bearing lines, the tester replaced identifiers, and the two files (898 and 728 lines) were read here. Both consoles gave a prompt: the CW 2150 is powered and running although its outlet read 0 W.
+
+| | CW 2050 | CW 2150 |
+|---|---|---|
+| `display version` | `HPE Comware Software, Version 7.1.070, Release 8333P05`; `HPE NW CW Sw 48G PoE+ 4F AC 5050EI S6X71A`; `[SubSlot 0]48*GE (POE+) + 4*2.5G SFP` | `Version 7.1.070, Release 6825P01`; `NW CW Sw 48G 4P 5150L`; `[SubSlot 0] 48GE+4SFP Plus`. The string S6X52A is nowhere in the capture |
+| `display interface brief` | 48 `GE1/0/N` (2 up), 4 `SGE1/0/49` to `52` (1 up, at 1G full); routed: InLoop0, NULL0, REG0, Vlan1 | 48 `GE1/0/N` (1 up), 4 `XGE1/0/49` to `52` (1 up, at 1G full); routed: InLoop0, `MGE0/0/0` (down), NULL0, REG0, Vlan1 |
+| `display snmp-agent sys-info` | `SNMP agent is disabled.` | `SNMP agent is disabled.` |
+| NETCONF, web | NETCONF over SSH and over SOAP disabled; HTTP disabled, HTTPS enabled | `NETCONF is not configured.`, `WEB is not configured.` |
+| SSH server | Stelnet server enabled, SSH version 2.0 | the same |
+| Startup configuration | `flash:/startup.cfg` | current: `NULL`; next: `flash:/startup.cfg` |
+| PoE | one PSE, 48 ports, 410.0 W; 2 ports delivering, 7.2 W used | `PoE is disabled.` |
+| LLDP neighbours | 3: two on `GE1/0/1` and `GE1/0/2`, the other switch on `SGE1/0/52` (which calls its own port `Ten-GigabitEthernet1/0/52`) | 1: the other switch on `XGE1/0/52` (which calls its own port `Smartrate-Ethernet1/0/52`) |
+| Link aggregation | `No link aggregation groups exist.` | the same |
+
+The connector's command-line parsers against this output (tests: `TestParsersReadRealComware7Output`, on excerpts in `testdata/hp1910/cw*`):
+
+| Parser | Verdict | Observed |
+|---|---|---|
+| `display cpu-usage` | **PASS** as built | `Slot 1 CPU 0 CPU usage:` then `25% in last 5 seconds`; one slot. |
+| `display memory` | **FAIL, fixed** | Comware 7 prints a table, not `Used Rate: N%`. The `Mem:` row ends with the free ratio (43.9 % and 51.7 %); the parser now reads it and reports 56.1 % and 48.3 % used. |
+| `display poe interface <port>` | **FAIL, fixed** | Other field names and capitals: `PoE Status : Enabled`, `Detection Status : Delivering Power`, `Current Power : 3600 mW`, `Electric Current : 66 mA`, `Voltage : 55.6 V`. Both forms are read now. On the switch without PoE the answer is the single line `PoE is disabled.`, which is refused as a reading. |
+| A port's stored configuration | **PASS** for two plain access ports | `display current-configuration interface <port>` prints `#`, `interface <name>`, lines indented by one space, `#`, `return`: the form the `display this` parser expects. One port has ` poe enable`, the other no line. `display this` itself was not captured, and no trunk, speed or aggregation line was seen. |
+| Refusals | **PASS** as assumed | ` % Unrecognized command found at '^' position.` and ` % Wrong parameter found at '^' position.`, each under a line with the `^`. |
+| Opening the full command line | **differs, handled** | No unlock exists: `display cpu-usage` and the rest answer straight after login. New setting `cli_unlock: "none"`; with it nothing is sent to open the command line (`TestComware7CommandLineNeedsNoUnlock`). |
+
+Not run, and why: the SNMP walks and `probe-switch` (no network path, and the agent is disabled on both: enabling a read-only community is the lab's change to decide); every read over SSH; every write; adoption. No code of this project has sent anything to either switch. Expected trouble when SNMP is on: the 2150's management port may count as a 53rd Ethernet interface, and the 2150 may not report its product number (docs/31).

@@ -1,0 +1,33 @@
+
+ PoE Status                 : Enabled
+
+ Power Priority             : Low
+
+ Oper                       : On
+
+ IEEE Class                 : 4
+
+ Detection Status           : Delivering Power
+
+ Power Mode                 : Signal
+
+ Current Power              : 3600     mW
+
+ Average Power              : 3428     mW
+
+ Peak Power                 : 6400     mW
+
+ Max Power                  : 23200    mW
+
+ Electric Current           : 66       mA
+
+ Voltage                    : 55.6     V
+
+ PD Description             : 
+
+ Legacy PD Detection        : Disabled
+
+ PoE force power Status     : Disabled
+
+ PD High Inrush             : Disabled
+

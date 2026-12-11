@@ -533,11 +533,29 @@ func newHP1910Reader(_ context.Context, s connector.Settings) (connector.SwitchR
 // cli_unlock_command_ref, cli_unlock_password_ref) and optionally cli_address
 // (the reader's host, port 22, when omitted).
 func hp1910CLI(s connector.Settings) (*hp1910.CLI, error) {
-	if err := need(s, "address", "cli_username", "cli_host_key_sha256", "cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref"); err != nil {
+	// cli_unlock: "none" is for a switch whose login already lands in the full
+	// command line (Comware 7): no unlock command or password is read or sent.
+	noUnlock := false
+	switch s["cli_unlock"] {
+	case "":
+	case "none":
+		noUnlock = true
+	default:
+		return nil, errors.New(`settings.cli_unlock must be "none" or absent`)
+	}
+	refs := []string{"cli_password_ref"}
+	if noUnlock {
+		if s["cli_unlock_command_ref"] != "" || s["cli_unlock_password_ref"] != "" {
+			return nil, errors.New(`settings.cli_unlock is "none": give no cli_unlock_command_ref or cli_unlock_password_ref`)
+		}
+	} else {
+		refs = append(refs, "cli_unlock_command_ref", "cli_unlock_password_ref")
+	}
+	if err := need(s, append([]string{"address", "cli_username", "cli_host_key_sha256"}, refs...)...); err != nil {
 		return nil, err
 	}
 	secrets := map[string]string{}
-	for _, k := range []string{"cli_password_ref", "cli_unlock_command_ref", "cli_unlock_password_ref"} {
+	for _, k := range refs {
 		if !strings.HasPrefix(s[k], "file:") {
 			return nil, errors.New("settings." + k + " must be a file: reference")
 		}
@@ -555,7 +573,7 @@ func hp1910CLI(s connector.Settings) (*hp1910.CLI, error) {
 		}
 	}
 	return hp1910.NewCLI(hp1910.CLIOptions{Address: cliAddr, Username: s["cli_username"], Password: secrets["cli_password_ref"],
-		HostKeySHA256: s["cli_host_key_sha256"], UnlockCommand: secrets["cli_unlock_command_ref"], UnlockPassword: secrets["cli_unlock_password_ref"]})
+		HostKeySHA256: s["cli_host_key_sha256"], UnlockCommand: secrets["cli_unlock_command_ref"], UnlockPassword: secrets["cli_unlock_password_ref"], NoUnlock: noUnlock})
 }
 
 // newHP1910Writers: the reader's settings plus the command line the writes go

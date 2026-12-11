@@ -48,6 +48,44 @@ func TestParsersReadTheDocumentedExamples(t *testing.T) {
 	}
 }
 
+// What two real Comware 7 switches printed on their consoles (HPE Networking
+// CW 2050 and CW 2150, Version 7.1.070; testdata/PROVENANCE.md). The captures
+// have an empty line after every line, as the console gave them.
+func TestParsersReadRealComware7Output(t *testing.T) {
+	if cpu, err := parseCPUUsage(fixture(t, "cw2050-display-cpu-usage.txt")); err != nil || cpu != 25 {
+		t.Errorf("cpu: %v %v", cpu, err)
+	}
+	// the memory table ends its "Mem:" row with the free ratio: 43.9% and 51.7% free
+	if mem, err := parseMemory(fixture(t, "cw2050-display-memory.txt")); err != nil || mem != 56.1 {
+		t.Errorf("memory, CW 2050: %v %v", mem, err)
+	}
+	if mem, err := parseMemory(fixture(t, "cw2150-display-memory.txt")); err != nil || mem != 48.3 {
+		t.Errorf("memory, CW 2150: %v %v", mem, err)
+	}
+	two := fixture(t, "cw2050-display-memory.txt")
+	if _, err := parseMemory(two + strings.Replace(two, "Slot 1:", "Slot 2:", 1)); err == nil {
+		t.Error("the memory of two slots must be refused, not averaged")
+	}
+	// a port powering an access point: other field names and capitals than the documented Comware 5 form
+	poe, err := parsePoEInterface(fixture(t, "cw2050-display-poe-interface.txt"))
+	if err != nil || !poe.Enabled || poe.Detection != "delivering-power" || poe.Watts != 3.6 || poe.Volts != 55.6 || poe.Amps != 0.066 {
+		t.Errorf("poe: %v %+v", err, poe)
+	}
+	// a switch without PoE answers one line; that is not a reading
+	if _, err := parsePoEInterface(fixture(t, "cw2150-display-poe-interface.txt")); err == nil {
+		t.Error("\"PoE is disabled.\" was read as a port's PoE state")
+	}
+	// "display current-configuration interface <port>" prints the form "display this" is documented to
+	cfg, err := parsePortConfig("GigabitEthernet1/0/1", fixture(t, "cw2050-display-current-configuration-interface.txt"))
+	if err != nil || cfg.LinkType != "access" || cfg.AccessVLAN != 1 || !reflect.DeepEqual(cfg.Lines, []string{"poe enable"}) {
+		t.Errorf("port configuration, CW 2050: %v %+v", err, cfg)
+	}
+	cfg, err = parsePortConfig("GigabitEthernet1/0/2", fixture(t, "cw2150-display-current-configuration-interface.txt"))
+	if err != nil || cfg.LinkType != "access" || len(cfg.Lines) != 0 {
+		t.Errorf("port configuration, CW 2150: %v %+v", err, cfg)
+	}
+}
+
 // Anything that is not the documented shape is an error naming the command.
 func TestParsersRefuseWhatTheyDoNotUnderstand(t *testing.T) {
 	good := fixture(t, "display-this.trunk.synthetic.txt")
