@@ -412,11 +412,18 @@ No switch the service reads has the guests on an access port, so "everything lea
 
 None of this is designed in detail. The configuration would need an upstream given as a device and a port in place of `switch_port`, and a guest source. It should wait for two answers: whether clients stay below a persona against a real gateway (the lab-hardware run), and what the probe below shows.
 
-### What the lab can test with synthetic devices
+### What the lab showed with synthetic devices (docs/11, 2026-12-11)
+
+- The edge to a gateway's port is drawn and the guests are attributed to the persona.
+- There is no upstream port number by default, as expected.
+- The number appears when two things are true together: the gateway hears the host's LLDP on that port, and the host's MAC is declared on the persona (`host_mac`). Either alone does nothing. So for a hypervisor on a gateway port, an LLDP daemon on the host and `host_mac` would give a complete edge.
+- Not shown: a real gateway, which attributes the guests to its own port.
+
+### The probe scene
 
 `cmd/topoprobe` has the scene: `-hypervisor vswitch -hypervisor-upstream gateway` puts the virtual switch persona below the synthetic gateway's port after `-gateway-port`. The gateway lists the host and the guests on that port, as a real one would. Variants: `vswitch-gw-host-lldp` (the gateway hears the host's LLDP on that port) and `vswitch-gw-control` (a positive control that cannot exist on a real network: the gateway's row names the persona itself).
 
-It can answer: whether the edge to a gateway port is drawn at all; whether it has a port number; whether the host's LLDP together with the host's MAC declared on the persona supplies the number; whether the clients are drawn below the persona. It cannot answer the competition with a real gateway.
+It cannot answer the competition with a real gateway.
 
 ## The addition to `cmd/topoprobe`
 

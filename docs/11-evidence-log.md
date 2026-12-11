@@ -1907,3 +1907,26 @@ A finding outside the test: `/healthz` answered 503 for a few seconds before man
 
 Not shown: a controller restart; a restart of the service under the fixed hold clock (`3bdebba`); way A with a connector other than AOS-CX and Mist. The install then moves to a newer build for another test, so this is the end of the soak on `4a78704`.
 
+### 2026-12-11: issue #5, a hypervisor persona below a GATEWAY port, with synthetic devices (`cmd/topoprobe`, `2996591`): the edge is drawn; the port number needs the host's LLDP and the host's MAC on the persona together
+
+Reported by the lab tester from the run's own log on the test host: the run was made on 2026-12-11 01:07Z to 01:46Z by a helper that failed before reporting, and was read at 11:38Z. Request `agent-inbox/closed/2026-12-11-hypervisor-gateway-port-probe.md`. `cmd/topoprobe` built from `next` at `29965911fcf426dddf7a5389926a75805862b95c`; isolated UniFi Network 11.1.61; synthetic devices only, every MAC `02:ab:78:*`: `:00:01` gateway (`UXGENT`), `:00:02` switch persona on gateway port 2, `:00:05` virtual switch persona (`USL48B`, uplink port 48) naming gateway port 3, `:00:97` for the hypervisor host, `:01:01` to `:01:03` for guests. Flags `-hypervisor vswitch -hypervisor-upstream gateway`. Each run a fresh adoption; reads after six informs of every device, except the G2 baseline reads, timed from the connected state. In every read: 0 alarms; the switch persona's own edge to the gateway unchanged (gateway port 0 to switch port 25); `sw_depth` and `uplink_depth` 1; no 4xx/5xx after adoption; no MAC outside `02:ab:78:*`. The controller was left clean (read back twice). **Not observed: the topology page.**
+
+| Run, variant | Verdict | Observed |
+|---|---|---|
+| G1 `baseline` (host a client of the persona) | **PASS** | Edge gateway to virtual switch, `WIRED`, upstream port 0; the virtual switch's `uplink_remote_port` absent, `uplink_source: lldp_uplink`. All four clients attributed to the virtual switch, its ports 1 to 4. |
+| G1 `baseline`, the host's edge | **FAIL** against the request | The three guests have topology edges; the host has none, although its vertex and its `stat/sta` row (port 1) exist. On a clean controller. In G2 a guest on the same port 1 had its edge, so it is not the port. Not explained. |
+| G1 `vswitch-gw-host-lldp` (the gateway's `lldp_table` names the host on port 3) | **No difference** | The host's LLDP does not supply the port number while the host is only a client. |
+| G1 `vswitch-gw-control` (the gateway's row names the persona itself; not possible on a real network) | **PASS** | 18 s after the change: edge gateway port 3 to virtual switch port 48, `uplink_remote_port` 3. |
+| G1, back to `baseline` | Sticky | Port 3 stays although the gateway's row is gone, as in the issue #1 run. |
+| G2 `baseline`, `-vswitch-host interface`, at 2, 5 and 10 minutes | **PASS** | The host never becomes a client: no vertex, no `stat/sta` row, no known-client record. The virtual switch's stored `ethernet_table` has `eth1` with the host's MAC. Edge with upstream port 0. Three guests below on ports 1 to 3, each with its edge. |
+| G2 `vswitch-gw-host-lldp` | **PASS** | 18 s after the change: upstream port 3, `uplink_remote_port` 3. Sticky back at baseline. |
+
+On the G2 result: the controller's stored copy of the gateway's row then reads the persona's own MAC as chassis id. The probe sent the host's MAC (`cmd/topoprobe/main.go`, the `vswitch-gw-host-lldp` case); the controller rewrites the stored chassis id to the device that owns that MAC, as it did in the issue #1 run of 2026-12-09.
+
+What this shows, for synthetic devices and a synthetic gateway:
+
+- A further switch persona can hang below a gateway's port: the edge is drawn and its clients are attributed to it.
+- The upstream port number is missing unless the gateway hears the host's LLDP **and** the host's MAC is declared on the persona. Either alone does nothing.
+
+**Not shown:** anything with a real gateway, which attributes the guests to its own port; the page.
+

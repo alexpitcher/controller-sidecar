@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Hypervisor persona below a gateway port, synthetic devices on the isolated controller (issue #5)
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/36-hypervisor-topology.md
 ---
@@ -53,3 +53,5 @@ Record at every read: the edge between the gateway and the virtual switch (both 
 Each read of each run and variant as PASS, FAIL or not observed against the table, with the values seen and no identifiers other than the probe's. "Unknown" rows have no PASS or FAIL: report what was seen. Leave the controller with no probe device and no `02:ab:78:*` client, and read that back.
 
 This note is closed by the development agent once the result is recorded in `docs/11-evidence-log.md`.
+
+**Closed 2026-12-11:** run on `next` at `2996591`; the result is in `docs/11-evidence-log.md` (2026-12-11, a hypervisor persona below a gateway port).
