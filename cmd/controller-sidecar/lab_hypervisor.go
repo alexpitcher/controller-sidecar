@@ -34,6 +34,11 @@ type hvPlan struct {
 	lag     bool   // not a port of the persona: taken as an aggregate, resolved from what the switch reports
 	ports   []bridge.HypervisorPort
 	uplink  int
+	// Below a real UniFi device's port instead of the switch persona's
+	// (upstream_mac, upstream_port, guest_macs); upMAC "" otherwise.
+	upMAC  string
+	upPort int
+	guests map[string]bool
 }
 
 // hypervisorUplink picks the persona port reported as its uplink: the last
@@ -50,9 +55,9 @@ func hypervisorUplink(p emu.ModelProfile) int {
 
 const ackHypervisorPersona = "ack-hypervisor-persona-in-production"
 
-// allowHypervisors refuses personas.hypervisors in mode production: no
-// controller has seen such a persona yet (docs/36). The flag is for a test the
-// maintainer approved; it does nothing else.
+// allowHypervisors refuses personas.hypervisors in mode production: it is an
+// experiment (docs/36). The flag is for a test the maintainer approved; it
+// does nothing else.
 func allowHypervisors(cfg *config.Config, ack bool) error {
 	if len(cfg.Personas.Hypervisors) == 0 || !cfg.Production() {
 		return nil
@@ -65,7 +70,7 @@ func allowHypervisors(cfg *config.Config, ack bool) error {
 		}
 	}
 	if !ack {
-		return fmt.Errorf("personas.hypervisors is refused in mode production: it is an experiment that has not run against any controller (docs/36-hypervisor-topology.md). For a test the maintainer approved, add -%s", ackHypervisorPersona)
+		return fmt.Errorf("personas.hypervisors is refused in mode production: it is an experiment (docs/36-hypervisor-topology.md says what has been run, and where). For a test the maintainer approved, add -%s", ackHypervisorPersona)
 	}
 	log.Printf("WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER (-%s): %d hypervisor persona(s) will ask to be adopted, and once adopted the clients on their switch ports are shown below them. They stand for no device and nothing is written for them. To undo: remove personas.hypervisors and the flag, restart, and forget those devices in the controller (docs/36)", ackHypervisorPersona, len(cfg.Personas.Hypervisors))
 	return nil
@@ -97,7 +102,22 @@ func planHypervisors(cfg *config.Config, seedFile string, pm *render.PortMap, ta
 	for i, h := range entries {
 		at := fmt.Sprintf("personas.hypervisors[%d]", i)
 		hp := &hvPlan{name: h.Name, role: fmt.Sprintf("hypervisor-%d", i+1), modelID: h.Model(), native: h.SwitchPort, lldpRow: h.SyntheticLLDPRow}
-		found := false
+		found := h.BelowUpstream()
+		if found {
+			hp.native = ""
+			hp.upMAC, _ = model.NormalizeMAC(h.UpstreamMAC)
+			hp.upPort, hp.guests = h.UpstreamPort, map[string]bool{}
+			if who, dup := taken[hp.upMAC]; dup {
+				return nil, fmt.Errorf("%s.upstream_mac is the MAC of the %s persona: upstream_mac is for a real UniFi device; for a port of the switch persona use switch_port", at, who)
+			}
+			for _, g := range h.GuestMACs {
+				m, _ := model.NormalizeMAC(g)
+				if who, dup := taken[m]; dup {
+					return nil, fmt.Errorf("%s.guest_macs lists the MAC of the %s persona", at, who)
+				}
+				hp.guests[m] = true
+			}
+		}
 		for _, e := range pm.Ports {
 			if e.Native != h.SwitchPort {
 				continue
@@ -172,7 +192,7 @@ func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC
 	for _, hp := range plans {
 		hm, _ := model.NormalizeMAC(hp.mac)
 		name := hp.name
-		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, HostMAC: hp.hostMAC, APMAC: am, SyntheticLLDP: hp.lldpRow, UplinkPort: hp.uplink, OnChange: func(status string) {
+		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, HostMAC: hp.hostMAC, APMAC: am, SyntheticLLDP: hp.lldpRow, UplinkPort: hp.uplink, UpstreamMAC: hp.upMAC, UpstreamPort: hp.upPort, Guests: hp.guests, OnChange: func(status string) {
 			log.Printf("hypervisor persona %q: %s", name, status)
 		}}
 		if err := e.Add(emu.DeviceSpec{MAC: hp.mac, Model: hp.modelID, IP: hp.ip, Name: hp.name}); err != nil {
@@ -191,6 +211,10 @@ func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC
 		}
 		links = append(links, link)
 		where := "switch port " + hp.native
+		if hp.upMAC != "" {
+			fmt.Fprintf(out, "  hypervisor persona %q -> inform model %s below port %d of the UniFi device named in upstream_mac: SYNTHETIC, it stands for no device. It names that device's MAC to the controller inside the inform protocol only. Of the %d listed address(es), those the switch has learned behind its own uplink are shown below it; nothing is read from the hypervisor or from that device, and nothing set on this device in UniFi has any effect\n", hp.name, hp.modelID, hp.upPort, len(hp.guests))
+			continue
+		}
 		if hp.lag {
 			where = hp.native + ", which is not a port of the switch persona and is taken as a link aggregation group (the log says whether the switch reports one of that name)"
 		}

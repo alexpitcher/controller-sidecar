@@ -35,10 +35,13 @@ personas:
 #   device:  the real device's MAC. personas.switch also takes device_mac; personas.ap uses
 #            sources.mist.ap_mac.
 # The controller sees a persona whose MAC changed as a new device.
-# A hypervisor and its virtual machines (docs/36, experimental, never run against a controller): to show the
+# A hypervisor and its virtual machines (docs/36, experimental; run on one production network): to show the
 # MACs the switch learns on one port, or on one link aggregation group, below one device instead of side by side:
 #   personas.hypervisors: [{name: "pve1", switch_port: "1/1/7"}]      (optional unifi_model, default USL48B;
 #   optional host_mac: the host's own MAC, so that the host is the device and not a client below it)
+# A hypervisor cabled to the UniFi gateway itself, not to this switch (unverified, never run against a controller):
+#   {name: "pve1", upstream_mac: "<the gateway's MAC>", upstream_port: 4, guest_macs: ["<guest>", ...]}
+# shows those listed MACs that the switch has behind its uplink below the persona, on that port of the gateway.
 # Each entry is a further UniFi switch persona that stands for no device. Nothing set on it in UniFi has any effect.
 # Refused in mode production unless the service is started with -ack-hypervisor-persona-in-production.
 # The edge's port number on the switch's end needs the host to send LLDP (an lldpd on the hypervisor) together with

@@ -428,6 +428,9 @@ func TestHypervisorPersonas(t *testing.T) {
 	if h := c.Personas.Hypervisors; len(h) != 2 || h[0].Model() != DefaultHypervisorModel || h[1].Model() != "USMINI" {
 		t.Fatalf("%+v", c.Personas.Hypervisors)
 	}
+	if c, err := Parse([]byte(with("    - {name: \"pve1\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:01\"], host_mac: \"02:00:00:00:00:02\"}\n    - {name: \"pve2\", switch_port: \"1/1/7\"}\n"))); err != nil || !c.Personas.Hypervisors[0].BelowUpstream() || c.Personas.Hypervisors[1].BelowUpstream() {
+		t.Fatalf("a hypervisor below an upstream device: %v", err)
+	}
 	if c, err := Parse([]byte(validLab)); err != nil || len(c.Personas.Hypervisors) != 0 {
 		t.Fatalf("off by default: %v", err)
 	}
@@ -436,19 +439,28 @@ func TestHypervisorPersonas(t *testing.T) {
 		many += fmt.Sprintf("    - {name: \"h%d\", switch_port: \"%d\"}\n", i, i+1)
 	}
 	for name, tc := range map[string]struct{ block, want string }{
-		"no name":     {"    - {switch_port: \"7\"}\n", "name"},
-		"bad name":    {"    - {name: \"a/b\", switch_port: \"7\"}\n", "name"},
-		"same name":   {"    - {name: \"pve\", switch_port: \"7\"}\n    - {name: \"PVE\", switch_port: \"8\"}\n", "used twice"},
-		"no port":     {"    - {name: \"pve\"}\n", "switch_port"},
-		"same port":   {"    - {name: \"a\", switch_port: \"7\"}\n    - {name: \"b\", switch_port: \"7\"}\n", "one hypervisor per port"},
-		"bad model":   {"    - {name: \"a\", switch_port: \"7\", unifi_model: \"US 48\"}\n", "unifi_model"},
-		"an uplink":   {"    - {name: \"a\", switch_port: \"1/1/25\"}\n", "uplink_ports"},
-		"unknown key": {"    - {name: \"a\", switch_port: \"7\", bridge: \"vmbr0\"}\n", "bridge"},
-		"bad host":    {"    - {name: \"a\", switch_port: \"7\", host_mac: \"01:00:5e:00:00:01\"}\n", "host_mac"},
-		"not a MAC":   {"    - {name: \"a\", switch_port: \"7\", host_mac: \"pve1\"}\n", "host_mac"},
-		"same host":   {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n    - {name: \"b\", switch_port: \"8\", host_mac: \"02-00-00-00-00-01\"}\n", "host_mac is used twice"},
-		"good host":   {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n    - {name: \"a\", switch_port: \"8\"}\n", "used twice"},
-		"too many":    {many, "at most"},
+		"no name":             {"    - {switch_port: \"7\"}\n", "name"},
+		"bad name":            {"    - {name: \"a/b\", switch_port: \"7\"}\n", "name"},
+		"same name":           {"    - {name: \"pve\", switch_port: \"7\"}\n    - {name: \"PVE\", switch_port: \"8\"}\n", "used twice"},
+		"no port":             {"    - {name: \"pve\"}\n", "switch_port"},
+		"same port":           {"    - {name: \"a\", switch_port: \"7\"}\n    - {name: \"b\", switch_port: \"7\"}\n", "one hypervisor per port"},
+		"bad model":           {"    - {name: \"a\", switch_port: \"7\", unifi_model: \"US 48\"}\n", "unifi_model"},
+		"an uplink":           {"    - {name: \"a\", switch_port: \"1/1/25\"}\n", "uplink_ports"},
+		"unknown key":         {"    - {name: \"a\", switch_port: \"7\", bridge: \"vmbr0\"}\n", "bridge"},
+		"bad host":            {"    - {name: \"a\", switch_port: \"7\", host_mac: \"01:00:5e:00:00:01\"}\n", "host_mac"},
+		"not a MAC":           {"    - {name: \"a\", switch_port: \"7\", host_mac: \"pve1\"}\n", "host_mac"},
+		"same host":           {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n    - {name: \"b\", switch_port: \"8\", host_mac: \"02-00-00-00-00-01\"}\n", "host_mac is used twice"},
+		"good host":           {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n    - {name: \"a\", switch_port: \"8\"}\n", "used twice"},
+		"too many":            {many, "at most"},
+		"port and upstream":   {"    - {name: \"a\", switch_port: \"7\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:01\"]}\n", "both switch_port and upstream_mac"},
+		"no upstream MAC":     {"    - {name: \"a\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:01\"]}\n", "upstream_mac"},
+		"no upstream port":    {"    - {name: \"a\", upstream_mac: \"02:00:00:00:00:0f\", guest_macs: [\"02:00:00:00:00:01\"]}\n", "upstream_port"},
+		"no guests":           {"    - {name: \"a\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4}\n", "guest_macs"},
+		"bad guest":           {"    - {name: \"a\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"vm1\"]}\n", "unicast MAC"},
+		"guest twice":         {"    - {name: \"a\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:01\"]}\n    - {name: \"b\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 5, guest_macs: [\"02-00-00-00-00-01\"]}\n", "listed twice"},
+		"upstream as guest":   {"    - {name: \"a\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:0f\"]}\n", "not a guest"},
+		"upstream port twice": {"    - {name: \"a\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:01\"]}\n    - {name: \"b\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:02\"]}\n", "one hypervisor per port"},
+		"synthetic row":       {"    - {name: \"a\", upstream_mac: \"02:00:00:00:00:0f\", upstream_port: 4, guest_macs: [\"02:00:00:00:00:01\"], synthetic_lldp_row: true}\n", "synthetic_lldp_row"},
 	} {
 		if _, err := Parse([]byte(with(tc.block))); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: want an error containing %q, got %v", name, tc.want, err)

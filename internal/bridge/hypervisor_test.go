@@ -487,3 +487,61 @@ func TestHypervisorLLDPHintInTheLog(t *testing.T) {
 		t.Fatal("a neighbour on a member port counts")
 	}
 }
+
+// A hypervisor on a real UniFi device's port (docs/36 section 8): only listed
+// MACs the switch has behind its uplink are shown, the persona names that
+// device's port, and the switch persona's rows are left alone.
+func TestHypervisorBelowAnUpstreamDevice(t *testing.T) {
+	const gw, host = "02:00:00:00:0f:01", "02:00:00:00:01:aa"
+	pm := &render.PortMap{Ports: []render.PortMapEntry{{Native: "1/1/6", Idx: 6}, {Native: "1/1/25", Idx: 25, Uplink: true}}}
+	rows := func() []map[string]any {
+		return []map[string]any{
+			{"port_idx": 6, "up": true, "is_uplink": false, "mac_table": []map[string]any{{"mac": guest("03")}}},
+			{"port_idx": 25, "up": true, "is_uplink": true, "speed": 1000},
+		}
+	}
+	snap := model.SwitchSnapshot{MACsKnown: true, MACs: []model.MACEntry{
+		{Port: "1/1/25", MAC: guest("01"), VLAN: 1}, {Port: "1/1/25", MAC: guest("02"), VLAN: 1},
+		{Port: "1/1/25", MAC: "02:00:00:00:09:09", VLAN: 1}, // behind the uplink, not listed
+		{Port: "1/1/6", MAC: guest("03"), VLAN: 1},          // listed, but on an access port of the switch
+		{Port: "1/1/25", MAC: host, VLAN: 1},
+	}}
+	var said []string
+	d := &Downlink{SwitchMAC: swID, MAC: hvID, UpstreamMAC: gw, UpstreamPort: 4, HostMAC: host,
+		Guests:   map[string]bool{guest("01"): true, guest("02"): true, guest("03"): true, guest("04"): true},
+		OnChange: func(s string) { said = append(said, s) }}
+	h := &Hypervisor{Link: d, Name: "pve1", IP: "192.0.2.9", Ports: hvPorts(5), Uplink: 5}
+	r := rows()
+	before := reflect.ValueOf(r).Len()
+	d.take(r, snap, pm)
+	if !reflect.DeepEqual(r, rows()) || before != len(r) {
+		t.Fatalf("the switch persona's rows must not change: %v", r)
+	}
+	tel := h.Telemetry(time.Unix(1000, 0))
+	if got := append(macsOf(tel.Ports[0]["mac_table"]), macsOf(tel.Ports[1]["mac_table"])...); !reflect.DeepEqual(got, []string{guest("01"), guest("02")}) || total(tel.Ports) != 2 {
+		t.Fatalf("below the persona: %v (%d in all)", got, total(tel.Ports))
+	}
+	if l := tel.LLDP[0]; len(tel.LLDP) != 1 || l["chassis_id"] != gw || l["port_id"] != "Port 4" || l["local_port_idx"] != 5 {
+		t.Fatalf("lldp_table: %v", tel.LLDP)
+	}
+	ift := tel.Extra["if_table"].([]map[string]any)
+	if len(ift) != 2 || ift[0]["mac"] != hvID || ift[1]["mac"] != host {
+		t.Fatalf("if_table: %v", ift)
+	}
+	if _, has := ift[0]["speed"]; has {
+		t.Fatal("the upstream port's speed was not observed and must not be reported")
+	}
+	if len(said) != 1 || !strings.Contains(said[0], "attached below port 4") || !strings.Contains(said[0], "2 of 4") || strings.Contains(said[0], "02:") {
+		t.Fatalf("status: %v", said)
+	}
+	// Nothing listed is behind the uplink: no edge, nothing below, never invented.
+	d.take(rows(), model.SwitchSnapshot{MACsKnown: true, MACs: []model.MACEntry{{Port: "1/1/25", MAC: "02:00:00:00:09:09"}}}, pm)
+	if tel := h.Telemetry(time.Unix(1060, 0)); len(tel.LLDP) != 0 || total(tel.Ports) != 0 || !strings.Contains(said[len(said)-1], "none of the listed") {
+		t.Fatalf("with no listed address seen: lldp %v, %d clients, %v", tel.LLDP, total(tel.Ports), said)
+	}
+	// Unknown is not absent.
+	d.take(rows(), model.SwitchSnapshot{}, pm)
+	if tel := h.Telemetry(time.Unix(1120, 0)); tel.Ports[0]["up"] != nil || !strings.Contains(said[len(said)-1], "unknown") {
+		t.Fatalf("with no MAC table read: %v %v", tel.Ports[0], said)
+	}
+}

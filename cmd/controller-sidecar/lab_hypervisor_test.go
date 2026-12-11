@@ -150,6 +150,57 @@ func TestHypervisorPersonaOnAPortEndToEnd(t *testing.T) {
 	}
 }
 
+// A hypervisor on a real UniFi device's port (docs/36 section 8): of the listed
+// MACs, the one the switch has behind its uplink is below the persona, which
+// names that device's port; the switch persona reports what it did before.
+func TestHypervisorBelowAnUpstreamDeviceEndToEnd(t *testing.T) {
+	plain, _, _ := hvRun(t, "", clientsFixture)
+	sw, hv, text := hvRun(t, `{name: "pve1", upstream_mac: "02:00:5e:00:0f:01", upstream_port: 4, guest_macs: ["02:00:5e:00:00:05", "02:00:5e:00:00:03", "02:00:5e:00:0e:01"]}`, clientsFixture)
+	if hv == nil {
+		t.Fatalf("the hypervisor persona did not inform:\n%s", text)
+	}
+	if p1, _ := tableOf(t, hv, 1); !reflect.DeepEqual(p1, []string{"02:00:5e:00:00:05"}) {
+		t.Fatalf("hypervisor port 1: %v", p1)
+	}
+	if p2, _ := tableOf(t, hv, 2); len(p2) != 0 {
+		t.Fatalf("a listed MAC on an access port of the switch, or one the switch does not have, is not shown: %v", p2)
+	}
+	lldp := hv["lldp_table"].([]any)
+	if l := lldp[0].(map[string]any); len(lldp) != 1 || l["chassis_id"] != "02:00:5e:00:0f:01" || l["port_id"] != "Port 4" || l["local_port_idx"] != float64(48) {
+		t.Fatalf("lldp_table: %v", lldp)
+	}
+	for _, idx := range []int{5, 6, 7} {
+		was, _ := tableOf(t, plain, idx)
+		if got, _ := tableOf(t, sw, idx); !reflect.DeepEqual(got, was) {
+			t.Fatalf("switch port %d changed: %v, was %v", idx, got, was)
+		}
+	}
+	if !reflect.DeepEqual(sw["lldp_table"], plain["lldp_table"]) {
+		t.Fatal("the switch persona's neighbours changed")
+	}
+	// The lab request's own scene (agent-inbox, docs/36 section 8): the probe's
+	// gateway, host and guests, as its fixture and config give them.
+	_, lab, text2 := hvRun(t, `{name: "pve1", upstream_mac: "02:ab:78:00:00:01", upstream_port: 3, host_mac: "02:ab:78:00:00:97", guest_macs: ["02:ab:78:00:01:01", "02:ab:78:00:01:02", "02:ab:78:00:01:03", "02:ab:78:00:01:04"]}`, "../../testdata/aoscx/synthetic-clients-behind-uplink.json")
+	if lab == nil {
+		t.Fatalf("the lab scene did not inform:\n%s", text2)
+	}
+	for i, want := range []string{"02:ab:78:00:01:01", "02:ab:78:00:01:02", "02:ab:78:00:01:03"} {
+		if got, _ := tableOf(t, lab, i+1); !reflect.DeepEqual(got, []string{want}) {
+			t.Fatalf("lab scene, hypervisor port %d: %v", i+1, got)
+		}
+	}
+	if got, _ := tableOf(t, lab, 4); len(got) != 0 {
+		t.Fatalf("lab scene: a listed guest the switch does not have, or the host, on port 4: %v", got)
+	}
+	ift := lab["if_table"].([]any)
+	if l := lab["lldp_table"].([]any)[0].(map[string]any); l["chassis_id"] != "02:ab:78:00:00:01" || l["port_id"] != "Port 3" || len(ift) != 2 || ift[1].(map[string]any)["mac"] != "02:ab:78:00:00:97" {
+		t.Fatalf("lab scene: lldp %v if_table %v", l, ift)
+	}
+	if !strings.Contains(text, "below port 4 of the UniFi device named in upstream_mac") {
+		t.Errorf("output:\n%s", text)
+	}
+}
+
 func TestHypervisorHostMACEndToEnd(t *testing.T) {
 	sw, hv, text := hvRun(t, `{name: "pve1", switch_port: "1/1/5", host_mac: "02:00:5E:00:00:01"}`, clientsFixture)
 	if hv == nil {
@@ -242,6 +293,26 @@ func TestPlanHypervisorsRefusals(t *testing.T) {
 			c.Personas.Hypervisors[0].HostMAC = "02:00:00:00:00:bb"
 			return c
 		}(), seed, pm, map[string]string{"02:00:00:00:00:bb": "switch"}, "host_mac"},
+	}
+	below := func(up string, guests ...string) *config.Config {
+		return &config.Config{Personas: config.Personas{Hypervisors: []config.HypervisorPersona{{Name: "pve1", UpstreamMAC: up, UpstreamPort: 4, GuestMACs: guests}}}}
+	}
+	cases["upstream is a persona"] = struct {
+		cfg   *config.Config
+		seed  string
+		pm    *render.PortMap
+		taken map[string]string
+		want  string
+	}{below("02:00:00:00:00:bb", "02:00:00:00:00:01"), seed, pm, map[string]string{"02:00:00:00:00:bb": "switch"}, "use switch_port"}
+	cases["guest is a persona"] = struct {
+		cfg   *config.Config
+		seed  string
+		pm    *render.PortMap
+		taken map[string]string
+		want  string
+	}{below("02:00:00:00:00:0f", "02:00:00:00:00:bb"), seed, pm, map[string]string{"02:00:00:00:00:bb": "ap"}, "guest_macs"}
+	if plans, err := planHypervisors(below("02-00-00-00-00-0F", "02:00:00:00:00:01"), seed, pm, map[string]string{}); err != nil || plans[0].upMAC != "02:00:00:00:00:0f" || plans[0].upPort != 4 || plans[0].lag || !plans[0].guests["02:00:00:00:00:01"] {
+		t.Fatalf("below an upstream device: %+v %v", plans, err)
 	}
 	for name, tc := range cases {
 		taken := tc.taken

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (on `next`, after 0.3.0-alpha.3)
+
+- **New, unverified, off by default: a hypervisor cabled to the UniFi gateway itself (issue #5, docs/36 section 8).** A `personas.hypervisors` entry may give `upstream_mac`, `upstream_port` and `guest_macs` in place of `switch_port`. The persona then names that port of the real UniFi device as its upstream, inside the inform protocol only, and shows those of the listed MACs that the switch has learned behind its own uplink. Nothing is read from the hypervisor or the gateway; the switch persona's own report is unchanged; refused in `mode: production` without the same flag. Tested against fakes only: no controller has seen it. `cmd/topoprobe` gains `-hypervisor external` for a lab run of it.
+
 ## 0.3.0-alpha.3
 
 A third pre-release from the `next` branch, published under its own tag only: `:latest` and `main` stay on 0.2.1. It corrects what the first runs of 0.3.0-alpha.2 found. The pending decisions named under 0.3.0-alpha.2 (the default identity of a new install, D-131) are unchanged and still the maintainer's.
