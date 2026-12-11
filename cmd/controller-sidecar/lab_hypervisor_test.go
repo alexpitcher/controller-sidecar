@@ -375,6 +375,15 @@ func TestHypervisorPersonasRefusedInProduction(t *testing.T) {
 	if err := allowHypervisors(with("production", 1), false); err == nil || !strings.Contains(err.Error(), "-"+ackHypervisorPersona) || !strings.Contains(err.Error(), "docs/36") {
 		t.Fatalf("production without the flag must be refused and name the flag: %v", err)
 	}
+	row := with("production", 1)
+	row.Personas.Hypervisors[0].SyntheticLLDPRow = true
+	if err := allowHypervisors(row, true); err == nil || !strings.Contains(err.Error(), "synthetic_lldp_row") {
+		t.Fatalf("synthetic_lldp_row must be refused in production even with the flag: %v", err)
+	}
+	row.Mode = "lab"
+	if err := allowHypervisors(row, false); err != nil {
+		t.Fatalf("synthetic_lldp_row in mode lab: %v", err)
+	}
 	for name, c := range map[string]struct {
 		cfg *config.Config
 		ack bool

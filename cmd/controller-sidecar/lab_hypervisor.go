@@ -57,6 +57,13 @@ func allowHypervisors(cfg *config.Config, ack bool) error {
 	if len(cfg.Personas.Hypervisors) == 0 || !cfg.Production() {
 		return nil
 	}
+	for i, h := range cfg.Personas.Hypervisors {
+		if h.SyntheticLLDPRow {
+			// No override: whether a persona may report a neighbour its switch did
+			// not hear to a production controller is the maintainer's decision.
+			return fmt.Errorf("personas.hypervisors[%d].synthetic_lldp_row is refused in mode production: it is experimental and for isolated controllers only (docs/36-hypervisor-topology.md). For the port number, run an LLDP daemon on the host and set host_mac", i)
+		}
+	}
 	if !ack {
 		return fmt.Errorf("personas.hypervisors is refused in mode production: it is an experiment that has not run against any controller (docs/36-hypervisor-topology.md). For a test the maintainer approved, add -%s", ackHypervisorPersona)
 	}
