@@ -316,7 +316,11 @@ func attachMACTables(rows []map[string]any, macs []model.MACEntry, byNative map[
 // 1-24 and "QSFP28 N-24" for the four cages. The controller matches an lldp_table row
 // to a port by this name, so a row naming the cage "Port 25" is rejected and the
 // switch's "Connected To" stays empty (the test-bed record, 11.1.61).
-func controllerPortName(idx int) string {
+func controllerPortName(idx int) string { return ControllerPortName(idx) }
+
+// ControllerPortName is the controller's name for a switch persona port, by
+// which it matches an lldp_table row to that port.
+func ControllerPortName(idx int) string {
 	if idx >= 25 && idx <= 28 {
 		return "QSFP28 " + strconv.Itoa(idx-24)
 	}

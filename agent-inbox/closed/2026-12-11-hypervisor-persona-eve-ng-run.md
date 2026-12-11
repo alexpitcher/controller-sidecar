@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Hypervisor persona from the service on virtual AOS-CX switches in EVE-NG, isolated controller (issue #5)
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-hypervisor-persona-lab-run
 refs: docs/36-hypervisor-topology.md
@@ -81,3 +81,5 @@ The controller is not the isolated one; any write in an audit log, or any reques
 Each read of each step as PASS, FAIL or not observed, with counts and port names only. Report E0 at once. At the end: the controller without the devices this run adopted, and the EVE-NG lab stopped and deleted, both read back.
 
 This note is closed by the development agent once the result is recorded in `docs/11-evidence-log.md`.
+
+**Closed 2026-12-11:** run on `next` at `79d862b`; the result is in `docs/11-evidence-log.md` (2026-12-11, the hypervisor persona from the service itself).

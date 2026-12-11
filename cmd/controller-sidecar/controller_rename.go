@@ -62,6 +62,12 @@ func renameTargets(plan *labPlan, sw func() model.SwitchSnapshot, ap func() (mod
 			return v.Name
 		})
 	}
+	// A hypervisor persona has no device to take a name from: its configured
+	// name is the one wanted.
+	for _, hp := range plan.hv {
+		name := hp.name
+		add(hp.role, hp.mac, hp.modelID, name, func() string { return name })
+	}
 	return ts
 }
 

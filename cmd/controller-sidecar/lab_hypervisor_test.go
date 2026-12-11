@@ -117,6 +117,17 @@ func TestHypervisorPersonaOnAPortEndToEnd(t *testing.T) {
 	if ift := hv["if_table"].([]any); len(ift) != 1 || ift[0].(map[string]any)["mac"] != mac {
 		t.Fatalf("if_table: %v", ift)
 	}
+	// With the opt-in the switch persona does name it, on port 5.
+	sw2, hv2, _ := hvRun(t, `{name: "pve1", switch_port: "1/1/5", synthetic_lldp_row: true}`, clientsFixture)
+	found := false
+	for _, r := range sw2["lldp_table"].([]any) {
+		if r := r.(map[string]any); r["chassis_id"] == hv2["mac"] {
+			found = r["local_port_idx"] == float64(5) && r["port_id"] == "Port 48" && r["local_port_name"] == "Port 5"
+		}
+	}
+	if !found {
+		t.Fatalf("synthetic_lldp_row: the switch persona must name the hypervisor persona on port 5: %v", sw2["lldp_table"])
+	}
 	// The switch persona reports no neighbour it did not hear.
 	for _, r := range sw["lldp_table"].([]any) {
 		if r.(map[string]any)["chassis_id"] == mac {

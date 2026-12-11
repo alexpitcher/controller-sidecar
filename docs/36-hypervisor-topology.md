@@ -1,6 +1,6 @@
 # A hypervisor and its guests in the topology (issue #5)
 
-Status: **a first version is built, off by default and refused in `mode: production`. The design has been run with synthetic devices on an isolated controller (docs/11, 2026-12-11): a further switch persona is drawn between the switch port and its clients.** The service itself has run only against the fake controller in the tests. Not seen: a real hypervisor, a real switch, a real UniFi gateway upstream, the controller's web page. The maintainer's decisions are D-130. Section 7 holds the lab result and what it changed.
+Status: **a first version is built, off by default and refused in `mode: production`. The service itself has run against an isolated controller with virtual AOS-CX switches (docs/11, 2026-12-11): on an access port and on an aggregate, the clients are drawn below the hypervisor persona and stay there, a silent guest ages out and returns in place, and `host_mac` makes the host the device.** Not seen yet: a real UniFi gateway upstream (the home test is running), a real hypervisor, the controller's web page. The maintainer's decisions are D-130. Section 7 holds the lab result and what it changed.
 
 ## What is seen, what is wanted
 
@@ -246,6 +246,7 @@ personas:
       switch_port: "1/1/7"      # the switch's own name for the port, or for the link aggregation group ("lag1")
       unifi_model: "USL48B"     # optional; a UniFi switch model without PoE
       host_mac: ""              # optional; the host's own MAC: the host is then the device, not a client below it
+      synthetic_lldp_row: false # optional; see "The port number on the switch's end"
 ```
 
 Each entry adds a third kind of persona beside the switch and the access point. It stands for the hypervisor and has no device of its own.
@@ -267,7 +268,14 @@ Each entry adds a third kind of persona beside the switch and the access point. 
 
 The controller keeps a declared interface until the persona is forgotten. Removing `host_mac` later does not bring the host's client record back by itself.
 
-**What changes on the switch persona** (`internal/bridge/switch.go`): the named port's `mac_table` holds the hypervisor persona's MAC in place of the MACs that moved, as it does for the access point persona. No `lldp_table` row is added: the switch persona still reports only neighbours its switch heard.
+**The port number on the switch's end.** The controller draws the edge from the hypervisor persona's own report, but it numbers the switch's end only from the switch persona's LLDP table: a row there must name a MAC of the hypervisor persona. Without one the edge reads "port 0" (seen with the service on a virtual switch, docs/11, 2026-12-11). Two ways to a number:
+
+- **The host really sends LLDP** (an `lldpd` on the hypervisor) **and `host_mac` is set.** The switch then hears the host, the switch persona reports that neighbour as it reports any other, and the controller matches it to the persona through the declared MAC. Nothing is invented. Seen with synthetic devices for a gateway upstream; not yet with the service.
+- **`synthetic_lldp_row: true`** on the entry, off by default. The switch persona then reports the hypervisor persona as a neighbour on the port it is attached to, although the switch heard nothing. The row exists only inside the inform protocol to the controller; no LLDP frame is ever sent. It is sent only while the persona is attached. This is the one place where a persona reports a neighbour that was not heard, which is why it is an explicit choice (D-130).
+
+**The name.** The persona sends its configured name as its hostname; the controller shows the model's default name until the device is renamed. In `mode: production` with a controller API key, the service's existing rename (docs/21) now also sets the configured name on a hypervisor persona that still has a default name. Otherwise rename it once by hand in UniFi.
+
+**What changes on the switch persona** (`internal/bridge/switch.go`): the named port's `mac_table` holds the hypervisor persona's MAC in place of the MACs that moved, as it does for the access point persona. No `lldp_table` row is added unless `synthetic_lldp_row` is set: by default the switch persona still reports only neighbours its switch heard.
 
 **A port and an aggregate.**
 
@@ -337,7 +345,7 @@ To undo: remove the block and the flag, restart, and forget that device in UniFi
 
 **Unverified: everything about a controller.** Tested against the fake controller only (`cmd/controller-sidecar/lab_hypervisor_test.go`, `internal/bridge/hypervisor_test.go`): what the personas send. Not observed on any controller:
 
-- the service's own payload: the lab run used `cmd/topoprobe`, which sends the same shape (the edge without an `lldp_table` row on the switch persona was seen there);
+- `synthetic_lldp_row` and the rename of a hypervisor persona: built after the run that showed the need, tested against the fake controller only;
 - that clients stay below the persona against a real gateway's claim;
 - the persona's name (it sends the configured name as its hostname), its documentation address, and `USL48B` with this service's payload;
 - the VLAN of the switch persona's row for the hypervisor persona, which is the lowest VLAN learned there because the row needs one;

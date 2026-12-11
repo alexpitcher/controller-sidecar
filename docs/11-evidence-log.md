@@ -2145,3 +2145,33 @@ Not observed: the connector's own session; copper ports, PoE, transceivers, a vi
 
 One incident on the lab side, reported by the tester: for about twelve minutes the new node shared a management MAC with a node of another of the tester's labs (EVE-NG derives MACs from pod and node number); fixed by the tester, and every file used here is from one run after that.
 
+### 2026-12-11: issue #5, the hypervisor persona from the service itself on virtual AOS-CX switches (`0.3.0-alpha.1+79d862b`, EVE-NG, isolated controller): **PASS**, with the switch end of every edge numbered 0
+
+Reported by the lab tester, 12:02Z to 13:18Z. Request `agent-inbox/closed/2026-12-11-hypervisor-persona-eve-ng-run.md`. The service built from `next` at `79d862b`, mode lab, read-only (no managed mode, no write flags), isolated UniFi Network 11.1.61. A lab built in EVE-NG for the run and deleted after it: switch A (the one read) and switch B upstream of it, both Aruba OS-CX Virtual Switch 10.18.1010; three hosts behind a bridge on A 1/1/2; a Linux node with an active-backup bond and three hosts on A 1/1/3 and 1/1/4 as a static aggregate `lag1`; seven hosts on A 1/1/5. The virtual switch presents 52 ports (10 copper, 42 cages), so `unifi_model: "auto"` refused it and `personas.switch.allow_medium_mismatch: true` was set; the persona chosen was UDC48X6. Identity not set: the build's default. No write, no audit file, 0 poll failures; every persona connected after each adoption and across six restarts. "No alarm" rests on the system log: the controller's alarm list call answered an error to the tester. **Not observed: the topology page.**
+
+| Step | Verdict | Observed |
+|---|---|---|
+| E0, `probe-aoscx -aggregates` | **PASS** | REST `v10.18` served; MAC table read completely, 12 addresses on layout ports and 3 on `lag1`, as on the switch's console; `lag1: members 1/1/3 (link up), 1/1/4 (link up); forwarding: 1/1/3, 1/1/4`. A static aggregate forwards on both members. |
+| The same on the home switch (home tester, 12:0xZ, read-only) | **PASS** | `lag2: members 1/1/27 (link up), 1/1/28 (link up); forwarding: 1/1/28; 32 address(es) learned (32 rows in 7 VLAN(s))`. The standby member is left out of "forwarding". |
+| E1, no hypervisor entry | **PASS** | UDC48X6 listed and adopted by the controller (first adoption of that code by the project). 3 clients on persona port 2 and 7 on port 5, side by side. The 3 addresses on `lag1` are shown nowhere. |
+| E2, an entry on 1/1/2; 2, 5 and 15 minutes | **PASS** | Edge from the switch persona to the hypervisor persona's port 48; 3 clients on its ports 1 to 3; none left on persona port 2; placeholder address. The same at all three reads. |
+| E3, an entry on `lag1`; 2, 5 and 15 minutes | **PASS** | Attached to persona port 3 (member 1/1/3); 3 clients below; edge to its port 48. |
+| E4, the host's bond fails over | **not observed** | The lab cannot produce it: its bridges carry no link state to the switch and the aggregate is static, so the switch kept both members up and forwarding. The edge stayed on member 3 while traffic ran on member 4. |
+| E5, a host silent until aged out (age time 300 s), then back | **PASS** | The service stopped reporting it; the controller showed it stale for about 5 minutes, then gone, not moved elsewhere. It returned on the same port of the persona. |
+| E6, a new guest appears and goes | **PASS** | On the persona's next free port within a minute; gone from the controller about 11 minutes after removal. |
+| E6b, seven addresses on a five-port model (`USMINI`) | **PASS** | All seven drawn: one each on ports 1 to 3 and four on port 4; port 5 is the uplink. |
+| E7, `host_mac` | **PASS** | The host's MAC became the persona's second interface; its client record was gone within 5 minutes. The remaining guests moved to the persona's ports 1 and 2 (the restart renumbers). |
+| E9, a second instance reading switch B | **PASS** | Edge from B's persona port 1 to A's persona port 1 with both port numbers (real LLDP between two personas on their devices' own MACs); the three hypervisor personas below A. One interface address of switch A showed as a client on B's port 1. |
+| E8, undo | Done | Devices forgotten; the EVE-NG lab stopped and deleted, read back. Client history records of the lab hosts remain on the isolated controller. |
+
+Against what was expected:
+
+- **The switch end of every edge to a hypervisor persona is port 0**; the persona's end is right (48, 48, 5). The synthetic run of 2026-12-11 had a number there and showed "no difference" without the switch persona's `lldp_table` row, but that variant ran after a baseline that had the row, and the number is sticky. So that variant showed only that the edge survives, not that the number does. The number comes from the upstream device's own LLDP row naming the downlink device, for a switch upstream as for a gateway.
+- **The controller shows the model's default name** for a hypervisor persona; the configured name arrives as its hostname only.
+
+Not from this change, seen in the run: `probe-aoscx` prints "the device matches the expected 24SR10 shape" for a 52-port switch; every copper port of a switch without PoE reads PoE "searching", and every poll logs that the PoE budget was not read; a `lab` start refused on the port layout after logging in left a REST session, which the next start logged out; the lab clashed on a management MAC with another EVE-NG node from 12:19Z to 12:31Z, with no failed poll and no read that differs from those outside the window.
+
+For issues #1 and #3: the fresh install took the device's own MAC as the switch persona's identity ("a new install, and the source knows the device's own MAC"); `identity-switch.json` appeared; placeholder address from adoption until the 15-minute hold ended, counted from first connection and not restarted by restarts; then the real address.
+
+**Not shown:** a real UniFi gateway upstream (the home test); failover of an aggregate member; the page.
+

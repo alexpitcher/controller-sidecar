@@ -29,6 +29,7 @@ type hvPlan struct {
 	modelID string
 	ip      string // a documentation address; the persona has none of its own
 	native  string // the switch's name for the port, or for the link aggregation group, it is on
+	lldpRow bool   // personas.hypervisors[].synthetic_lldp_row
 	hostMAC string // personas.hypervisors[].host_mac, canonical; "" = the host stays a client below
 	lag     bool   // not a port of the persona: taken as an aggregate, resolved from what the switch reports
 	ports   []bridge.HypervisorPort
@@ -88,7 +89,7 @@ func planHypervisors(cfg *config.Config, seedFile string, pm *render.PortMap, ta
 	var out []*hvPlan
 	for i, h := range entries {
 		at := fmt.Sprintf("personas.hypervisors[%d]", i)
-		hp := &hvPlan{name: h.Name, role: fmt.Sprintf("hypervisor-%d", i+1), modelID: h.Model(), native: h.SwitchPort}
+		hp := &hvPlan{name: h.Name, role: fmt.Sprintf("hypervisor-%d", i+1), modelID: h.Model(), native: h.SwitchPort, lldpRow: h.SyntheticLLDPRow}
 		found := false
 		for _, e := range pm.Ports {
 			if e.Native != h.SwitchPort {
@@ -164,7 +165,7 @@ func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC
 	for _, hp := range plans {
 		hm, _ := model.NormalizeMAC(hp.mac)
 		name := hp.name
-		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, HostMAC: hp.hostMAC, APMAC: am, OnChange: func(status string) {
+		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, HostMAC: hp.hostMAC, APMAC: am, SyntheticLLDP: hp.lldpRow, UplinkPort: hp.uplink, OnChange: func(status string) {
 			log.Printf("hypervisor persona %q: %s", name, status)
 		}}
 		if err := e.Add(emu.DeviceSpec{MAC: hp.mac, Model: hp.modelID, IP: hp.ip, Name: hp.name}); err != nil {
@@ -175,6 +176,9 @@ func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC
 			return nil, err
 		}
 		registerDevice(reg, hp.role, e, hp.mac)
+		if hp.lldpRow {
+			fmt.Fprintf(out, "  hypervisor persona %q: synthetic_lldp_row is set. The switch persona reports this persona to the controller as an LLDP neighbour on its port, which the switch did not hear; it is a row inside the inform protocol only and no LLDP frame is sent\n", hp.name)
+		}
 		if hp.hostMAC != "" {
 			fmt.Fprintf(out, "  hypervisor persona %q: host_mac is set. Once the switch lists that address there, the persona presents it to the controller as its second interface (inside the inform protocol only; no frame is sent with it), so the host is the device and not a client below it. The controller keeps it until the persona is forgotten\n", hp.name)
 		}
