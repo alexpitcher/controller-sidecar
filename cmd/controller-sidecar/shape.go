@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -213,6 +214,7 @@ func probeArubaShape(ctx context.Context, cfg *config.Config, cmds []string, out
 	closeCtx := func() (context.Context, context.CancelFunc) {
 		return context.WithTimeout(context.Background(), 5*time.Second)
 	}
+	failed := 0
 	if typ == "aruba-aos8" {
 		c, err := aruba.NewAOS8Client(o)
 		if err != nil {
@@ -225,15 +227,21 @@ func probeArubaShape(ctx context.Context, cfg *config.Config, cmds []string, out
 				fmt.Fprintf(out, "== Aruba %s: REFUSED (not an allowlisted show command)\n", cmd)
 				continue
 			}
+			// the AP's name is not printed: a heading says only that one was given
+			title, _, named := strings.Cut(cmd, " ap-name ")
+			if named {
+				title += " ap-name <name>"
+			}
 			b, err := c.ShowRaw(ctx, cmd)
 			if err != nil {
-				fmt.Fprintf(out, "== Aruba %s: %v\n", cmd, err)
+				fmt.Fprintf(out, "== Aruba %s: %v\n", title, err)
+				failed++
 				continue
 			}
 			// a row's column names are keys; an AP name or address never is
-			printShape(out, "Aruba "+strings.SplitN(cmd, " ap-name ", 2)[0], b)
+			printShape(out, "Aruba "+title, b)
 		}
-		return nil
+		return probeFailures(failed)
 	}
 	c, err := aruba.NewInstantClient(o)
 	if err != nil {
@@ -254,6 +262,10 @@ func probeArubaShape(ctx context.Context, cfg *config.Config, cmds []string, out
 		text, err := c.Show(ctx, apIP, send)
 		if err != nil {
 			fmt.Fprintf(out, "== Aruba %s: %v\n", cmd, err)
+			// one of the two spellings of the client debug command is expected to be refused
+			if !(errors.Is(err, aruba.ErrInstantParse) && strings.HasSuffix(cmd, " debug")) {
+				failed++
+			}
 			continue
 		}
 		fmt.Fprintf(out, "== Aruba %s\n", cmd)
@@ -261,7 +273,18 @@ func probeArubaShape(ctx context.Context, cfg *config.Config, cmds []string, out
 			fmt.Fprintf(out, "  %s\n", l)
 		}
 	}
-	return nil
+	return probeFailures(failed)
+}
+
+// probeFailures makes probe-shape exit non-zero when a command it was allowed
+// to send did not come back (a failed sign-in, an HTTP error): the lines above
+// say which. Found on a real controller, 2026-12-11: a refused sign-in printed
+// its error and the command still exited 0.
+func probeFailures(n int) error {
+	if n == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d Aruba command(s) failed; see the lines above", n)
 }
 
 func printShape(out io.Writer, title string, body []byte) {

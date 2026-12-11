@@ -100,5 +100,8 @@
   "flags",
   "cluster",
   "datazone"
+ ],
+ "_data": [
+  "(text lines of the command that are not table rows; content not observed)"
  ]
 }

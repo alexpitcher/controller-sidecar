@@ -1,6 +1,6 @@
 # Aruba access points on ArubaOS 8: Instant mode and controller-managed
 
-**Status: built from manufacturer documentation, tested against fixtures made from that documentation. Nothing here has been run against a real access point or controller.** Deferred by the maintainer on 2026-12-09 and reopened by him on 2026-12-11 for the lab's Aruba access points, read-only. One test on a lab AP-305 stopped at sign-in on 2026-12-09, before the connector sent anything (docs/11); no other hardware test has run.
+**Status: built from manufacturer documentation, tested against fixtures made from that documentation. No real access point has been read.** The controller reader's sign-in, logout and reply envelope were run on 2026-12-11 against a virtual Mobility Controller 8.13.3.2 that had no access points (docs/11): those work as built; everything about radios, networks and clients is still unobserved. The Instant reader has not met a device. Deferred by the maintainer on 2026-12-09 and reopened by him on 2026-12-11 for the lab's Aruba access points, read-only. One test on a lab AP-305 stopped at sign-in on 2026-12-09, before the connector sent anything (docs/11); no other hardware test has run.
 
 An Aruba AP that runs ArubaOS 8 works in one of two ways, and each has its own read interface, so each has its own connector in `internal/aruba`:
 
@@ -84,7 +84,7 @@ sources:
 
 Leave `personas.ap.unifi_model` unset (or `auto`): the persona is chosen from the model the device reports. `run` starts the AP on its own when no switch is configured; `lab` takes `-with-ap -live-ap aruba-instant` (or `aruba-aos8`) beside a switch source. The poll interval is the entry's own `poll_seconds` when set (floor 10), otherwise `polling.mist_seconds`. The persona reports a placeholder address to UniFi, not the AP's (issue #3, docs/34).
 
-Whether a read-only account can use either API is not established: the documents show administrator logins.
+A read-only account is enough for the controller reader: on a Mobility Controller 8.13.3.2 an account made with `mgmt-user <name> read-only` signed in to the API and ran the show commands (docs/11, 2026-12-11). Use one. Whether a read-only account can use the Instant REST API is not established: the documents show administrator logins.
 
 ## Why UAP-nanoHD
 
@@ -123,14 +123,14 @@ Everything. In particular:
 1. The exact text an Instant AP returns (column positions, blank cells, trailer lines). The parser cuts columns at the dashed ruler under the header, as the printed examples are laid out; the documents wrap long lines, so real spacing has not been seen.
 2. Whether `show stats ap` names each radio's channel in the same form `show aps` prints it. If it does not, radios are left out with a warning.
 3. Which spelling of the client debug command an Instant AP accepts, and that its `BSSID` column is the client's BSSID.
-4. That the controller answers the three AP commands in the documented `showcommand` JSON shape (documented by one example, `show vlan status`), and with one row object per AP or BSS.
+4. That the controller's rows are one object per AP or BSS keyed by column name. The envelope itself is now observed on a Mobility Controller 8.13.3.2 with no access points (docs/11, 2026-12-11): the table's title with a list, `_meta`, and a `_data` key the documentation does not show; an empty table is an empty list; a command naming an AP that does not exist answers an empty table, not an error.
 5. That the AP type is printed as the bare number (`315`) on both systems for these models.
 6. That a controller adopts the UAP-nanoHD persona for either AP (the model code is in the 11.1.61 device database; it has not been adopted by this project).
-7. Behaviour against a real session timeout or the controller's session limit.
+7. Behaviour against a real session timeout or the controller's session limit. (Observed on the controller: the session timeout is 900 seconds as documented, and a wrong password is HTTP 401. Whether a logged-out API session can be seen on the controller at all is not established.)
 
 ## Hardware checklist
 
-A second request, `agent-inbox/open/2026-12-11-aruba-aos8-vmc-read-test.md`, tests the controller reader against a virtual Mobility Controller with no access points: sign-in, the real `showcommand` JSON, an empty AP table and error replies. It cannot show radios or clients.
+A second request, `agent-inbox/closed/2026-12-11-aruba-aos8-vmc-read-test.md`, tested the controller reader against a virtual Mobility Controller with no access points and passed (docs/11, 2026-12-11). Two things to know before doing that again: the factory image starts zero-touch provisioning by itself and tries to reach Aruba Activate, so keep its network port disconnected until the first-boot dialog (`full-setup`, role `standalone`) is finished; and the address the dialog sets is on VLAN 1, port GE0/0/0, which is where 4343 answers.
 
 The request for an Instant-mode AP the lab names, with the changes the AP may need first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md` (first written for one AP-305, rewritten on 2026-12-11; not started). HPE's Instant user guide and REST API guide say a factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off. On the lab's AP-305 on 2026-12-09 the serial number and the older default were both refused, for a reason never found (docs/11); the rest is not observed. A model without a row in `mapping/ap-mapping.csv` is refused at start: add its row from its data sheet before the run.
 

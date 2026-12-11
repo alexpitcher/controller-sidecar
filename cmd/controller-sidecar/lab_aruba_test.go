@@ -176,7 +176,7 @@ func TestRunSelectsAnArubaAccessPoint(t *testing.T) {
 func TestProbeShapeArubaPrintsStructureOnly(t *testing.T) {
 	for typ, tc := range map[string]struct{ cmds, want string }{
 		"aruba-instant": {"show aps,show clients,reload", `table "Client List": 3 row(s)`},
-		"aruba-aos8":    {"show ap bss-table ap-name lab-ap-315,write memory", "$.Aruba AP BSS Table[].bss string"},
+		"aruba-aos8":    {"show ap bss-table ap-name lab-ap-315,write memory", "== Aruba show ap bss-table ap-name <name>\n  $ object\n  $.Aruba AP BSS Table array"},
 	} {
 		ap := newFakeAruba(t)
 		var out bytes.Buffer
@@ -193,5 +193,21 @@ func TestProbeShapeArubaPrintsStructureOnly(t *testing.T) {
 		if ap.logins != 1 || ap.logouts != 1 {
 			t.Errorf("%s: logins %d logouts %d", typ, ap.logins, ap.logouts)
 		}
+	}
+}
+
+// A command that was allowed and did not come back makes probe-shape fail,
+// after printing which one (found on a real controller: a refused sign-in
+// exited 0).
+func TestProbeShapeArubaFailsWhenACommandFails(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write([]byte(`{"_global_result": {"status":"1", "status_str": "Unauthorized request, authentication failed"}}`))
+	}))
+	defer srv.Close()
+	var out bytes.Buffer
+	err := probeShapeMain([]string{"-config", arubaConfig(t, "aruba-aos8", srv.URL, ""), "-" + ackReadOnlyAccess, "-aruba", "show ap active"}, &out)
+	if err == nil || !strings.Contains(out.String(), "login failed (HTTP 401)") {
+		t.Fatalf("err %v\n%s", err, out.String())
 	}
 }

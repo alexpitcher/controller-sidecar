@@ -1973,3 +1973,41 @@ What this shows: the build with the fix behaves on a production controller, the 
 
 **What it does not show: the fix itself.** The old clock also held for 15 minutes after any restart, so one restart cannot tell the two apart. The fix is seen only at a **second** restart of this build: mid-hold it must keep the time already served, and after the hold it must report the real addresses at once, with the log line saying the hold had ended before the start. Not observed. Also not read: the exact time the hold ended.
 
+### 2026-12-11: `aruba-aos8` against a virtual Mobility Controller 8.13.3.2 with no access points (`a0006ad`): sign-in, logout and the `showcommand` shapes are as built; nothing about radios or clients
+
+Reported by the lab test session, following `agent-inbox/closed/2026-12-11-aruba-aos8-vmc-read-test.md`. Build `controller-sidecar v0.3.0-alpha.1-63-ga0006ad` from `origin/next`. One EVE-NG lab made for the test, one Mobility Controller VMC node (`AOS-8 (MODEL: ArubaMC-VA), Version 8.13.3.2 LSR`), standalone, no access point, no licence, no Conductor. The first real ArubaOS 8 device any of this code has met. The sidecar sent `POST /v1/api/login`, `GET /v1/configuration/showcommand` and `GET /v1/api/logout`, and nothing else.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| 1. CLI | **PASS** | Version as above. `show web-server profile`: user session timeout 900 seconds (as the documentation says), absolute timeout 0, TLS 1.2 and 1.3, 25 concurrent clients. `show ap active` and `show ap database` print their titles, column headers and `Num APs:0` / `Total APs:0`. The Active AP Table's columns are the documented ones, with `Radio 0`, `Radio 1` and `Radio 2` columns. |
+| 2. Certificate | **PASS** | A fingerprint was returned on 4343 and pinned. TLS 1.3, `TLS_AES_256_GCM_SHA384`. The factory certificate cannot be verified by name (verify code 21), which is why the pin is needed. |
+| 3. `probe-shape`, admin, eight commands | **PASS** | Every reply HTTP 200 and a JSON object. An empty table is **its title as a key with an empty array, beside `_meta` (array of strings) and `_data` (array of strings)**. A command naming an access point that does not exist answers **the same empty table, not an error**. `show version` answers an object with **`_data` only**. |
+| 4. The same as a `read-only` account | **PASS** | It signs in to the API and runs all eight commands; output byte-identical to step 3. |
+| 5. `run` with an AP name the controller does not have | **PASS** | Stopped in under a second, exit 1: `aruba-aos8: reading the access point's identity: aruba-aos8: the controller lists no active access point with the name given as ap_name`. No persona started. (That nothing was sent to a UniFi controller was not captured; the evidence is the immediate exit.) |
+| 6. Sessions left behind | **PASS as far as it goes** | `show loginsessions` straight after step 5 lists only the tester's console. **Not established:** that this table lists API sessions at all, so "logged out" is not proven by it. |
+| 7. One wrong password | **PASS** | `aruba-aos8: login failed (HTTP 401): wrong user or password, or the controller's 64 sessions are in use`. |
+| 8. Clean-up | done | Node stopped; the lab kept. |
+
+What it settles (docs/30, "What is not verified"):
+
+- The login form, the `UIDARUBA` token, `showcommand` and logout work as the developer pages describe, on 8.13.3.2, with a pinned factory certificate.
+- The reply envelope is the documented one for these AP commands: title key, list of rows, `_meta`. A `_data` key the documentation's example does not show is always present; the reader ignores keys that start with `_`, which is right.
+- **A `read-only` management account can use the API for show commands.** `mgmt-user <name> read-only` in configuration mode, then `write memory`, is accepted as written; `show mgmt-user` lists it with role `read-only`.
+- A failed sign-in is HTTP 401.
+
+What it does not settle: anything with rows in it. No access point was on the controller, so the row objects of the three commands (one object per AP or BSS, keyed by column name), the band and channel formats, uptime, clients and Wi-Fi networks are all still from documentation. docs/19 V20 stays open for those.
+
+Findings, and what was done in the commit after `a0006ad`:
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | `probe-shape` printed the same heading for `show ap active` and `show ap active ap-name <n>`, so the two could be told apart only by order | Fixed: the heading says `ap-name <name>` (the name itself is still never printed). |
+| 2 | A refused sign-in went to standard output and `probe-shape` exited 0 | Fixed: a command that was allowed and did not come back makes `probe-shape -aruba` exit non-zero after printing which. Test added. |
+| 3 | `run` stopping on an expected configuration error (an AP name the controller does not have) writes a file called a crash report | Not changed here: the crash-report code is not this connector's. Passed to the coordinating session. |
+| 4 | The factory VMC image starts zero-touch provisioning by itself before any dialog: it took a DHCP lease and tried to reach Aruba Activate ("Conductor info not received, trying activate"), then logged that it failed to generate a certificate and to send the request; by its own log nothing was sent | For any later run: keep the node's network port disconnected until the first-boot dialog is finished. Recorded in docs/30. |
+| 5 | The address the dialog configures is on VLAN 1, port GE0/0/0, not the out-of-band management port; 4343 answers there | Recorded in docs/30. |
+
+The first-boot dialog (`full-setup`), which the request could not list, in order: confirm stopping auto-provisioning; system name; switch role (`standalone` or `md`, default `md`); controller VLAN id, port and port mode; IPv4 address, mask, gateway, DNS; IPv6 (declined); country code and its confirmation; time zone, time, date; admin password twice; a summary to accept; then a restart of about two and a half minutes. No licence, Central, AirWave, clustering or e-mail prompt.
+
+Fixtures: `testdata/aruba/aos8/show-ap-active.empty.json` and `show-version.json` are in the observed shape; the populated fixtures now carry the `_data` key every real reply had (its strings are placeholders: their content was not observed).
+
