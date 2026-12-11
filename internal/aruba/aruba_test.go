@@ -636,3 +636,30 @@ func TestAOS8EmptyControllerIsAnErrorNotASnapshot(t *testing.T) {
 		t.Errorf("a reader that fails must still log out: logins %d logouts %d", f.logins, f.logouts)
 	}
 }
+
+// An access point that the controller lists as active but that broadcasts
+// nothing (for example unlicensed: its BSS table is empty) is reported with no
+// radios, no networks and no clients. Nothing is invented for it.
+func TestAOS8ActiveAPWithNoBSSHasNoRadios(t *testing.T) {
+	f, srv := newFakeAOS8(t)
+	emptyBSS := []byte(`{"Aruba AP BSS Table": [], "_data": ["Num APs:0"], "_meta": ["bss", "ess"]}`)
+	emptyAssoc := []byte(`{"Association Table": [], "_data": ["Num Clients:0"], "_meta": ["Name", "bssid", "mac"]}`)
+	f.replies["show ap bss-table ap-name lab-ap-315"] = emptyBSS
+	f.replies["show ap association ap-name lab-ap-315"] = emptyAssoc
+	r := aos8Reader(t, srv.URL)
+	ctx := context.Background()
+	id, err := r.Identify(ctx)
+	if err != nil || id.Model != "AP-315" || len(id.Bands) != 0 {
+		t.Fatalf("identity %+v err %v: the model is known, the bands are not", id, err)
+	}
+	s, err := r.Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Radios) != 0 || len(s.WLANs) != 0 || len(s.Clients) != 0 {
+		t.Fatalf("radios %+v wlans %+v clients %+v", s.Radios, s.WLANs, s.Clients)
+	}
+	if s.Health != model.SourceOK || !s.UptimeSec.Known() {
+		t.Errorf("the read itself succeeded: health %q uptime known %v", s.Health, s.UptimeSec.Known())
+	}
+}
