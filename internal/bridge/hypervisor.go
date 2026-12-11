@@ -78,6 +78,42 @@ func (d *Downlink) get() downlinkState {
 	return d.st
 }
 
+// lldpNote says, for the log, why the edge may lack its port number on the
+// switch's end although the switch hears LLDP where the hypervisor is: the
+// controller numbers that end only when the neighbour's chassis id is a MAC of
+// the persona, that is, host_mac. It names no address.
+func (d *Downlink) lldpNote(snap model.SwitchSnapshot) string {
+	if !snap.NeighborsKnown {
+		return ""
+	}
+	on := map[string]bool{d.Native: true}
+	for _, a := range snap.Aggregates {
+		if a.Name == d.Native {
+			for _, m := range a.Members {
+				on[m] = true
+			}
+		}
+	}
+	heard, match := false, false
+	for _, n := range snap.Neighbors {
+		if !on[n.Port] {
+			continue
+		}
+		heard = true
+		if c, ok := model.NormalizeMAC(n.ChassisID); ok && d.HostMAC != "" && c == d.HostMAC {
+			match = true
+		}
+	}
+	switch {
+	case !heard || match:
+		return ""
+	case d.HostMAC == "":
+		return "; the switch hears an LLDP neighbour there, but the controller numbers the switch's end of the edge only if host_mac is set to that neighbour's chassis id"
+	default:
+		return "; the switch hears an LLDP neighbour there whose chassis id is not host_mac, so the controller will not number the switch's end of the edge: make the host send the MAC of the interface it is attached by as its chassis id (lldpd: -C <interface>, docs/36)"
+	}
+}
+
 // lldpRow is the switch persona's row for the hypervisor persona, when asked
 // for and while attached; nil otherwise.
 func (d *Downlink) lldpRow() map[string]any {
@@ -266,6 +302,7 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 			status += "; the configured host address is not among what the switch learned there"
 		}
 	}
+	status += d.lldpNote(snap)
 	// The row needs a VLAN; the persona has none of its own. The lowest one
 	// learned there is used. Unverified.
 	self := map[string]any{"mac": d.MAC, "static": false, "vlan": all[0]["vlan"]}

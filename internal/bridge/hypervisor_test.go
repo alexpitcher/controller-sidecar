@@ -441,3 +441,49 @@ func TestSyntheticLLDPRowIsOptIn(t *testing.T) {
 		t.Fatalf("cage port name: %v", row)
 	}
 }
+
+// The log says once why the port number will not appear, without naming a MAC.
+func TestHypervisorLLDPHintInTheLog(t *testing.T) {
+	host, other := guest("aa"), "02:00:00:00:07:07"
+	run := func(hostMAC, chassis, port string, known bool) string {
+		var said []string
+		link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7", HostMAC: hostMAC, OnChange: func(s string) { said = append(said, s) }}
+		snap := onPort7(guest("01"), host)
+		snap.NeighborsKnown = known
+		if chassis != "" {
+			snap.Neighbors = []model.Neighbor{{Port: port, ChassisID: chassis}}
+		}
+		for i := 0; i < 3; i++ { // the same state three times is said once
+			link.take(swRows(snap), snap, testMap())
+		}
+		if len(said) != 1 {
+			t.Fatalf("said %d times: %v", len(said), said)
+		}
+		if strings.Contains(said[0], other) || strings.Contains(said[0], host) {
+			t.Fatalf("the log line names an address: %s", said[0])
+		}
+		return said[0]
+	}
+	if got := run(host, other, "1/1/7", true); !strings.Contains(got, "is not host_mac") || !strings.Contains(got, "lldpd: -C") {
+		t.Fatalf("another chassis id: %s", got)
+	}
+	if got := run("", other, "1/1/7", true); !strings.Contains(got, "only if host_mac is set") {
+		t.Fatalf("no host_mac: %s", got)
+	}
+	for name, got := range map[string]string{
+		"matching chassis":    run(host, strings.ToUpper(host), "1/1/7", true),
+		"no neighbour":        run(host, "", "", true),
+		"another port":        run(host, other, "1/1/6", true),
+		"neighbours not read": run(host, other, "1/1/7", false),
+	} {
+		if strings.Contains(got, "LLDP") {
+			t.Errorf("%s: no hint wanted: %s", name, got)
+		}
+	}
+	// on an aggregate the members count
+	link := &Downlink{MAC: hvID, Native: "lag1", HostMAC: host}
+	snap := model.SwitchSnapshot{NeighborsKnown: true, Aggregates: []model.Aggregate{{Name: "lag1", Members: []string{"1/1/25", "1/1/26"}}}, Neighbors: []model.Neighbor{{Port: "1/1/26", ChassisID: other}}}
+	if !strings.Contains(link.lldpNote(snap), "is not host_mac") {
+		t.Fatal("a neighbour on a member port counts")
+	}
+}
