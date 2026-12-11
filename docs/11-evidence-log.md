@@ -1943,5 +1943,5 @@ Reported by the lab test session (step 0 of `agent-inbox/open/2026-12-09-aruba-i
 | E | about 16 APs, 5xx/6xx/7xx series | Central-managed, AOS 10 | mostly 10.8.1.1 | lab and office Wi-Fi in daily use | Central only | no |
 | F | 5 x AP-503H | Instant, not assigned to Central | not known | not known | none | no |
 
-Result: the Instant read test **did not start**. It needs the lab to recover A to a known password, to give a sign-in and a path for B or one of F, or to put another Instant AP on the test host's network. D and E are not for the `aruba-instant` or `aruba-aos8` readers at all (AOS 10 under Central). docs/19 V19 to V21 unchanged: not run.
+Result: the Instant read test **did not start**. It needs the lab to recover A to a known password, to give a sign-in and a path for B or one of F, or to put another Instant AP on the test host's network. D and E are not for the `aruba-instant` or `aruba-aos8` readers at all (AOS 10 under Central). The lab's answer the same day: none of those today (recovering A needs a hand on its reset button or console and nobody is in the room; no other Instant AP that serves nobody has both a sign-in and a path). It may say later whether one of the AP-503H could be reached. docs/19 V19 to V21 unchanged: not run.
 
