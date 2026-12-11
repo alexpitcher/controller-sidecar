@@ -9,8 +9,11 @@ package main
 //     output to a file opened at start (runtime/debug.SetCrashOutput) as well
 //     as to standard error. The next start files it as crash-<time>-panic.txt
 //     with what that run recorded about itself and the last lines of its log;
-//   - a fatal error (the service returns an error and exits 1): the report is
-//     written on the way out, crash-<time>-fatal.txt;
+//   - a fatal error (the service was up and then returned an error): the report
+//     is written on the way out, crash-<time>-fatal.txt. A start that is
+//     refused (configuration, catalogue, identity, a device that is
+//     unreachable or says no) is NOT a crash: its message is printed, the
+//     exit code is 1, and no report is written;
 //   - killed (out of memory, kill -9, power loss): nothing can be written at
 //     the time; the next start finds the run's marker and files
 //     crash-<time>-killed.txt with the log's last lines;
@@ -113,6 +116,10 @@ type crashReporter struct {
 	idsPending    bool
 	done          bool
 	workerStopped bool // a write worker panicked in this run
+
+	// up is set once the service has started (markStarted). An error before
+	// that is a refused start, not a crash.
+	up atomic.Bool
 
 	contained atomic.Int64
 }
@@ -563,6 +570,8 @@ func (c *crashReporter) announce() {
 	}
 	l := c.loop.Last
 	switch l.Kind {
+	case "refused":
+		log.Printf("the previous start was refused (%d in a row): %s", c.loop.Count, l.What)
 	case "killed":
 		log.Printf("the previous run did not shut down and left no Go panic: it was killed (out of memory, kill -9, power loss, or a stop that ran out of time). Report: %s", l.Report)
 	default:
@@ -607,7 +616,13 @@ func (c *crashReporter) backoff(ctx context.Context) error {
 	if d <= 0 {
 		return nil
 	}
-	log.Printf("crash loop: the last %d runs ended the same way within %s of starting. Waiting %s before starting again, so that the devices are not signed in to at restart speed. It starts at once after a change to the config, a secret file or the binary; to start now without one, delete %s", n, crashQuick, d.Round(time.Second), filepath.Join(c.dir, "loop.json"))
+	c.mu.Lock()
+	what := "crash loop: the last %d runs ended the same way within %s of starting"
+	if c.loop.Last != nil && c.loop.Last.Kind == "refused" {
+		what = "the last %d starts were refused the same way (within %s of starting)"
+	}
+	c.mu.Unlock()
+	log.Printf(what+". Waiting %s before starting again, so that the devices are not signed in to at restart speed. It starts at once after a change to the config, a secret file or the binary; to start now without one, delete %s", n, crashQuick, d.Round(time.Second), filepath.Join(c.dir, "loop.json"))
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
@@ -615,6 +630,14 @@ func (c *crashReporter) backoff(ctx context.Context) error {
 		return ctx.Err()
 	case <-t.C:
 		return nil
+	}
+}
+
+// markStarted says the service is up: the personas are informing and the
+// sources are polled. From here on an error that ends the run is unexpected.
+func (c *crashReporter) markStarted() {
+	if c != nil {
+		c.up.Store(true)
 	}
 }
 
@@ -629,7 +652,15 @@ func (c *crashReporter) finish(err error, stopped bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now().UTC()
-	if err != nil && !stopped && !errors.Is(err, context.Canceled) {
+	if err != nil && !stopped && !errors.Is(err, context.Canceled) && !c.up.Load() {
+		// A refused start: the configuration, the catalogue, an identity rule, or a
+		// device that said no (unreachable, sign-in refused, no such access point).
+		// The message is the whole story and main prints it: no crash report and
+		// no request for a bundle. It still counts towards the wait before the
+		// next start, because a supervisor repeats a refused start at restart
+		// speed and each one may be a sign-in on a device.
+		c.record("refused", c.sc.apply("error: "+err.Error()), "", now, now.Sub(c.facts.Started), c.facts.Fingerprint)
+	} else if err != nil && !stopped && !errors.Is(err, context.Canceled) {
 		what := c.sc.apply("error: " + err.Error())
 		uptime := now.Sub(c.facts.Started)
 		c.record("fatal", what, "", now, uptime, c.facts.Fingerprint)
@@ -836,14 +867,19 @@ func registerProcess(reg *obs.Registry) {
 	if cr.loop.Last != nil {
 		prev, rep = cr.loop.Last.Kind, cr.loop.Last.Report
 	}
-	if prev == "killed" || prev == "clean" {
+	refused := 0
+	if prev == "refused" {
+		refused = inARow
+	}
+	if prev == "killed" || prev == "clean" || prev == "refused" {
 		inARow = 0
 	}
 	reg.AddCollector(func() []obs.Sample {
 		return []obs.Sample{
 			g("sidecar_start_time_seconds", "When this run started (Unix time); it changes on every restart.", float64(started.Unix())),
-			g("sidecar_previous_run", "How the run before this one ended (1 = that way): clean (or first start), panic, fatal, killed.", 1, "ended", prev),
+			g("sidecar_previous_run", "How the run before this one ended (1 = that way): clean (or first start), panic, fatal, killed, or refused (a start that was refused: not a crash).", 1, "ended", prev),
 			g("sidecar_crashes_in_a_row", "Runs in a row that crashed the same way soon after starting; 3 or more is a crash loop and delays the start.", float64(inARow)),
+			g("sidecar_refused_starts_in_a_row", "Starts in a row that were refused the same way (configuration, catalogue, a device that said no); 3 or more delays the start.", float64(refused)),
 			g("sidecar_crash_reports", "Crash reports kept in the state directory.", float64(len(crashFiles(cr.stateDir)))),
 			g("sidecar_write_check_pending", "Write workers that panicked in this or an earlier run and whose device has not been compared with UniFi since (doctor says how to clear it).", float64(len(readWriteCheck(cr.stateDir)))),
 			c("sidecar_contained_panics_total", "Panics in a device read that were contained (the poll failed, the service kept running).", float64(cr.contained.Load())),
