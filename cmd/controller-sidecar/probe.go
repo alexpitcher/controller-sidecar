@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
@@ -33,7 +34,17 @@ func probeFlags(name string, args []string) (cfgPath string, ack bool, err error
 }
 
 func probeAOSCXMain(args []string) error {
-	cfgPath, ack, err := probeFlags("probe-aoscx", args)
+	// -aggregates is this command's own flag; the rest is shared.
+	aggregates := false
+	rest := args[:0:0]
+	for _, a := range args {
+		if a == "-aggregates" || a == "--aggregates" {
+			aggregates = true
+			continue
+		}
+		rest = append(rest, a)
+	}
+	cfgPath, ack, err := probeFlags("probe-aoscx", rest)
 	if err != nil {
 		return err
 	}
@@ -56,7 +67,66 @@ func probeAOSCXMain(args []string) error {
 		defer cc()
 		s.Close(c) // free the switch's session slot (max 6 per user)
 	}()
-	return probeAOSCX(ctx, s, cfg.Sources.AOSCX.APIVersion, os.Stdout)
+	if err := probeAOSCX(ctx, s, cfg.Sources.AOSCX.APIVersion, os.Stdout); err != nil {
+		return err
+	}
+	if aggregates {
+		return probeAggregates(ctx, s, os.Stdout)
+	}
+	return nil
+}
+
+// probeAggregates prints what a hypervisor persona on a link aggregation group
+// would be given (docs/36): each group's members, which of them the switch
+// reports as forwarding, and how many addresses were learned on it. Counts and
+// port names only. It reads the MAC tables (GET), as the service does.
+func probeAggregates(ctx context.Context, s *aoscx.Session, w io.Writer) error {
+	layout := layoutOf(ctx, s)
+	res, err := s.FetchSwitch(ctx, layout, "probe", time.Now())
+	if err != nil {
+		return err
+	}
+	ci, err := s.FetchClients(ctx, layout)
+	if err != nil {
+		return err
+	}
+	for _, p := range ci.Partial {
+		fmt.Fprintf(w, "partial: %s\n", p)
+	}
+	snap := res.Snapshot
+	ci.Apply(&snap)
+	link := map[string]string{}
+	for _, p := range snap.Ports {
+		link[p.NativeID] = "?"
+		if v, ok := p.LinkUp.Get(); ok {
+			link[p.NativeID] = map[bool]string{true: "up", false: "down"}[v]
+		}
+	}
+	fmt.Fprintf(w, "link aggregation groups: %d; MAC table read completely: %v; addresses on layout ports: %d\n", len(snap.Aggregates), snap.AggregateMACsKnown, len(snap.MACs))
+	for _, a := range snap.Aggregates {
+		var members []string
+		for _, m := range a.Members {
+			state, known := link[m]
+			if !known {
+				state = "not a layout port"
+			}
+			members = append(members, m+" (link "+state+")")
+		}
+		distinct, vlans := map[string]bool{}, map[int]bool{}
+		for _, m := range a.MACs {
+			distinct[m.MAC], vlans[m.VLAN] = true, true
+		}
+		fwd := "the switch did not say"
+		if a.ActiveMembers != nil {
+			fwd = strings.Join(a.ActiveMembers, ", ")
+		}
+		fmt.Fprintf(w, "  %s: members %s; forwarding: %s; %d address(es) learned (%d rows in %d VLAN(s))\n",
+			a.Name, strings.Join(members, ", "), fwd, len(distinct), len(a.MACs), len(vlans))
+	}
+	if len(snap.Aggregates) == 0 {
+		fmt.Fprintf(w, "  none reported: a hypervisor entry naming an aggregate would not attach\n")
+	}
+	return nil
 }
 
 func probeAOSCX(ctx context.Context, s *aoscx.Session, version string, w io.Writer) error {
