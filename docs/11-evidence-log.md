@@ -1841,3 +1841,48 @@ Reported by the homelab test session part by part, about 21:35Z to 23:45Z, follo
 
 Findings for the code and the docs: the hold restarts at every restart (fixed, `3bdebba`); `-mac` must become `-seed-file` in a `lab` unit; a dry run logs `DRY RUN` whether or not the value is already in place.
 
+### 2026-12-11: issue #5, a hypervisor as a further switch persona, with synthetic devices (`cmd/topoprobe`, `2855215`): the design draws; an edge to an uplink-flagged port breaks the switch persona's own uplink
+
+Reported by the lab tester, 2026-12-10 22:26Z to 2026-12-11 00:30Z. Request `agent-inbox/closed/2026-12-10-hypervisor-topology-probe.md`. `cmd/topoprobe` built from `next` at `285521558013419acebcfd1fa132d45a2ccb2e3e`; isolated UniFi Network 11.1.61; synthetic devices only, every MAC `02:ab:78:*`: `:00:01` gateway (`UXGENT`), `:00:02` switch persona (`USWF001`, uplink port 25), `:00:05` virtual switch persona (`USL48B`, uplink port 48) on switch port 2, `:00:97` stands for the hypervisor host, `:01:01` to `:01:03` for guests, `:01:fe` for a MAC the hypervisor does not account for. No switch, access point, hypervisor or vendor cloud contacted. Reads: `/v2/api/site/default/topology`, `stat/sta`, `stat/device`, alarms and `server.log`. Each variant held for six informs of every device unless said. 0 alarms and 0 critical log entries in every read. The controller was left with no probe device or client (read back). The tester's own lab pair is adopted on the same controller and was not touched.
+
+**Not observed in any run: the topology page in a browser.** Everything below is from the API.
+
+| Run, variant | Verdict | Observed |
+|---|---|---|
+| H0, `-hypervisor flat` | **PASS** (reproduces the issue) | Four `CLIENT` vertices (host and three guests), each `WIRED` to the switch persona, `uplinkPortNumber` 2; no node between. `sw_mac` the switch persona, `sw_port` 2, `sw_depth` 1. Read after 12 to 13 informs. |
+| H1 `baseline`, `-hypervisor vswitch` | **PASS**, except the depth | Edge switch persona port 2 to virtual switch port 48, `WIRED`. Host and guests below the virtual switch on its ports 1 to 4, `sw_mac` its MAC; no client on switch port 2. The switch persona's `downlink_table` holds the virtual switch on port 2; the virtual switch's uplink is `lldp_uplink`, `uplink_remote_port` 2. |
+| `sw_depth`, every read of every run | **FAIL** against the request | 1 for every client, the same as in H0; `uplink_depth` 1 for both the switch persona and the virtual switch. The request expected one more below the virtual switch; that was an inference from `R-PVE-1`. Not explained. |
+| H1 `vswitch-no-upstream-lldp` | **No difference from baseline** | The edge and the `downlink_table` entry stay without an `lldp_table` row on the switch persona. This is the shape the service sends. |
+| H1 `vswitch-lag` | **No difference from baseline** | The second member (switch port 3) is up and nothing is drawn on it. |
+| H1 `vswitch-lag-uplinks` | **The switch persona's own uplink breaks** | The edge to switch port 2 and the clients stay. But the switch persona's uplink `port_idx` goes from 25 to 2 (`uplink_mac` still the gateway, `uplink_source: legacy`), its `downlink_table` empties, and the gateway-to-switch edge is removed 27 s after the change (`server.log`: "removed topology link"). Back at baseline the uplink returned after 18 s and the edge after 53 s. |
+| H1 `vswitch-lag-other-member` | **The edge does not move** | Still switch persona port 2 to virtual switch port 48; the virtual switch's `uplink_remote_port` stays 2. Only the switch persona's `downlink_table` moves to port 3. No client moved or lost. |
+| H1 `vswitch-port-is-uplink` | **Breaks the switch persona's uplink, and leaves residue** | A reverse edge virtual switch port 48 to switch persona port 2 appears; the gateway-to-switch edge goes; the switch persona's uplink becomes the virtual switch (`port_idx` 2, `uplink_remote_port` 48). At the next baseline the gateway-to-switch edge carried port 48 and the switch persona kept `uplink_remote_port` 48: cleared only by forgetting everything and adopting again. |
+| H1 `vswitch-guests-upstream`, 1, 5 and 10 minutes | **PASS** | No difference from baseline at any read; no client moved. The 1-minute read was after two informs. |
+| H1 `vswitch-stray-upstream` | **The stray MAC is drawn below the virtual switch, and stays** | `:01:fe`, listed only on the switch persona's port 2 beside the virtual switch, appears after 10 s as a client of the VIRTUAL switch: `sw_mac` its MAC, `sw_port` null, edge `uplinkPortNumber` 0. Not on switch port 2. It stayed at the next baseline; cleared only by forgetting everything. |
+| H1 `vswitch-shared-port` | **FAIL** | The clients stay on `sw_port` 1 to 4 although the virtual switch then reports its ports 2 to 4 down and all four MACs on port 1. It ran after a normal baseline, so the controller may be keeping a port it had learned; not separated. |
+| H1 `vswitch-guest-names` | **PASS** | `hostname` `guest-01` to `guest-03` on the guests, `name` null; the host's `hostname` null. No gateway on this controller knows these clients. |
+| After H1, probe stopped 2 minutes | Observed | Devices state 0; every edge and the four clients (with hostnames) still present; the switch's `downlink_table` empty. |
+| H2, `-vswitch-host interface`, `vswitch-guests-upstream` | **PASS**, not run as written | At 2 minutes `:00:97` is still a client on port 1 and the persona's `ethernet_table` has `eth1` with it; at 5 and 10 minutes it is in neither `stat/sta` nor the topology, three guests below. It left 2 min 25 s after the persona connected and did not return, although the switch persona still listed it. Its known-client record (`rest/user`) remained. It followed a baseline-only H1: see the probe's limit below. |
+| H3, `-vswitch-host identity` | **PASS** | The persona is device `:00:97`; no client row for it; edge switch persona port 2 to `:00:97` port 48; guests on its ports 1 to 3. Same at 5 minutes. |
+| H4, `-guests 50` | **PASS**, with one FAIL | 51 clients on ports 1 to 47 and 49 to 52, all below the virtual switch, all devices state 1 throughout. **No topology edge for `:00:97`**, although its vertex and `stat/sta` row (port 1) exist. |
+| H5, `USMINI`, uplink port 5 | **PASS**, with the same FAIL | Edge switch persona port 2 to virtual switch port 5; guests on ports 2 to 4; no topology edge for `:00:97`. H4 and H5 followed H3, where that MAC had been a device; whether that is the cause was not tested. |
+
+Also observed:
+
+- `has_unknown_switch` was already true on this controller before the probe started, so it says nothing in this run.
+- `server.log` at each adoption of the virtual switch: one "Wired Client '...' connected, but no port provided" per client, and "PoE port validation failed ... UPLINK_NOT_SUPPLYING_POWER" for the virtual switch on the switch's port.
+- Undo: after a forget with the devices connected, the device, client and known-client lists are empty at once; the topology API keeps the device vertices in state 8, without edges or clients, for 2 to 2.5 minutes.
+- **A limit of the probe:** it keeps no adoption key across a restart, so a restarted probe is rejected ("used default key in PENDING / INFORM_ERROR state, reject it!"). H2 as written (restart with another flag, nothing forgotten) hit that. It was redone after a fresh H1 baseline by sending the adopt command again for the three devices, which the controller accepted in 14 s ("re-adopted after a reset, authkey replaced").
+- Stop conditions: no MAC outside `02:ab:78:*` in any probe log; no 4xx/5xx after adoption other than the H2 rejection.
+
+What this shows, for synthetic devices on 11.1.61 with a synthetic gateway:
+
+- **A further switch persona is drawn between the switch port and its clients**, and the edge needs no `lldp_table` row on the switch persona. The virtual switch's own report is enough.
+- **An edge to a port the switch persona flags as an uplink must not be made.** In both variants that did it the switch persona lost its uplink to the gateway, and in one the damage outlived the variant. The service refused a named uplink port already; it now also never names an uplink-flagged member of an aggregate.
+- **A MAC the switch persona lists beside the virtual switch is drawn below the virtual switch**, not on the switch port, and stays there. So whatever the switch persona still lists on that port ends up below the persona in the controller.
+- **Once the controller has an edge to one port, naming another member does not move it.**
+- **The host's own MAC can be the node**: declared as a second interface (as for issues #1 and #3) or as the persona's identity, its client record goes.
+- **The controller keeps a `hostname` sent in a `mac_table` row** when nothing else names the client.
+
+**Not shown:** anything with a real UniFi gateway, which also sees every guest; the web page; real MAC tables with VLANs and ageing; more than 10 minutes; why the depths do not change; why H4 and H5 drew no edge for the host; `vswitch-shared-port` from a fresh adoption.
+

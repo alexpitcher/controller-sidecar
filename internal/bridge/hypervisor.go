@@ -141,7 +141,7 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 			return
 		}
 		var up []int
-		seen := false
+		seen, uplinks := false, 0
 		for _, m := range agg.Members {
 			e, ok := idxOf[m]
 			if !ok {
@@ -150,7 +150,14 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 			r := rowOf(rows, e.Idx)
 			if u, s := r["up"].(bool); s {
 				seen = true
-				if u {
+				// A member flagged as an uplink is never named: on an isolated
+				// controller an edge to such a port took the switch persona's own
+				// uplink away from the gateway (docs/11, 2026-12-11).
+				if upl, _ := r["is_uplink"].(bool); upl {
+					if u {
+						uplinks++
+					}
+				} else if u {
 					up = append(up, e.Idx)
 				}
 			}
@@ -162,6 +169,9 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 		st.known = true
 		if len(up) == 0 {
 			d.member, status = 0, "not attached: no member port of the aggregate is up"
+			if uplinks > 0 {
+				status = "not attached: the aggregate's member ports are flagged as uplinks of the switch persona, and an edge to an uplink port is not made (docs/36); list only the ports that face the gateway in personas.switch.uplink_ports"
+			}
 			return
 		}
 		// The switch does not say which member carries the traffic (with an
@@ -185,12 +195,6 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 	st.port, _ = row["port_idx"].(int)
 	st.clients, st.speed, st.duplex = clients, row["speed"], row["full_duplex"]
 	status = fmt.Sprintf("attached to switch persona port %d with %d address(es) below", st.port, len(clients))
-	if upl, _ := row["is_uplink"].(bool); upl {
-		// An aggregate whose members are flagged as uplinks: an uplink row
-		// carries no MAC table, so the edge rests on the persona's own report.
-		status += " (that port is flagged as an uplink: the switch persona lists nothing on it)"
-		return
-	}
 	// The row needs a VLAN; the persona has none of its own. The lowest one
 	// learned there is used. Unverified.
 	self := map[string]any{"mac": d.MAC, "static": false, "vlan": clients[0]["vlan"]}

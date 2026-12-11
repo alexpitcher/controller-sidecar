@@ -1,6 +1,6 @@
 # A hypervisor and its guests in the topology (issue #5)
 
-Status: **a first version is built, off by default, and has run only against the fake controller in the tests.** The maintainer answered the proposal on 2026-12-10: lab-test the design, then build the first version with a port named in the configuration and no Proxmox credential; no Proxmox source for now (D-130). The design was seen working once with synthetic devices on an isolated controller (docs/11, 2026-12-08, `R-PVE-1`), with a probe that was never committed. Nothing here has been seen with a real hypervisor, a real switch, a real UniFi gateway, or in the controller's web page. The lab request is with the lab tester and has not been run (section 7).
+Status: **a first version is built, off by default and refused in `mode: production`. The design has been run with synthetic devices on an isolated controller (docs/11, 2026-12-11): a further switch persona is drawn between the switch port and its clients.** The service itself has run only against the fake controller in the tests. Not seen: a real hypervisor, a real switch, a real UniFi gateway upstream, the controller's web page. The maintainer's decisions are D-130. Section 7 holds the lab result and what it changed.
 
 ## What is seen, what is wanted
 
@@ -265,10 +265,12 @@ Each entry adds a third kind of persona beside the switch and the access point. 
 |---|---|---|
 | Where the MACs come from | The switch's MAC table, entries on that port | `Aggregates` of the neutral model: entries learned on the aggregate, which are in no port's table |
 | Checked at start | The port exists and is not an uplink of the switch persona | Nothing: a name that is no port is taken as an aggregate, and the log says while running whether the switch reports one of that name |
-| The edge names | That port | One member: the lowest-numbered member that is up, kept for as long as it stays up. The switch does not say which member carries the traffic |
-| The switch persona's row | Holds the hypervisor persona only | The named member holds the hypervisor persona, beside anything learned on the member itself. A member flagged as an uplink is not touched, and the edge then rests on the hypervisor persona's report alone |
+| The edge names | That port | One member: the lowest-numbered member that is up and not flagged as an uplink, kept for as long as it stays up. The switch does not say which member carries the traffic. In the lab the controller did not move an edge it already had when another member was named |
+| The switch persona's row | Holds the hypervisor persona only | The named member holds the hypervisor persona, beside anything learned on the member itself (which the controller then also draws below the persona: lab, 2026-12-11). A member flagged as an uplink is never named: with every member flagged, the persona shows nothing and the log says why |
 
-Never name the port or aggregate that faces the gateway: everything learned behind it would be shown below the persona. A port flagged as an uplink is refused; an aggregate cannot be checked that way.
+Never name the port or aggregate that faces the gateway: everything learned behind it would be shown below the persona. A port flagged as an uplink is refused at start, and a member flagged as an uplink is never named: in the lab an edge to an uplink-flagged port took the switch persona's own uplink away from the gateway, once with damage that only a fresh adoption cleared.
+
+**The home network is therefore not served as it is configured today:** its hypervisor is on an aggregate whose members are flagged as uplinks. The flags come from the switch persona's configuration; `personas.switch.uplink_ports` lists the ports that face the gateway, and only those are then flagged. Whether the home install can list only its real uplink there, and what else depends on those flags (the write path never writes an uplink), has not been looked at.
 
 **Guests that come and go** (the switch forgets a quiet guest, the controller keeps it longer):
 
@@ -311,18 +313,35 @@ To undo: remove the block and the flag, restart, and forget that device in UniFi
 
 **Unverified: everything about a controller.** Tested against the fake controller only (`cmd/controller-sidecar/lab_hypervisor_test.go`, `internal/bridge/hypervisor_test.go`): what the personas send. Not observed on any controller:
 
-- that the edge appears without an `lldp_table` row on the switch persona (`vswitch-no-upstream-lldp` is this version's shape), and to a member flagged as an uplink;
+- the service's own payload: the lab run used `cmd/topoprobe`, which sends the same shape (the edge without an `lldp_table` row on the switch persona was seen there);
 - that clients stay below the persona against a real gateway's claim;
 - the persona's name (it sends the configured name as its hostname), its documentation address, and `USL48B` with this service's payload;
 - the VLAN of the switch persona's row for the hypervisor persona, which is the lowest VLAN learned there because the row needs one;
 - the AOS-CX aggregate read on a real switch;
 - anything in the web page.
 
-## 7. Lab request
+## 7. The lab run and what it changed
 
-Filed as `agent-inbox/open/2026-12-10-hypervisor-topology-probe.md`, released to the lab tester on 2026-12-10 (build from `next` at `05bfe0d` or later); not yet run. It uses `cmd/topoprobe` with synthetic devices only and contacts no switch, access point, hypervisor or vendor cloud.
+Run on 2026-12-10 and 11 by the lab tester on an isolated UniFi Network 11.1.61 with `cmd/topoprobe` (`next` at `2855215`), synthetic devices only; the full table is in `docs/11-evidence-log.md` (2026-12-11), the request in `agent-inbox/closed/2026-12-10-hypervisor-topology-probe.md`. The web page was not observed.
 
-The runs, ordered so the first ones answer the most:
+| Question | Answer from the lab | Consequence |
+|---|---|---|
+| Does a port with several MACs get a node by itself (question 1)? | No: four clients on the port, nothing between | A persona is needed |
+| Does the design draw? | Yes: edge from the switch port to the persona, clients below it, no client left on the switch port, no alarm | The first version's approach stands |
+| Does the edge need an `lldp_table` row on the switch persona? | No | The service sends none, and no opt-in for a synthetic row is needed |
+| A hypervisor on an aggregate, members not flagged | Draws like a port | Built as is |
+| An edge to a port flagged as an uplink | The switch persona loses its own uplink to the gateway; once with lasting damage | **Changed after the run:** an uplink-flagged member is never named. The home network needs its flags looked at first |
+| The edge moves to another member | The controller keeps the port it had | Staying on a member while it is up is right; after a move the controller may show the old port |
+| A MAC listed on the switch port beside the persona | Drawn below the persona, and it stays | What the switch persona leaves on that port ends up below the persona anyway |
+| The guests also listed upstream, 10 minutes | Nothing moves | As reported before, now for 10 minutes; still with a synthetic gateway only |
+| The host's MAC as a second interface of the persona, or as its identity | Its client record goes; the persona is the hypervisor | A `host_mac` option is possible. Not built: it is the maintainer's decision |
+| A hostname in a `mac_table` row | Kept by the controller | A later hypervisor source could name guests; unknown with a real gateway that names clients itself |
+| More MACs on one port of the persona | The controller kept the ports it had learned (run after a normal baseline) | Sharing the last port is not confirmed |
+| `sw_depth` one more below the persona | No: 1 everywhere | Unexplained; the edges are right |
+
+Open after the run: why the host's MAC had no topology edge in the 50-guest and 5-port runs, which followed the run where it had been a device.
+
+The runs were:
 
 | Run | What it settles |
 |---|---|

@@ -207,20 +207,30 @@ func TestHypervisorOnAnAggregate(t *testing.T) {
 		t.Fatalf("the edge stays on a member that is still up: %q", got)
 	}
 
-	// Members flagged as uplinks (the home switch): the uplink rows are not
-	// touched, and the persona still reports its edge and its clients.
+	// A member flagged as an uplink is never named (lab, 2026-12-11: such an
+	// edge took the switch persona's own uplink away from the gateway). With
+	// one member flagged the other is used; with both, nothing is claimed.
+	rows = swRows(snap)
+	rowOf(rows, 26)["is_uplink"] = true
+	delete(rowOf(rows, 26), "mac_table")
+	if got := edge(rows, snap); got != "Port 25" {
+		t.Fatalf("the member that is not an uplink: %q", got)
+	}
+	var said string
+	link.OnChange = func(s string) { said = s }
 	rows = swRows(snap)
 	for _, i := range []int{25, 26} {
 		r := rowOf(rows, i)
 		r["is_uplink"] = true
 		delete(r, "mac_table")
 	}
-	if got := edge(rows, snap); got != "Port 26" {
-		t.Fatalf("edge to an uplink-flagged member: %q", got)
+	if got := edge(rows, snap); got != "" || total(h.Telemetry(time.Time{}).Ports) != 0 || !strings.Contains(said, "uplink_ports") {
+		t.Fatalf("no edge to an uplink port (edge %q, status %q)", got, said)
 	}
 	if _, has := rowOf(rows, 26)["mac_table"]; has {
 		t.Fatal("an uplink row never gains a MAC table")
 	}
+	link.OnChange = nil
 
 	// What is not known is not shown.
 	for name, mut := range map[string]func(s *model.SwitchSnapshot, rows []map[string]any){
