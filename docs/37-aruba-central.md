@@ -137,7 +137,7 @@ HPE's data sheet for the 630 series (not fetched on the day: HPE's site refuses 
 
 ## Writes
 
-**Built for new Central only, for one named access point, and unverified.** The maintainer allowed writes on 2026-12-11; the repository's rules still bound them (AGENTS.md "Write access"), and the lab owner's terms are: one named AP's radio settings and LED, put back afterwards; Wi-Fi networks only with the test prefix, created and removed by the project; never an existing network, never anything at group, site or global scope.
+**Built for new Central only, for one named access point, and unverified. No write request has been sent to Central, and none is planned until an access point that serves nobody is online** (the lab's two free access points have been down since 7 December). The maintainer allowed writes on 2026-12-11; the repository's rules still bound them (AGENTS.md "Write access"), and the lab owner's terms are: one named AP's radio settings and LED, put back afterwards; Wi-Fi networks only with the test prefix, created and removed by the project; never an existing network, never anything at group, site or global scope.
 
 ### How Central scopes configuration, and what that means
 
@@ -148,7 +148,7 @@ So in new Central a per-device override exists and is expressed as a local profi
 | Capability | New Central | Classic Central |
 |---|---|---|
 | LED | `ap-system` profile, field `led` (boolean), local at the device scope: `POST /network-config/v1alpha1/ap-system/{name}?object-type=LOCAL&scope-id=<device>&device-function=CAMPUS_AP`; removed with `DELETE` and the same query. **Built.** | The LED setting is part of the group (or swarm) configuration: **group only, refused.** The per-device `blink_led_on`/`blink_led_off` action exists but is an action, not a setting, and is not built. |
-| Radio channel and power | `radios` profile, `device[]` entries of `radio-type` (`RADIO_2DOT4G`, `RADIO_5G`, `RADIO_6G`), `channel-for-...` (`CHAN_36`), `power`: a static channel and power, local at the device scope. **Built** (channel and power). | `POST /configuration/v2/ap_settings/{serial}` has `achannel`, `atxpower`, `gchannel`, `gtxpower` per AP. Per device, but **not built** in this pass: the documented GET does not return those four fields, so a value could not be read back or restored. |
+| Radio channel and power | `radios` profile, `device[]` entries of `radio-type` (`RADIO_2DOT4G`, `RADIO_5G`, `RADIO_6G`), `channel-for-...` (`CHAN_36`), `power`: a static channel and power, local at the device scope. **Built**: channel on 2.4 and 5 GHz, power on all three. A static 6 GHz channel is refused (Central's values for it carry a width, `CHAN_37_6GHZ_20MHz`). Disabling a radio is refused: it can raise an alert that reaches people. | `POST /configuration/v2/ap_settings/{serial}` has `achannel`, `atxpower`, `gchannel`, `gtxpower` per AP. Per device, but **not built** in this pass: the documented GET does not return those four fields, so a value could not be read back or restored. |
 | Radio channel width | Only as `max-channel-bandwidth`/`min-channel-bandwidth` inside the radio profile's ARM settings, not as a static per-radio value: **refused** (`ErrUnsupported`). | Not in the per-AP settings: **group only, refused.** |
 | Wi-Fi network | `wlan-ssids` profile (`essid`, `opmode`, `rf-band`, `vlan-...`, `forward-mode`, `enable`), local at the device scope. **Built** for networks whose name has the project's test prefix and which the service created. | `/configuration/full_wlan/{group or swarm guid or serial of a 10.x AP}/{name}`: documented as accepting an AP's serial number. **Not built.** |
 
@@ -158,6 +158,41 @@ What a Central write path refuses, and always will:
 - Any library (shared) profile and any profile at a scope other than the one device. A library profile is the equivalent of an organisation template.
 - Firmware, reboot, factory reset, the device's group or site assignment, its uplink, anything on a switch.
 - Anything that needs a setting which exists only at group level (Classic LED, channel width in both generations).
+
+### How a write is made, and what guards it
+
+- **Two client objects.** A reader's client has no write ability and cannot be given any: its transport admits GET and the one token request (`TestOnlyTheTokenRequestMayBePosted`). The writers are built on a second client that carries a `WriteScope`: one device's scope id and the name prefixes. That client's transport admits, besides the above, only `POST` and `DELETE` of `/network-config/v1alpha1/{radios|ap-system|wlan-ssids}/{name}` with exactly `object-type=LOCAL`, that `scope-id` and `device-function=CAMPUS_AP`, and a name with the project's prefix (`TestWritesOutsideTheScopeAreRefusedBeforeAnythingIsSent`).
+- **Configuration alone cannot turn a reader into a writer.** The writers need `settings.write_serial`, equal to `settings.serial`. An entry for an access point that is only to be read does not have it, and `ap-write`/`wlan-write` refuse it before asking Central anything. The scope id is read from Central's inventory and must be the one row of an access point with that serial number.
+- **A change is a `POST`; a change to a profile that exists is a `DELETE` then a `POST`; a restore is a `DELETE` (and a `POST` of the saved body when there was one).** No `PUT` or `PATCH` is ever sent, so nothing that exists under another name can be modified.
+- The guard (`internal/writeguard`) does the rest as for every vendor: dry run, audit record before the write, backup, read-back, revert.
+
+Commands (the same as for a Mist access point, with `-type central-ap`):
+
+```sh
+controller-sidecar ap-write   -config f -ack-write-access -type central-ap -set led=off            # dry run: prints PLAN lines
+controller-sidecar ap-write   -config f -ack-write-access -type central-ap -set radio=5:channel=44
+controller-sidecar wlan-write -config f -ack-write-access -type central-ap -ssid hpen-test-x -action create -vlan 3900 -band 5
+# with -apply -revert-after 2m: writes, verifies by read-back, holds, puts back, prints "PUT BACK, read back: ..."
+```
+
+A dry run prints one `PLAN:` line per request it would send, for example:
+
+```
+PLAN: POST /network-config/v1alpha1/ap-system/sidecar-led?device-function=CAMPUS_AP&object-type=LOCAL&scope-id=<the device's scope id> | object: the access point's own (device-scope) ap-system profile "sidecar-led" | before: no device-scope LED profile of this project (the access point's LED is whatever it inherits) | after: {"led": false} | put back: DELETE the same path and query; read back that it is gone
+```
+
+### The write test, when a free access point is online (held; not sent to the lab)
+
+Target: an access point that serves nobody and carries no network (the lab's AP-615 pair), never one that serves people. Before anything: someone reads, in the Central web interface, whether an alert on that site e-mails or messages anyone, and which; nothing below takes a radio down, reboots the AP or takes it offline, but a channel change above a threshold is an alert type the lab has enabled.
+
+1. `probe-ap` of the target: it is online, its radios are up, it carries no network.
+2. **A complete non-applying pass**: each of the three commands above without `-apply`. Expected: `DRY RUN`, the `PLAN:` lines, no request other than GET and the token request. The lines go to the lab coordinator with the AP's name, serial and site.
+3. LED: `-set led=off -apply -revert-after 2m`. Write: `POST .../ap-system/sidecar-led` body `{"name":"sidecar-led","led":false}`. Put back: `DELETE` the same path and query. Expected: `APPLIED and verified by read-back`, the AP's LED goes dark within a few minutes (someone looks), then `PUT BACK, read back: ... now: no device-scope LED profile of this project`, and the LED comes back. Between the two, read the AP's effective configuration in the web interface: does it still have its time zone and other system settings (the open question of how a second profile combines with the inherited one).
+4. Radio: `-set radio=24:power=9 -apply -revert-after 2m` (power first: it disconnects nobody on an AP with no clients). Write: `POST .../radios/sidecar-radio` body `{"name":"sidecar-radio","device":[{"radio-type":"RADIO_2DOT4G","power":"9"}]}`. Put back: `DELETE`. Then `-set radio=5:channel=44` the same way: body `{"name":"sidecar-radio","device":[{"radio-type":"RADIO_5G","channel-for-5GHz":"CHAN_44"}]}`. Expected: `probe-ap` during the hold shows the new power or channel; after the put-back the earlier one.
+5. Network: `wlan-write ... -ssid hpen-test-central -action create -vlan 3900 -band 5 -apply -revert-after 2m`. Write: `POST .../wlan-ssids/hpen-test-central` with a hidden, open network on VLAN 3900, 5 GHz, bridge mode. Put back: `DELETE`. Expected: `probe-ap` during the hold shows one network; none after.
+6. Afterwards: the audit logs, and one line that the AP's device scope holds no profile named `sidecar-...` or `hpen-test-...` (the web interface, or `probe-ap` plus the three dry runs showing "before: no ...").
+
+Stop: any `FAILED`, any `REVERT FAILED` (then remove the named profile by hand in the web interface at the AP's own scope; the name is in the PLAN line), HTTP 400 on the first write (Central does not accept the profile at device scope: that is the finding, nothing changed), any alert raised, the AP going offline.
 
 ### AOS-10 access points
 
@@ -187,6 +222,7 @@ sources:
         api: "new"                # or "classic"
         client_id: "..."
         serial: "..."             # the AP's (or switch's) serial number
+        # write_serial: "..."     # only for an access point that may be written (new Central): the same serial again
         # new only, for a GreenLake-platform credential:
         # glp_workspace_id: "..."
         # classic only:

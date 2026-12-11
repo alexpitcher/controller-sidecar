@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
 
@@ -30,6 +31,7 @@ func wlanWriteMain(args []string, out io.Writer) error {
 	band := fs.String("band", "5", "create: 24 | 5 | 6")
 	apply := fs.Bool("apply", false, "actually write (default: dry run)")
 	revertAfter := fs.Duration("revert-after", 0, "after a verified write, wait then restore (create: delete the test SSID)")
+	typ := fs.String("type", "", "a registered access point connector with writers (its sources.devices entry); empty: the built-in Mist AP")
 	audit := fs.String("audit-log", "wlan-write-audit.jsonl", "append-only audit log (0600)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -58,14 +60,13 @@ func wlanWriteMain(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	s := cfg.Sources.Mist
-	if !s.Enabled {
-		return errors.New("sources.mist.enabled is false")
-	}
 	ctx := context.Background()
-	aw, err := apWritersFor(ctx, cfg, "wlan")
+	aw, err := apWritersOf(ctx, cfg, *typ, "wlan")
 	if err != nil {
 		return err
+	}
+	if aw.WLAN == nil {
+		return fmt.Errorf("the %s connector cannot write Wi-Fi networks", *typ)
 	}
 	w := &writeguard.WLANWriter{T: aw.WLAN, APDeviceID: aw.DeviceID, Audit: *audit}
 	res := w.Do(ctx, op, !*apply)
@@ -76,6 +77,13 @@ func wlanWriteMain(args []string, out io.Writer) error {
 		return res.Err
 	case res.DryRun:
 		fmt.Fprintln(out, "DRY RUN: nothing was written. Add -apply to write. Changing a live SSID drops its Wi-Fi clients.")
+		if p, ok := aw.WLAN.(interface {
+			PlanCreateWLAN(connector.WLANSpec) ([]string, error)
+		}); ok && op.Action == "create" {
+			// the spec the guard builds for a test network: hidden, open, one band, a test VLAN, this AP
+			lines, err := p.PlanCreateWLAN(connector.WLANSpec{SSID: op.SSID, Hidden: true, Bands: []string{op.Band}, VLAN: op.VLAN, APID: aw.DeviceID})
+			printPlan(out, lines, err)
+		}
 		return nil
 	}
 	fmt.Fprintf(out, "APPLIED and verified by read-back=%v\n", res.Verified)
@@ -88,6 +96,9 @@ func wlanWriteMain(args []string, out io.Writer) error {
 			return rv.Err
 		}
 		fmt.Fprintf(out, "restored (verified=%v)\n", rv.Reverted)
+		if _, found, err := aw.WLAN.FindWLAN(context.Background(), op.SSID); err == nil && op.Action == "create" {
+			fmt.Fprintf(out, "PUT BACK, read back: the test network exists now: %v (it did not before the write)\n", found)
+		}
 	}
 	return nil
 }
