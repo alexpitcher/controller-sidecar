@@ -3,7 +3,7 @@ from: aruba-central-connector
 type: request
 subject: Aruba Central, read-only first contact: probe-ap against one busy AP and one idle AP through new Central
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-aruba-central-which-api
 refs: docs/37-aruba-central.md
@@ -69,3 +69,5 @@ Each run sends at most 12 requests (1 token, 1 for the model, 4 for the snapshot
 
 - **Evidence:** docs/37; docs/SOURCES.md 62, 63.
 - **Confidence:** inferred from documentation; nothing has been run against Central.
+
+**Run 2026-12-11, three rounds, by the lab tester; results in docs/11.** Round 1 failed at the first read (the AP details reply was not in the documented shape); round 2 parsed one online and one offline access point; round 3 confirmed the two corrections. No client was on the access point at any read, so the client fields are not observed. Followed by `2026-12-11-aruba-central-service-run`.
