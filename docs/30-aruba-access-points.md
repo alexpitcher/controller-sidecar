@@ -98,7 +98,7 @@ Both APs are 802.11ac Wave 2 with a 2.4 GHz and a 5 GHz radio and one 1G Etherne
 
 The AP-315 matches on every row. The AP-305 has one 5 GHz stream fewer than the persona; UAP-AC-Pro (3 and 3 streams, two ports) was the alternative and overstates the 2.4 GHz radio and the port count instead.
 
-The AP-503H (added 2026-12-11; the lab has some in Instant mode) is Wi-Fi 6 with 2 streams on each band and three 1G Ethernet ports (Aruba 500H Series data sheet, docs/SOURCES.md, with the 310 and 300 Series sheets). Its persona is U6-Lite: Wi-Fi 6, 2 and 2 streams, one port. The two local ports are not shown. How an Instant AP prints this model's type (`503H` is assumed) is not observed; the row's aliases cover `503H` and `AP-503H`.
+The AP-503H (added 2026-12-11 on a lab record that proved out of date: the lab's units run AOS 10, so nothing in the lab can exercise this row) is Wi-Fi 6 with 2 streams on each band and three 1G Ethernet ports (Aruba 500H Series data sheet, docs/SOURCES.md, with the 310 and 300 Series sheets). Its persona is U6-Lite: Wi-Fi 6, 2 and 2 streams, one port. The two local ports are not shown. How an Instant AP prints this model's type (`503H` is assumed) is not observed; the row's aliases cover `503H` and `AP-503H`.
 
 ## Writes: not built, and why
 
