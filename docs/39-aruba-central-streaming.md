@@ -1,0 +1,79 @@
+# Aruba Central streaming: research and plan
+
+**Status: research from HPE's public documentation, read on 2026-12-11. Nothing here is built yet and no streaming connection has been opened to Central by this project.** Sources are entries 77 to 79 of [SOURCES.md](SOURCES.md). The REST side is [docs/37](37-aruba-central.md).
+
+Why: the maintainer's direction of 2026-12-11 (`agent-inbox/open/2026-12-11-maintainer-central-streaming.md`): Central's streaming API is to be the primary source of telemetry, not REST polling. The REST runs showed why (docs/11): Central refuses a path that is read at short intervals, so REST can be read only about every 30 minutes, and its client list has no counters, rates or signal.
+
+## What HPE documents (new Central)
+
+- **Transport.** A WebSocket over TLS to the account's API host: `wss://<host>/network-monitoring/v1alpha1/ap-events` (access points), `wss://<host>/network-monitoring/v1/clients-events` (clients), `wss://<host>/network-monitoring/v1/switch-events` (switches). The connection management guide gives another base, `/network-services/v1alpha1/<endpoint>`, for the audit trail; the three monitoring pages each give the path above. **Which paths a cluster serves is to be found out.**
+- **Authentication.** The same OAuth access token as REST, in the `Authorization: Bearer` header of the upgrade request. No separate key (that is Classic Central). The token lasts 2 hours; "When a token expires, the WebSocket connection will be closed"; the client gets a new token and connects again.
+- **Entitlement.** "Streaming APIs are available only for devices with an Advance Tier Central Subscription." No configuration in the web interface is needed.
+- **Filtering.** `?event-types=<type>,<type>` at connect; an unknown type is answered 400. There is **no documented filter by device or site**: a connection carries the whole account's events of those types, and the connector must discard everything that is not its configured device at once.
+- **Subscriber id, and why it matters.** Each connection has a subscriber id. Connections that share one get the events **shared out between them at random** ("Load Balance Mode"), and with no `Subscriber-Id` header a default id is used. Streams "are managed by Central Customer ID, not individual client credentials". So a connection without its own id would **take a random share of the events of any other tool streaming on the account's default id, and lose the rest of its own.** A unique `Subscriber-Id` (a UUIDv4) gives "Mirror Mode": every event, independently. The connector must always send its own, generated once and kept in the state directory.
+- **Reconnection.** The client's job. After an unexpected disconnect Central queues events for **15 minutes** and sends them on reconnect; after that they are lost.
+- **Encoding.** Every message is a CloudEvent in protobuf (`cloudevents.v1.CloudEvent`: `id`, `source`, `specversion`, `type`, `time`, and the data as `binary_data`, `text_data` or `proto_data`, a `google.protobuf.Any`). The data is a second protobuf message, per event. Clients and switches wrap theirs in one message with a `oneof` (`StreamClientMessage`, `StreamSwitchMessage`); the access point page defines no wrapper, so the CloudEvent `type` says which message the data is. **Which of the three data fields Central uses, and whether access point events have an undocumented wrapper, is not documented.**
+- **Limits.** None is documented for streaming: no connection count, no rate, no keep-alive interval. (None was documented for the REST refusal either.)
+- **Cadence.** Not documented: how often a stats event is sent per radio, port or client is to be measured.
+
+## What the stream carries, against the neutral model
+
+Field names are HPE's `.proto` definitions, as published on the three pages.
+
+### Access point (`ap-events`)
+
+| Model field | Event (CloudEvent type suffix) and field | REST had it? |
+|---|---|---|
+| Name, address, model, connected, uptime | `aps.state.device` `APInfo`: `device_name`, `ip_v4`, `model`, `status` (bool), `uptime` (no unit documented) | yes |
+| CPU, memory | `aps.stats.device` `APSystemStat`: `cpu_utilization`, `memory_utilization` | yes |
+| Radio band, channel, width, power | `aps.state.radio` `RadioInfo`: `band` (enum), `primary_chan`, `bandwidth` (enum 20/40/80/160/320), `transmit_power`, `status`, `radio_mac_address`, `radio_number` | yes |
+| Radio noise floor, utilisation (all, tx, rx, non-Wi-Fi) | `aps.stats.radio` `RadioStat`: `noise_floor`, `total_utilization`, `tx_utilization`, `rx_utilization`, `non_wifi_interference` | yes |
+| **Radio byte counters** | `RadioStat`: `tx_bytes`, `rx_bytes` | **no** |
+| Networks and BSSIDs | `aps.state.wlan` `WlanInfo`: `essid`, `wlan_band`, `status`; `aps.state.virtual_access_point` `VapInfo`: `bssid`, `essid`, `radio_mac_address` | yes |
+| Per-BSSID byte counters | `aps.stats.virtual_access_point` `VapStat`: `tx_bytes`, `rx_bytes` | no (the model has no field for them yet) |
+| Wired port link, speed, duplex | `aps.state.port` `PortInfo`: `port_name`, `operate_state`, `speed` (enum of maximum speed), `duplex` | yes |
+| Wired port counters | `aps.stats.port` `PortStat` | no (no model field) |
+
+State events carry an `operation` (ADD, UPDATE, DELETE) and a `timestamp`; stats events a `timestamp`. Every event names its access point by `serial_number`.
+
+### Clients (`clients-events`)
+
+HPE: this stream is "raw, unprocessed": it lacks "de-duplication of clients observed on multiple devices, and age-out for disconnected clients". Both are the connector's job.
+
+| Model field | Event and field | REST had it? |
+|---|---|---|
+| MAC, network, band, channel, VLAN, connected since | `clients.state` `ClientState`: `client_details.mac_address`, `.status` (CONNECTING, CONNECTED, DISCONNECTED, FAILED, BLOCKED), `.connected_device_serial`, `.vlan_id`, `.connected_since`, `.last_seen`; `wlan_name`, `wireless_band` ("5 GHz"), `wireless_channel` ("36 (80 MHz)"), `phy_type`, `radio_mac_address` ("radio/VAP MAC") | yes |
+| SNR | `ClientState.snr`, `ClientStats.snr` | yes |
+| **Byte counters, frames, retries** | `clients.stats` `ClientStats`: `tx_bytes`, `rx_bytes`, `tx_data_frames`, `rx_data_frames`, `tx_retry_frames`, `rx_retry_frames` | **no** |
+| Host name, address (only when the operator opts in) | `client_details.host_name`, `.ipv4` | yes |
+| **Not in the stream** | Signal in dBm; data rates with a direction (`speed` is one number); a BSSID stated as such (`radio_mac_address` is documented as "radio/VAP MAC": which, is to be observed) | |
+
+### Switch (`switch-events`)
+
+`Switch` (name, MAC, model, status, uptime in milliseconds), `Interface` (name, admin and link state, speed as an enum, duplex, type, VLAN mode, native and allowed VLANs, PoE support), `Lldp` (port, neighbour name and port; **no chassis id**), `DeviceStats` (CPU, memory, PoE available and used), and `InterfaceStats` with what REST lacked entirely: **byte, packet, error and discard counters per port** and port power. The lab's workspace has no switch on record, so this cannot be tried there.
+
+## Design
+
+1. **Streaming is the source of telemetry; REST is the frame around it.** At start one REST read (as today: details, radios, BSSIDs, clients) gives a complete snapshot; the stream then updates it. REST is read again only to reconcile, at the 30 minute default, and nothing about writes changes.
+2. **One connection per endpoint per account**, shared by the readers of that account, each with the connector's own `Subscriber-Id` from the state directory. `event-types` asks only for the types that are used.
+3. **Filter first.** The serial number is read from the event before anything else; an event for another device is counted and dropped without being decoded further, stored or logged. Client events are kept only when `connected_device_serial` is the configured access point (and remembered by MAC only long enough to see the client move away).
+4. **State model.** Per device: the last state per radio, port, WLAN and BSSID, and the last stats, each with its event time. An event older than what is held for the same object is dropped (out of order); an identical one is a duplicate. DELETE removes. Clients: CONNECTED on this device adds or updates; DISCONNECTED, FAILED or BLOCKED, or CONNECTED on **another** device (roaming), removes; a client not heard of for an age-out period is removed, with the period set from the measured cadence (not known yet). Caches are bounded: a fixed maximum of clients per device, oldest out.
+5. **A quiet stream is not a disconnected device.** The device is reported as not connected only when Central says so (`APInfo.status`, or the REST reconciliation). Silence makes the data older, and the snapshot's age says so; whether silence should mark data stale depends on the cadence, to be measured.
+6. **Connection lifecycle.** A new token before the old one ends, then a reconnect; reconnect with backoff (1 s doubling to 5 minutes, with jitter) on any drop; ping/pong answered; a clean close frame at stop. A refusal of the upgrade with 429 or 503 enters the same persistent hold as REST (docs/37), which then also stops REST. A 401/403 on the upgrade is not retried quickly (a missing entitlement would look like this).
+7. **Nothing invented.** A field the stream does not carry stays unavailable. Counters are passed through as Central sends them.
+8. **No secrets or client data in Git.** Fixtures are synthetic. A probe (`probe-ap -stream <duration>`) prints counts per event type, intervals between events, and which fields were present: no values.
+
+## Dependencies
+
+None is added. The project has three direct dependencies and this work does not need a fourth:
+
+- **WebSocket:** a client for exactly what is needed (RFC 6455: the upgrade over TLS with extra headers, masked client frames, binary and continuation frames, ping, pong, close) is a few hundred lines on the standard library, and is written in `internal/central`. The alternatives would have been `github.com/coder/websocket` (ISC) or `github.com/gorilla/websocket` (BSD-2-Clause); both licences would be acceptable.
+- **Protobuf:** the messages are read with a small wire-format reader (varint, 64-bit, length-delimited, 32-bit) and a table of field numbers taken from HPE's published `.proto` text, each cited. No generated code, no `protoc`, and HPE's `.proto` files are not copied into the repository (they are published without a licence statement); `google.golang.org/protobuf` (BSD-3-Clause) would have been the alternative.
+
+## What is not known, and only a permitted live run can say
+
+Whether the lab's cluster serves these endpoints at all; whether the devices have the Advanced subscription; which data field of the CloudEvent is used and whether access point events are wrapped; the cadence of every event type; what `uptime` and `radio_mac_address` mean; whether a streaming connection counts against the limit that refused REST; whether Central pings. The lab's rule stands: nothing is opened to Central without its word.
+
+## Classic Central
+
+Classic Central's streaming is a different protocol (its own WebSocket key, topics enabled in the API Gateway, its own protobuf messages) and is not part of this work. The lab declined a Classic token; Classic stays REST-only and unverified.
