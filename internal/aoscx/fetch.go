@@ -15,7 +15,8 @@ import (
 // FetchSwitch polls the switch once and normalizes it onto layout.
 //
 // Requests per poll: 1 collection GET (interfaces, depth=2) plus 1 GET per
-// access port for PoE (docs/04 warns GETs cost the switch CPU; keep
+// access port for PoE, plus 1 GET of the chassis' PoE power while no port is
+// powering anything (docs/04 warns GETs cost the switch CPU; keep
 // polling.aoscx_seconds >= 20). The PoE sub-resource path
 // /system/interfaces/<name>/poe_interface is documented; whether a
 // wildcard (%2A) works for it is unverified, so it is not used.
@@ -61,10 +62,34 @@ func (s *Session) FetchSwitch(ctx context.Context, layout []PortSpec, source str
 			partial = append(partial, spec.NativeID+": "+err.Error())
 		}
 	}
+	// A switch without PoE hardware can still answer the per-port read, with a
+	// port that is forever "searching" (reported from a virtual AOS-CX switch
+	// by the lab tester, 2026-12-11; its replies have not been read by the
+	// project, see agent-inbox). What tells it from a PoE switch with nothing plugged in is
+	// the chassis: it has no PoE power to give. Only then, and only while no
+	// port shows power at work, is PoE left out: unavailable, not "searching".
+	noPoE := false
+	if len(raw.PoE) > 0 && !anyPowering(raw.PoE) {
+		if _, err := s.FetchPoEBudget(ctx); errors.Is(err, ErrNoPoEBudget) {
+			raw.PoE, noPoE = map[string]PoEInterface{}, true
+		} else if ctx.Err() != nil {
+			return Result{}, ctx.Err()
+		}
+	}
 	res := Normalize(raw, layout, source, "live AOS-CX REST "+s.version, now)
 	res.PartialErrors = partial
 	res.Layout = report
+	res.NoPoE = noPoE
 	return res, nil
+}
+
+func anyPowering(poe map[string]PoEInterface) bool {
+	for _, p := range poe {
+		if p.powering() {
+			return true
+		}
+	}
+	return false
 }
 
 // FetchInterfaces reads every interface in one GET (depth=2), keyed by its

@@ -28,6 +28,9 @@ type liveSwitch struct {
 	srv *httptest.Server
 	mu  sync.Mutex
 	log []string
+	// knobs, set before the first request
+	extraIfaces map[string]any // added to the interface collection
+	noSystemMAC bool           // the system resource carries no system_mac
 }
 
 func newLiveSwitch(t *testing.T) *liveSwitch {
@@ -69,6 +72,9 @@ func newLiveSwitch(t *testing.T) *liveSwitch {
 				out["1/1/27"] = map[string]any{"name": "1/1/27", "lacp": "active"}
 				out["1/1/28"] = map[string]any{"name": "1/1/28", "lacp": "active"}
 				out["lag2"] = map[string]any{"name": "lag2", "lacp": "active", "interfaces": []any{base + "system/interfaces/1%2F1%2F27", base + "system/interfaces/1%2F1%2F28"}, "vlan_mode": "native-untagged", "vlan_tag": 1}
+				for k, v := range l.extraIfaces {
+					out[k] = v
+				}
 				json.NewEncoder(w).Encode(out)
 			case r.URL.EscapedPath() == base+"system/interfaces/1%2F1%2F1/poe_interface":
 				json.NewEncoder(w).Encode(map[string]any{
@@ -76,7 +82,11 @@ func newLiveSwitch(t *testing.T) *liveSwitch {
 					"status":       map[string]any{"port": map[string]any{"powering_status": "delivering"}},
 				})
 			case r.URL.Path == base+"system":
-				json.NewEncoder(w).Encode(map[string]any{"boot_time": time.Now().Add(-90 * time.Minute).Unix(), "applied_hostname": "real-cx", "software_version": "FL.10.18.1002", "system_mac": "02:AA:00:00:00:FE"})
+				sys := map[string]any{"boot_time": time.Now().Add(-90 * time.Minute).Unix(), "applied_hostname": "real-cx", "software_version": "FL.10.18.1002", "system_mac": "02:AA:00:00:00:FE"}
+				if l.noSystemMAC {
+					delete(sys, "system_mac")
+				}
+				json.NewEncoder(w).Encode(sys)
 			case r.URL.Path == base+"system/vlans":
 				json.NewEncoder(w).Encode(map[string]any{"1": map[string]any{}, "10": map[string]any{}})
 			case r.URL.Path == base+"system/vlans/10/macs":
@@ -297,6 +307,22 @@ func TestProbeAOSCXPrintsSummaryWithoutWriting(t *testing.T) {
 	}
 	if err := probeAOSCXMainNeedsAck(); err == nil {
 		t.Error("probe must refuse without the ack")
+	}
+	// The layout line says where the layout came from. One read from the
+	// switch itself is not called a match with the 24SR10 (a 52-port virtual
+	// switch was, 2026-12-11).
+	if !strings.Contains(text, "layout: the built-in CX 6300M 24SR10 layout") || !strings.Contains(text, "maxMbps") {
+		t.Errorf("a named persona's probe must say which layout it compares with:\n%s", text)
+	}
+	useDeviceLayout = true
+	defer func() { useDeviceLayout = false }()
+	out.Reset()
+	if err := probeAOSCX(context.Background(), s, "v10.18", &out); err != nil {
+		t.Fatal(err)
+	}
+	if text := out.String(); strings.Contains(text, "24SR10") || !strings.Contains(text, "layout: read from the switch itself") ||
+		!strings.Contains(text, "layout check: the switch reports all 25 ports of the layout in use (25 access, 0 uplink-class)") {
+		t.Errorf("a layout read from the switch must not be called a 24SR10 match:\n%s", text)
 	}
 	out.Reset()
 	if err := probeAggregates(context.Background(), s, &out); err != nil {

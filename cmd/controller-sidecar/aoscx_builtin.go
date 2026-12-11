@@ -20,6 +20,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/emu"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/netpath"
 	"github.com/alexpitcher/controller-sidecar/internal/render"
@@ -61,6 +62,7 @@ func newAOSCXSessionScoped(cfg *config.Config, allowWrites bool, sc *aoscx.Scope
 		BaseURL: s.BaseURL, Version: s.APIVersion, Username: s.Username, Password: pw, CAFile: s.CAFile, PinnedCertSHA256: s.PinnedCertSHA256, AllowWrites: allowWrites, Scope: sc,
 	})
 	if err == nil {
+		trackCXSession(cfg, sess)
 		sess.SetLedger(sessionLedgerDir)
 		reapOnce.Do(func() { // before this process's first login
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -71,6 +73,37 @@ func newAOSCXSessionScoped(cfg *config.Config, allowWrites bool, sc *aoscx.Scope
 		})
 	}
 	return sess, err
+}
+
+// openCX holds every built-in switch session a start has opened, by the config
+// it was opened for, so that a start which is refused after logging in can log
+// out of all of them (closeCXSessions). A session that never logged in, or was
+// already closed, costs nothing to close again.
+var (
+	openCXMu sync.Mutex
+	openCX   = map[*config.Config][]*aoscx.Session{}
+)
+
+func trackCXSession(cfg *config.Config, s *aoscx.Session) {
+	openCXMu.Lock()
+	openCX[cfg] = append(openCX[cfg], s)
+	openCXMu.Unlock()
+}
+
+// closeCXSessions logs out of every switch session opened for cfg that is
+// still open, and removes it from the saved sessions. Safe to call twice.
+func closeCXSessions(cfg *config.Config) {
+	openCXMu.Lock()
+	list := openCX[cfg]
+	delete(openCX, cfg)
+	openCXMu.Unlock()
+	for _, s := range list {
+		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := s.Close(c); err != nil {
+			log.Printf("aoscx logout: %v", err)
+		}
+		cc()
+	}
 }
 
 // sessionLedgerDir is the service's state directory (set by `lab`/`run`): every
@@ -297,5 +330,10 @@ func autoSwitch(o labOpts, cfg *config.Config) (unifi.Persona, *render.PortMap, 
 		return unifi.Persona{}, nil, nil, nil, err
 	}
 	log.Printf("persona chosen from the hardware: %s (%s)", ch.Persona.Name, strings.Join(ch.Notes, "; "))
+	// as for a registered connector: a switch that cannot power devices never
+	// advertises PoE, whatever the persona's own hardware can do
+	if fp.PoE != nil && !*fp.PoE && emu.StripPoE(ch.Persona.ModelCode) {
+		log.Printf("the switch has no PoE: the %s persona's ports are reported without PoE capability (poe_caps 0)", ch.Persona.Name)
+	}
 	return ch.Persona, ch.Map, layout, sess, nil
 }

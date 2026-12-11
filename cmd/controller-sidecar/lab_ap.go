@@ -86,7 +86,20 @@ func apFromConnector(cfg *config.Config, typ string) (connector.APReader, connec
 	return r, id, nil
 }
 
+// planAP plans the AP half. If it fails after a -live-ap reader logged in to
+// the access point, the reader is logged out again.
 func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mistSource) (*apPlan, error) {
+	var opened connector.APReader
+	p, err := planAPOpen(o, cfg, switchMAC, shared, &opened)
+	if err != nil && opened != nil {
+		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cc()
+		opened.Close(c)
+	}
+	return p, err
+}
+
+func planAPOpen(o labOpts, cfg *config.Config, switchMAC string, shared *mistSource, opened *connector.APReader) (*apPlan, error) {
 	var errs []error
 	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
 	if o.APIP == "" {
@@ -117,6 +130,7 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mistSource)
 			return nil, err
 		}
 		reader = r
+		*opened = r
 		if config.IsAuto(cfg.Personas.AP.UnifiModel) {
 			ch, cerr := catalog.ChooseAPPersona(id.Model)
 			if cerr != nil {

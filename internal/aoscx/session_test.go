@@ -40,6 +40,7 @@ type fakeSwitch struct {
 	vlans     map[int]map[string]any    // vlan id -> macs collection (depth=1)
 	lldp      map[string]map[string]any // interface -> neighbours collection
 	failMACs  bool
+	chassis   map[string]any // the chassis subsystem; nil = 404
 	// logoutStatus, when set, is what a logout is answered with (and the session stays)
 	logoutStatus int
 }
@@ -135,6 +136,8 @@ func (f *fakeSwitch) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.URL.Path == base+"system/subsystems/chassis,1" && f.chassis != nil:
+		json.NewEncoder(w).Encode(f.chassis)
 	case r.URL.Path == base+"system/vlans":
 		out := map[string]any{}
 		for id := range f.vlans {

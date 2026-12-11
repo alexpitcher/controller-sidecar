@@ -40,6 +40,7 @@ type Reader struct {
 	// repeated, so an unsupported attribute is one refused request, not one per poll.
 	chassisTried bool
 	chassisMAC   string
+	noPoE        bool // the last Fetch found a switch that answers PoE reads without PoE power
 }
 
 // NewReader wraps an open Session.
@@ -126,8 +127,19 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 			log.Printf("aoscx layout warning: %s", w)
 		}
 		if key == "" && err == nil {
-			log.Printf("aoscx layout check: the device matches the expected 24SR10 shape")
+			log.Printf("aoscx layout check: %s", LayoutSummary(layout, res.Layout))
 		}
+	}
+	r.mu.Lock()
+	poeChanged := err == nil && res.NoPoE != r.noPoE
+	if err == nil {
+		r.noPoE = res.NoPoE
+	}
+	r.mu.Unlock()
+	if poeChanged && res.NoPoE {
+		log.Printf("aoscx: %s", NoPoENote)
+	} else if poeChanged {
+		log.Printf("aoscx: the switch now reports PoE power; its ports' PoE state is reported again")
 	}
 	if errors.Is(err, ErrLayoutMismatch) {
 		log.Printf("aoscx: %v (refusing to report state for this device)", err)
@@ -162,7 +174,9 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	} else {
 		res.Snapshot.CPUPct, res.Snapshot.MemPct = model.Some(cpu), model.Some(mem)
 	}
-	if w, perr := r.S.FetchPoEBudget(ctx); perr != nil {
+	if w, perr := r.S.FetchPoEBudget(ctx); errors.Is(perr, ErrNoPoEBudget) && res.NoPoE {
+		// said once above; not a failed read
+	} else if perr != nil {
 		log.Printf("aoscx PoE budget not read this poll (the controller is told none): %v", perr)
 	} else {
 		res.Snapshot.PoEBudgetW = model.Some(w)

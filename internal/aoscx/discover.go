@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+
+	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
 // ErrLayoutMismatch means the device does not look like the expected switch
@@ -119,4 +121,21 @@ func Discover(ifaces map[string]Interface, layout []PortSpec) (LayoutReport, err
 		r.Warnings = append(r.Warnings, fmt.Sprintf("%d port(s) report a different maximum speed than expected: %v", len(r.SpeedMismatch), r.SpeedMismatch))
 	}
 	return r, nil
+}
+
+// NoPoENote is what a caller says when Result.NoPoE is set.
+const NoPoENote = "the switch answers PoE reads but reports no PoE power to give and powers nothing: it is treated as having no PoE, and no port's PoE state is reported"
+
+// LayoutSummary says, for a discovery without warnings, what was compared with
+// what: every port of the layout in use is a physical port of the switch and
+// the switch has no other. It does not say which layout that is; the caller
+// knows whether it came from the switch itself or from a fixed expectation.
+func LayoutSummary(layout []PortSpec, r LayoutReport) string {
+	access := 0
+	for _, s := range layout {
+		if s.Kind == model.KindAccess {
+			access++
+		}
+	}
+	return fmt.Sprintf("the switch reports all %d ports of the layout in use (%d access, %d uplink-class) and no physical port outside it", len(layout), access, len(layout)-access)
 }
