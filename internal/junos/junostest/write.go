@@ -37,6 +37,9 @@ type WriteKnobs struct {
 	LoseManagement bool
 	// RefuseCommit makes every commit fail with this message.
 	RefuseCommit string
+	// NoVLANPermission refuses a load that touches [edit vlans], as a class
+	// without routing-control is refused on a vJunos-switch 24.4R2.
+	NoVLANPermission bool
 }
 
 // Loaded are the statements loaded so far, in order.
@@ -145,6 +148,10 @@ func (f *Fake) write(c *conn, name string, req el) (string, bool) {
 			line = strings.TrimSpace(line)
 			if line == "" {
 				continue
+			}
+			if f.st.Write.NoVLANPermission && (strings.HasPrefix(line, "set vlans ") || strings.HasPrefix(line, "delete vlans ")) {
+				w.cand = f.st.Cfg.clone()
+				return rpcError("permission denied for vlans"), true
 			}
 			w.loaded = append(w.loaded, line)
 			if ig := f.st.Write.Ignore; ig != "" && strings.Contains(line, ig) {

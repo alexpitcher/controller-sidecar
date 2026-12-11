@@ -2256,3 +2256,26 @@ Seen in the switch's command log during step 4: `get-poe-interface-information` 
 Changed because of this run (not re-run on the switch): the pinned host key is found under any algorithm; CPU is the one-minute figure; a switch without PoE is asked about PoE once.
 
 Not observed: the writers themselves (W2); copper ports, PoE, transceivers, a virtual chassis, real speeds and duplex; a physical Junos device.
+
+### 2026-12-11: `junos` writes on a vJunos-switch 24.4R2.23 (EVE-NG, `cx-write`, build `0.3.0-alpha.1+c3c7db1`): refusals, the pass without applying and three port changes **PASS**; the first two-statement change **FAIL** (a fault in the connector, corrected); the VLAN steps not run. A vSRX read once
+
+Reported by the lab tester at 14:16Z; nobody in the developer session saw the switch. Part W2 of `agent-inbox/open/2026-12-11-junos-vex-eve-ng-write-run.md`: `controller-sidecar cx-write -config <file> -type junos -ack-write-access -audit-log <file>`, one command at a time, a login whose class has `configure`, `view`, `view-configuration`, `interface-control`; no controller.
+
+| Step | Result |
+|---|---|
+| 1. Nine refusals (`ge-0/0/5` the uplink and `ge-0/0/3` an aggregate member, both listed in `write_ports` on purpose; `ge-0/0/8` unlisted; `ae0`; `fxp0`; VLAN 20 created, deleted, put on a port; PoE off) | PASS: each refused by the guard's policy or as unsupported; no commit on the switch after all nine |
+| 2. The complete pass without `-apply` | PASS: `DRY RUN` with the value now, or the expected "does not exist"; no commit |
+| 3. Description on `ge-0/0/7`, `-apply -revert-after 60s` | PASS: applied and verified, shown by the switch during the hold, restored and verified |
+| 4. Admin up on `ge-0/0/7` (a disabled port) | PASS, the same |
+| 5. Admin down on `ge-0/0/6` | PASS: admin down on the switch during the hold, up again after |
+| The commits of steps 3 to 5 | Two pairs per step, by the test login "via netconf": `commit confirmed, rollback in 2mins` with the log `controller-sidecar: port ge-0/0/N ...`, then the confirming commit. **The confirming commit carried no log text** |
+| 6. `vlan-create=3900:hpen-test -apply` | **FAIL**, twice, nothing changed either time. First: "permission denied for vlans" (the class lacked `routing-control`; the switch's `display detail` says `## require: routing`; added by the tester). Second: "syntax error": the switch's command log shows the two statements received as ONE line; the connector sent the line break between them as a character reference. The same two statements with a literal line break load by hand |
+| 7 to 10 (port membership, a write against somebody else's uncommitted change, VLAN delete) | **not run** |
+| 11. Configuration before and after | One line differs: `routing-control` in the test class, kept for the re-run. No session of the test login left. Audit log 22 lines, no password |
+
+Corrected because of this run (not re-run on the switch): line breaks and quotes are sent as they are, only `&`, `<`, `>` escaped; a permission refusal on a load is reported as the login's, not as a blocked request; errors that changed nothing no longer carry the wording "mutating request blocked (v1 is read-only)"; the confirming commit has a log text.
+
+**A vSRX NextGen 26.2R1.7** (its own lab, factory configuration plus `netconf ssh` and a `read-only` login; read-only; lab deleted after): `probe-switch` exit 0: `junos: part number VSRX, 3 access + 0 cage ports, PoE not reported`, a switch persona by capability, three `ge-` ports down, host name, chassis MAC, uptime and CPU read, memory not read, MAC table and LLDP "read" with nothing in them. The device answers the switching and LLDP requests with empty replies, the PoE and virtual-chassis commands with a syntax error, LACP with a warning. Changed because of it: memory is also read from `memory-system-total-util`, which this device prints. Left as it is and said in docs/38: nothing refuses a device that is not a switch.
+
+Not observed: any VLAN or port-membership write on a device; the revert of a failed multi-statement change.
+

@@ -111,8 +111,28 @@ var (
 	stVLANDel  = regexp.MustCompile(`^delete vlans ` + regexp.QuoteMeta(connector.VLANPrefix) + `(\d{1,4})$`)
 )
 
+// notChanged is an error that says nothing was changed. It matches
+// safety.ErrMutationBlocked, which is how the guard learns that there is
+// nothing to revert, without carrying that sentinel's wording ("mutating
+// request blocked (v1 is read-only)"), which is wrong for a refusal that came
+// from the device.
+type notChanged struct{ msg string }
+
+func (e *notChanged) Error() string        { return "junos: nothing was changed: " + e.msg }
+func (e *notChanged) Is(target error) bool { return target == safety.ErrMutationBlocked }
+
 func blocked(format string, a ...any) error {
-	return fmt.Errorf("%w: junos: %s", safety.ErrMutationBlocked, fmt.Sprintf(format, a...))
+	return &notChanged{msg: fmt.Sprintf(format, a...)}
+}
+
+// refusedForPermission reports whether the device's refusal is about what the
+// login may do.
+func refusedForPermission(err error) (string, bool) {
+	var re *RPCError
+	if errors.As(err, &re) && strings.Contains(strings.ToLower(re.Message), "permission") {
+		return re.Message, true
+	}
+	return "", false
 }
 
 // checkLine is the allowlist and the scope together: a statement must have one
@@ -232,9 +252,8 @@ func (c *Client) Configure(ctx context.Context, sc *WriteScope, comment string, 
 	defer cancel()
 	defer s.end(after)
 	if _, err := s.rpc(ctx, "<lock-configuration/>"); err != nil {
-		var re *RPCError
-		if errors.As(err, &re) && strings.Contains(strings.ToLower(re.Message), "permission") {
-			return fmt.Errorf("junos: this login may not change the configuration: %w (%s)", connector.ErrNoWriteAccess, re.Message)
+		if msg, ok := refusedForPermission(err); ok {
+			return fmt.Errorf("junos: this login may not change the configuration: %w (the device says: %s)", connector.ErrNoWriteAccess, msg)
 		}
 		return blocked("the configuration could not be locked: %v", err)
 	}
@@ -252,6 +271,12 @@ func (c *Client) Configure(ctx context.Context, sc *WriteScope, comment string, 
 	}
 	if _, err := s.rpc(ctx, `<load-configuration action="set" format="text"><configuration-set>`+escape(strings.Join(lines, "\n"))+`</configuration-set></load-configuration>`); err != nil {
 		unlock() // unlocking discards what was loaded
+		// e.g. "permission denied for vlans": the login's class lacks the
+		// permission for that part of the configuration (on a vJunos-switch
+		// 24.4R2, [edit vlans] needs routing-control)
+		if msg, ok := refusedForPermission(err); ok {
+			return fmt.Errorf("junos: this login may not change that part of the configuration: %w (the device says: %s)", connector.ErrNoWriteAccess, msg)
+		}
 		return blocked("the device refused the statements: %v", err)
 	}
 	if diff, err = s.compare(ctx); err != nil {
@@ -288,14 +313,14 @@ func (c *Client) Configure(ctx context.Context, sc *WriteScope, comment string, 
 		})
 	}()
 	if verr == nil {
-		if _, err := s.rpc(after, "<commit-configuration/>"); err != nil {
+		if _, err := s.rpc(after, "<commit-configuration><log>"+escape(log+" (confirmed)")+"</log></commit-configuration>"); err != nil {
 			return fmt.Errorf("junos: the change was applied but could not be confirmed (%v): the device rolls it back by itself within %d minute(s)", err, minutes)
 		}
 		unlock()
 		return nil
 	}
 	if _, err := s.rpc(after, `<load-configuration rollback="1"/>`); err == nil {
-		if _, err = s.rpc(after, "<commit-configuration/>"); err == nil {
+		if _, err = s.rpc(after, "<commit-configuration><log>"+escape(log+" (rolled back: no read-back)")+"</log></commit-configuration>"); err == nil {
 			unlock()
 			return fmt.Errorf("junos: the change did not read back and was rolled back: %w", verr)
 		}

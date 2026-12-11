@@ -33,7 +33,7 @@ set system host-name sidecar-junos-1
 set system services ssh
 set system services netconf ssh
 set system login user sidecar-ro class read-only authentication plain-text-password
-set system login class sidecar-write permissions [ configure view view-configuration interface-control ]
+set system login class sidecar-write permissions [ configure view view-configuration interface-control routing-control ]
 set system login user sidecar-rw class sidecar-write authentication plain-text-password
 set protocols lldp interface all
 set vlans users vlan-id 20

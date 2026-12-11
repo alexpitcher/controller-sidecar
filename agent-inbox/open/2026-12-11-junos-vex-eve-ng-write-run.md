@@ -10,6 +10,10 @@ refs: docs/38-junos.md
 ---
 Sent at the coordinating session's word on 2026-12-11; the lab's terms are the lab coordinator's to state. To be run **after** part 3 of the read run, on the same lab, and only on `sw1`, a virtual switch built for this test. Nothing in this note has been run and **none of these writes has ever been sent to a Junos device**: the request shapes and the commit sequence come from Juniper's documentation (docs/38, "Writes"). A FAIL with the exact text is as useful as a PASS.
 
+## Re-run after the first attempt (added 2026-12-11, 14:30Z)
+
+W1 and steps 0 to 5 of W2 ran (docs/11): the refusals, the pass without applying and three port changes passed; step 6 failed because the connector sent the line break between two statements as a character reference, and the test class lacked `routing-control` for `[edit vlans]` (added by the tester and kept). Both are corrected in build `17da23d`. **Re-run from step 6 with that build or later**; steps 0 to 5 need no repeat, except one dry run (`C -port ge-0/0/7 -set description=x`) to see the build works. Changed expectations: both commits of a change carry a log text (the second ends "(confirmed)"); a refusal that changed nothing reads `junos: nothing was changed: ...`; step 11's comparison differs from the first "before" copy by the `routing-control` line only.
+
 ## Scope
 
 `sw1` of lab `sidecar-junos` only. Ports `ge-0/0/6` and `ge-0/0/7` only; VLANs 3900 to 3999 only. No controller is involved: the operator command `cx-write` drives the same writers through the same guard that managed mode uses. Never `-cx-writes` in `lab` for this test. `sw2` and the hosts are not written.

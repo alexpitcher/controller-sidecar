@@ -645,8 +645,13 @@ func routeEngine(reply *node, snap *model.SwitchSnapshot) {
 			break
 		}
 	}
-	if v, err := strconv.ParseFloat(re.text("memory-buffer-utilization"), 64); err == nil && v >= 0 && v <= 100 {
-		snap.MemPct = model.Some(v)
+	// a switch prints memory-buffer-utilization; a vSRX 26.2 prints
+	// memory-system-total-util instead (lab, 2026-12-11)
+	for _, name := range []string{"memory-buffer-utilization", "memory-system-total-util"} {
+		if v, err := strconv.ParseFloat(re.text(name), 64); err == nil && v >= 0 && v <= 100 {
+			snap.MemPct = model.Some(v)
+			break
+		}
 	}
 }
 
