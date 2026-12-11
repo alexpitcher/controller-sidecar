@@ -2021,3 +2021,38 @@ Reported by the homelab test session at 12:15Z; nobody in this session saw the i
 
 Two small things: the access point persona showed its configured fallback address for about 10 seconds, until the first Mist poll of that start (the source's address is followed only once it has been read); and the start still logs the general line "reports a placeholder address until ..." for each persona just before the line saying the hold had already ended, which reads as a contradiction. The second is a wording defect, not fixed here.
 
+### 2026-12-11: the AOS-CX reader against a virtual AOS-CX switch (EVE-NG, image 10.18.1010), read-only (`0.3.0-alpha.1+e95189f`): the fixes for the first run's findings PASS; one item not observed
+
+Reported by the lab test session (`agent-inbox/closed/2026-12-11-aoscx-virtual-switch-reads.md`); the development session saw the report, not the switch. Switch A of the lab `sidecar-hv-20261211`, shared with the hypervisor run, whose service kept running. GET, login and logout only, 12:20:18-12:22:38Z: five logins, each logged out, none refused. No real switch was involved, and a virtual image says nothing about real hardware.
+
+Commands: `probe-shape -config <file> -ack-read-only-access -cx "<paths>"`; a GET-only script for the values below (pinned certificate checked before login); `probe-aoscx -config <file> -ack-read-only-access`.
+
+What the image sends:
+
+| | Observed |
+|---|---|
+| Chassis subsystem `poe_power` | an object with no keys (no `available_power`); the same on the line card and the management module |
+| 1/1/1 `poe_interface` | HTTP 200; `status.port.powering_status` `searching` (pair-a and pair-b too); every measurement 0.0; `pd_information` empty |
+| Ports 1-10 `hw_intf_info` | connector `RJ45`, `max_speed` 1000, `speeds` 1000 |
+| Ports 11-48 | connector `SFP_PLUS`, 10000, `1000,10000` |
+| Ports 49-52 | connector `QSFP_PLUS`, 40000, 40000 |
+| Chassis part number, product name | `ABC123`, `AOS-CX_OVA` |
+| `ubt` | `type` `ubt`; its `interfaces` holds one entry, itself; `admin`, `admin_state` and `link_state` null; no MAC table row names it (15 rows over 2 VLANs) |
+| 1/1/4 (link up, transmitting, the idle leg of a static `lag1`) | `statistics` has `tx_bytes` and `tx_packets` only; `rate_statistics` has no rx key either. Ports that have received (1/1/1, 1/1/2, 1/1/3, 1/1/5) carry `rx_bytes`. That the key is absent until the first received frame fits, and was not shown |
+| `admin` on down ports (6-52) | null, so the probe shows `?` (by design: `admin_state` "down" alone is ambiguous) |
+
+`probe-aoscx` at `e95189f`:
+
+| Expected | Result |
+|---|---|
+| No "24SR10" line; `layout: read from the switch itself`; a `maxMbps` column; `layout check:` with the counts (10 access, 42 uplink-class) | PASS |
+| Every `poe` column `-`, with the `PoE: the switch answers PoE reads but reports no PoE power to give` line | PASS |
+| `ubt` only in the out-of-layout line (`[lag1 ubt]`) | PASS |
+| 1/1/4 `rxBytes` `?`, never `0` | PASS |
+| Ports 11-52 uplink-class: 11-48 by connector alone, 49-52 by connector and speed | PASS |
+| `probe-aoscx -aggregates` does not list `ubt` | **not observed**: the flag was not run (it is not in the command's help text, and the tester took it to be missing) |
+| `show power-over-ethernet brief` | not observed: the command line was not in scope |
+
+Found beside the checklist, fixed after this run and not re-run on the switch: `probe-shape` printed a neighbour's MAC as a key name (`lldp_network_port_client_info.<mac>` under 1/1/1) although it is meant to print no values, and `-cx` split `system/subsystems/chassis,1` at its comma. The 3,397-line shape output stays on the test host for that reason.
+
+What this does not show: that a real CX without PoE behaves like the image (a real one was recorded answering 404 to the per-port read), or that the classing of a real switch with copper 10G ports is right.

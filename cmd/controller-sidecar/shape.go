@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -83,6 +84,9 @@ func shapeLines(v any) []string {
 				return
 			}
 			for k, x := range t {
+				if idKey.MatchString(k) {
+					k = "*" // a key that is itself an address (seen: a neighbour's MAC under an interface)
+				}
 				walk(path+"."+k, x)
 			}
 		case []any:
@@ -111,6 +115,28 @@ func shapeLines(v any) []string {
 	sort.Strings(out)
 	return out
 }
+
+// idKey matches a map key that holds a MAC or an IPv4 address: a small map
+// keyed by one is not collapsed as a collection, and its key must not print.
+var idKey = regexp.MustCompile(`(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|\b\d{1,3}(\.\d{1,3}){3}\b`)
+
+// shapePaths splits the -cx list on commas. A piece that is only an instance
+// number ("1", "1/1") belongs to the name before it: AOS-CX names subsystems
+// "chassis,1" and "line_card,1/1".
+func shapePaths(list string) []string {
+	var out []string
+	for _, p := range strings.Split(list, ",") {
+		p = strings.TrimSpace(p)
+		if n := len(out); n > 0 && instanceTail.MatchString(p) {
+			out[n-1] += "," + p
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+var instanceTail = regexp.MustCompile(`^\d+(/\d+)*(\?.*)?$`)
 
 func probeShapeMain(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("probe-shape", flag.ContinueOnError)
@@ -145,8 +171,7 @@ func probeShapeMain(args []string, out io.Writer) error {
 			defer cc()
 			s.Close(c)
 		}()
-		for _, p := range strings.Split(*cx, ",") {
-			p = strings.TrimSpace(p)
+		for _, p := range shapePaths(*cx) {
 			if !cxShapeAllowed(p) {
 				fmt.Fprintf(out, "== CX %s: REFUSED (not an allowlisted read-only path)\n", p)
 				continue

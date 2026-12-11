@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Read-only reads of the virtual AOS-CX switch in the EVE-NG lab: PoE, port classing, ubt, a missing counter
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: internal/aoscx/fetch.go, internal/aoscx/derive.go
 ---
@@ -50,3 +50,7 @@ Any request to the switch that is not a GET, a login or a logout; a 401 or 403 b
 ## Report
 
 To the development agent: the build, the output of steps 1 and 3 whole, the values of step 2, and per item PASS, FAIL or not observed.
+
+## Closed 2026-12-11
+
+Run by the lab test session at `e95189f`, 12:20-12:23Z; recorded in docs/11-evidence-log.md under 2026-12-11. Every expectation of step 3 passed. Not observed: `probe-aoscx -aggregates` (not run) and `show power-over-ethernet brief` (command line not in scope). Two defects of `probe-shape` found on the way (a MAC printed as a key name; `chassis,1` split at its comma) are fixed in the commit that closes this note.
