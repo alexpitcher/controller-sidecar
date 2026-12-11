@@ -48,7 +48,7 @@ type APResult struct {
 	// association attempt that lands on a reported VAP; the id is stable per attempt.
 	AssocEvents []map[string]any
 	Warnings    []string
-	// Stale: snapshot too old, or Mist reports the AP disconnected. State is
+	// Stale: snapshot too old, or the source reports the AP disconnected. State is
 	// then reported as unknown (no radio state, no VAPs): the inform payload
 	// has no stale marker, and an old client list must never read as current.
 	Stale bool
@@ -78,7 +78,9 @@ func AP(s model.APSnapshot, l unifi.Layout, now time.Time, maxAge time.Duration,
 	if !s.Fresh(now, maxAge) || disconnected {
 		res.Stale = true
 		if disconnected {
-			res.Warnings = append(res.Warnings, "Mist reports the AP disconnected; state reported as unknown")
+			res.Warnings = append(res.Warnings, "the source reports the AP disconnected; state reported as unknown")
+			// the source's own words on why (a controller's status and flags, for example)
+			res.Warnings = append(res.Warnings, s.Warnings...)
 		}
 		return res
 	}
