@@ -266,20 +266,72 @@ func TestPlanWithDeviceIdentity(t *testing.T) {
 	}
 }
 
-// The production guard on identity: device stays; one flag, set on purpose, passes it.
-func TestDeviceIdentityNeedsAnAckInProduction(t *testing.T) {
+// D-131: which identity a persona gets when the configuration does not say.
+func TestResolveIdentity(t *testing.T) {
 	const dev = "00:11:22:33:44:55"
-	if _, err := personaMAC("switch", "-mac", "", "", dev, true, true, false); err == nil || !strings.Contains(err.Error(), ackDeviceIdentity) {
-		t.Fatalf("production without the ack must be refused and name the flag: %v", err)
+	seed := filepath.Join(t.TempDir(), "seed")
+	os.WriteFile(seed, []byte("an-example-seed-value\n"), 0o600)
+	known := func() (string, bool) { return dev, true }
+	unknown := func() (string, bool) { return "", false }
+	req := func(dir string, read func() (string, bool)) identityRequest {
+		return identityRequest{Role: "switch", FlagName: "-mac", SeedFile: seed, StateDir: dir, ReadMAC: read}
 	}
-	if m, err := personaMAC("switch", "-mac", "", "", dev, true, true, true); err != nil || m != dev {
-		t.Fatalf("with the ack: %q %v", m, err)
+	virt, _, _, err := resolveIdentity(req("", known))
+	if err != nil || virt == dev {
+		t.Fatalf("no state directory: virtual, got %q %v", virt, err)
 	}
-	if m, err := personaMAC("switch", "-mac", "", "", dev, true, false, false); err != nil || m != dev {
-		t.Fatalf("outside production no ack is needed: %q %v", m, err)
+
+	// a new install whose source knows the device's MAC: the device's MAC, for good
+	dir := t.TempDir()
+	mac, device, _, err := resolveIdentity(req(dir, known))
+	if err != nil || !device || mac != dev {
+		t.Fatalf("new install: %q %v %v", mac, device, err)
 	}
-	// The ack changes nothing for a virtual identity: a vendor MAC is still refused.
-	if _, err := personaMAC("switch", "-mac", dev, "", "", false, true, true); err == nil || !strings.Contains(err.Error(), "locally administered") {
+	mac, device, _, _ = resolveIdentity(req(dir, unknown))
+	if !device || mac != dev {
+		t.Fatalf("the choice is kept even when the MAC cannot be read at a later start: %q %v", mac, device)
+	}
+	mac, device, _, _ = resolveIdentity(req(dir, func() (string, bool) { return "00:1b:44:11:3a:b7", true }))
+	if !device || mac != dev {
+		t.Fatalf("a different MAC read later does not change an adopted persona's identity: %q", mac)
+	}
+
+	// a new install whose source does not know it: virtual, for good
+	dir = t.TempDir()
+	if mac, device, _, _ = resolveIdentity(req(dir, unknown)); device || mac != virt {
+		t.Fatalf("unknown MAC: %q %v", mac, device)
+	}
+	if mac, device, _, _ = resolveIdentity(req(dir, known)); device || mac != virt {
+		t.Fatalf("it does not become a device identity at a later start: %q %v", mac, device)
+	}
+
+	// an install from before: the persona has adoption state under its virtual MAC
+	dir = t.TempDir()
+	os.WriteFile(filepath.Join(dir, strings.ReplaceAll(virt, ":", "-")+".json"), []byte("{}"), 0o600)
+	mac, device, why, _ := resolveIdentity(req(dir, known))
+	if device || mac != virt || !strings.Contains(why, "before") {
+		t.Fatalf("an upgrade must not change an adopted persona's identity: %q %v %q", mac, device, why)
+	}
+
+	// the configuration and the flag win, in every mode
+	r := req(t.TempDir(), unknown)
+	r.Configured, r.ConfiguredMAC = "device", dev
+	if mac, device, _, err = resolveIdentity(r); err != nil || !device || mac != dev {
+		t.Fatalf("identity: device: %q %v %v", mac, device, err)
+	}
+	r = req(t.TempDir(), known)
+	r.Configured = "virtual"
+	if mac, device, _, _ = resolveIdentity(r); device || mac != virt {
+		t.Fatalf("identity: virtual: %q %v", mac, device)
+	}
+	r = req(t.TempDir(), known)
+	r.SeedFile, r.FlagMAC = "", "02:00:00:aa:00:07"
+	if mac, device, _, _ = resolveIdentity(r); device || mac != "02:00:00:aa:00:07" {
+		t.Fatalf("-mac: %q %v", mac, device)
+	}
+	// a vendor MAC is still refused as a virtual one
+	r.FlagMAC = dev
+	if _, _, _, err = resolveIdentity(r); err == nil || !strings.Contains(err.Error(), "locally administered") {
 		t.Fatalf("want a refusal, got %v", err)
 	}
 }
@@ -335,5 +387,24 @@ func TestAPSourceIsJudgedByItsEffectiveMaxAge(t *testing.T) {
 	}
 	if stale(limit) {
 		t.Fatal("a snapshot 65 s old must not make the service unhealthy when polls are 60 s apart")
+	}
+}
+
+func TestDoctorIdentityLine(t *testing.T) {
+	dir := t.TempDir()
+	if identityLine("switch", "", dir, "switch") != "" {
+		t.Fatal("nothing decided yet: nothing said")
+	}
+	os.WriteFile(identityChoicePath(dir, "switch"), []byte(`{"mode":"virtual","why":"an install from before"}`), 0o600)
+	if got := identityLine("switch", "auto", dir, "switch"); !strings.Contains(got, "virtual MAC: an install from before") || !strings.Contains(got, "docs/34") {
+		t.Fatal(got)
+	}
+	os.WriteFile(identityChoicePath(dir, "ap"), []byte(`{"mode":"device","mac":"00:11:22:33:44:55","why":"a new install"}`), 0o600)
+	got := identityLine("access point", "", dir, "ap")
+	if !strings.Contains(got, "own MAC") || !strings.Contains(got, "a new install") || strings.Contains(got, "00:11") {
+		t.Fatalf("the line names the kind and the reason, never the MAC: %s", got)
+	}
+	if got := identityLine("switch", "device", dir, "switch"); !strings.Contains(got, "identity: device") {
+		t.Fatal(got)
 	}
 }

@@ -729,14 +729,14 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 	unicast := func(m string) bool { return identity.ValidateDeviceMAC(m) == nil }
 	check := func(role, mode, deviceMAC string, mac func() (string, bool), fallback string) string {
 		switch mode {
-		case "", "virtual":
+		case "", "auto", "virtual":
 			if deviceMAC != "" {
 				bad("personas.%s.device_mac does nothing without personas.%s.identity: device", role, role)
 			}
 			return ""
 		case "device":
 		default:
-			bad("personas.%s.identity %q must be \"virtual\" or \"device\"", role, mode)
+			bad("personas.%s.identity %q must be \"auto\", \"virtual\" or \"device\"", role, mode)
 			return ""
 		}
 		if deviceMAC != "" {

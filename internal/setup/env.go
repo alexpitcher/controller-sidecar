@@ -41,6 +41,7 @@ const (
 	EnvMistAPMAC        = "SIDECAR_MIST_AP_MAC"
 	EnvMistAPIP         = "SIDECAR_MIST_AP_IP"
 	EnvWriteMode        = "SIDECAR_WRITE_MODE"
+	EnvIdentity         = "SIDECAR_IDENTITY"
 	EnvManageAP         = "SIDECAR_MANAGE_AP"
 	EnvUnifiAPIKey      = "SIDECAR_UNIFI_API_KEY"
 	EnvControllerAPIPin = "SIDECAR_CONTROLLER_CERT_SHA256"
@@ -50,7 +51,7 @@ const (
 var envNames = []string{
 	EnvController, EnvControllerKind, EnvProdControllers, EnvSwitchHost, EnvSwitchUser, EnvSwitchPin,
 	EnvSwitchVersion, EnvSwitchIP, EnvUplinkPorts, EnvManagementVLANs, EnvMistHost, EnvMistSite,
-	EnvMistAPMAC, EnvMistAPIP, EnvWriteMode, EnvManageAP, EnvControllerAPIPin,
+	EnvMistAPMAC, EnvMistAPIP, EnvWriteMode, EnvIdentity, EnvManageAP, EnvControllerAPIPin,
 	EnvSwitchPassword, EnvMistToken, EnvUnifiAPIKey,
 }
 
@@ -189,6 +190,17 @@ func FromEnv(ctx context.Context, e Env, getenv func(string) string) (*Result, e
 		}
 	}
 	r.SwitchRealModel = "auto-detected"
+
+	// identity of the personas: unset or "auto" lets the service decide (the
+	// device's own MAC on a new install where the source knows it); "virtual"
+	// keeps the virtual MACs
+	switch id := strings.ToLower(get(EnvIdentity)); id {
+	case "", "auto":
+	case "virtual":
+		r.Identity = "virtual"
+	default:
+		bad("%s must be auto or virtual", EnvIdentity)
+	}
 
 	// write mode
 	switch mode := strings.ToLower(get(EnvWriteMode)); mode {

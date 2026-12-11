@@ -75,8 +75,9 @@ Format: ID, what the agent does, pass criterion, evidence to record. "Observed" 
 
 ### E. Safety regression on the live run
 
-- **E1** Controller never receives a real MAC or the production IP (capture-check + scan-identifiers). Exception: a persona configured with `identity: device` (docs/34) presents its device's MAC in its informs, on purpose.
-- **E2** Emulated devices use locally administered MACs unless `identity: device` is configured; in either case no real device MAC appears on the wire as a source address (agent inspects capture and, if the maintainer allows, a packet capture on the test VLAN).
+- **E1** Controller never receives a real MAC or the production IP (capture-check + scan-identifiers). Exception: a persona whose identity is its device's own MAC (the default for a new install where the source knows it; docs/34) presents its device's MAC in its informs, on purpose.
+- **E2** Emulated devices use locally administered MACs unless their identity is the device's own MAC; in either case no real device MAC appears on the wire as a source address (agent inspects capture and, if the maintainer allows, a packet capture on the test VLAN).
+- A fresh state directory against a live Mist access point or AOS-CX switch is a new install: its personas present the real devices' MACs to the controller (D-131). Give `-mac` / `-ap-mac`, or `identity: virtual`, for a virtual one.
 - A placeholder address (a documentation address such as `192.0.2.x` or `198.51.100.x`) on an adopted persona is expected under the default `telemetry.real_address: safe` and is not a finding (issue #3, docs/34): the real address follows only once the real device's MAC has been attached to the persona for the hold time, and never if none is. A tester who wants the real address on an isolated controller sets `telemetry.real_address: always`.
 - **E3** Command log: every controller-origin command is classified; none reaches a vendor adapter (structural test already enforces; confirm in run).
 

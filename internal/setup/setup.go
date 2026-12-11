@@ -53,18 +53,21 @@ type AP struct{ MAC, Name, Model, IP string }
 
 // Result is what was decided; Render turns it into files.
 type Result struct {
-	Production        bool // the controller is the maintainer's real one: mode production, write scope only
-	InformHost        string
-	ProductionHosts   []string
-	CXBase, CXUser    string
-	CXVersion         string
-	CXPass, CXPin     string
-	CXHost            string
-	SwitchRealModel   string
-	MistBase          string
-	MistToken         string
-	MistSite          string
-	APMAC, APIP       string
+	Production      bool // the controller is the maintainer's real one: mode production, write scope only
+	InformHost      string
+	ProductionHosts []string
+	CXBase, CXUser  string
+	CXVersion       string
+	CXPass, CXPin   string
+	CXHost          string
+	SwitchRealModel string
+	MistBase        string
+	MistToken       string
+	MistSite        string
+	APMAC, APIP     string
+	// Identity, when set ("virtual"), is written as personas.<role>.identity;
+	// empty leaves the choice to the service (docs/34).
+	Identity          string
 	APModel           string
 	DeviceIP          string
 	ManagedCX         bool
@@ -551,6 +554,9 @@ controller:
 {{- end}}
 personas:
   switch:
+{{- if .Identity}}
+    identity: "{{.Identity}}"
+{{- end}}
     unifi_model: "auto"
     real_vendor: "hpe-aruba"
     real_model: "{{.SwitchRealModel}}"
@@ -561,6 +567,9 @@ personas:
     management_vlans: [{{range $i, $v := .ManagementVLANs}}{{if $i}}, {{end}}{{$v}}{{end}}]
 {{- end}}
   ap:
+{{- if .Identity}}
+    identity: "{{.Identity}}"
+{{- end}}
     unifi_model: "auto"
     real_vendor: "juniper-mist"
     real_model: "{{if .APModel}}{{.APModel}}{{else}}auto-detected{{end}}"

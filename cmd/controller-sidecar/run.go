@@ -62,7 +62,7 @@ func runMain(args []string) error {
 	fs.StringVar(&rf.APIP, "ap-ip", "", "IP address the emulated AP reports; with telemetry.ap_address_from_source only until Mist reports the AP's own, and when it reports none (required when the AP is configured)")
 	fs.StringVar(&rf.Metrics, "metrics-addr", defaultMetricsAddr(), "serve /metrics and /healthz here (loopback); \"off\" disables. Default: "+envMetricsAddr+", else 127.0.0.1:9109. A second instance on one host needs its own")
 	fs.BoolVar(&rf.AckHypervisorPersona, ackHypervisorPersona, false, "mode production only: allow personas.hypervisors, an experiment (docs/36); for a test the maintainer approved")
-	fs.BoolVar(&rf.AckDeviceIdentity, ackDeviceIdentity, false, "mode production only: allow personas.<role>.identity: device, an experiment (docs/34); for a test the maintainer approved")
+	fs.BoolVar(&rf.AckDeviceIdentity, ackDeviceIdentity, false, "no longer needed and does nothing: personas.<role>.identity: device is allowed in every mode (docs/34); accepted so a unit that carries it still starts")
 	fs.BoolVar(&rf.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, never the production UDM SE")
 	fs.BoolVar(&rf.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts still run): a database-listed model code is allowed with a warning")
 	fs.BoolVar(&rf.AckReadOnly, ackReadOnlyAccess, false, "confirm the maintainer approved reading the real CX and Mist")

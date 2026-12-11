@@ -51,6 +51,7 @@ The service reads these at every start, discovers the rest (the switch's REST ve
 | `SIDECAR_SWITCH_API_VERSION` | no | REST version, for example `v10.13`. Default: asked from the switch. |
 | `SIDECAR_UPLINK_PORTS` | no | Real ports facing the gateway, for example `1/1/25,1/1/26`: reported as uplinks and never written. Needed for writes when the host is not on a network the switch carries. |
 | `SIDECAR_WRITE_MODE` | no | `read-only` (default), `dry-run` (logs what it would write) or `live` (writes to the real devices). Without a switch a write mode needs `SIDECAR_MANAGE_AP=true`. |
+| `SIDECAR_IDENTITY` | no | `auto` (default) or `virtual`. With `auto`, a new install of a Mist access point or an Aruba CX switch presents the device's own MAC to UniFi, inside the management protocol only; an install whose devices are already adopted keeps its virtual MACs. `virtual` keeps virtual MACs on a new install too. See "Addresses" below. |
 | `SIDECAR_MANAGE_AP` | no | `true`: UniFi may also change the access point (needs `dry-run` or `live`). |
 | `SIDECAR_MANAGEMENT_VLANS` | no | Production only: VLAN ids the service never creates, deletes or puts a port on, for example `10,20`. |
 | `SIDECAR_MIST_TOKEN` or `SIDECAR_MIST_TOKEN_FILE` | for an AP | Mist API token. Without it no access point is shown. |
@@ -169,4 +170,9 @@ Still owed: the published image; production mode and the write modes from an env
 
 ## Addresses
 
-UniFi shows a placeholder address (in `192.0.2.0/24` for the switch, `198.51.100.0/24` for the access point) for both devices, not their real ones. This is on purpose (issue #3): a controller that also sees the real device as a client treats a persona with the same address as a second device on that address and raises a high-severity "Device IP Address Conflict" alarm. The real address is shown only once the real device's MAC has been attached to the persona for 15 minutes, and the settings that attach it (`docs/34-device-identity.md`) have no `SIDECAR_*` variable yet: they need a config file. `doctor` reports which address each persona shows and why.
+What UniFi shows as a device's address depends on which identity its stand-in has (`doctor` says which, and why):
+
+- **The device's own MAC** (a new install of a Mist access point or an Aruba CX switch): UniFi holds one record for the device. It shows a placeholder address (in `192.0.2.0/24` for the switch, `198.51.100.0/24` for the access point) for the first 15 minutes after adoption, then the real one. The topology names the gateway's port on the switch's uplink.
+- **A virtual MAC** (an install whose devices were adopted before 0.3.0, every other device type, or `SIDECAR_IDENTITY=virtual`): UniFi shows the placeholder for good. This is on purpose (issue #3): a controller that also sees the real device as a client treats a stand-in with the same address as a second device on it and raises a high-severity "Device IP Address Conflict" alarm.
+
+An install from before 0.3.0 is never moved by an upgrade: that would forget your devices in UniFi. To move it yourself, forgetting and re-adopting each device: [the steps](34-device-identity.md#migrating-an-existing-install-to-the-devices-own-mac). In the container the switch's own MAC cannot be named by a variable; a new install reads it from the switch.

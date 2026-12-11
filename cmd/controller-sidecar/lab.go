@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
+	"github.com/alexpitcher/controller-sidecar/internal/identity"
 	"io"
 	"log"
 	"net"
@@ -97,7 +98,7 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.StringVar(&o.SeedFile, "seed-file", "", "file holding an identity seed; derives a stable virtual MAC (alternative to -mac)")
 	fs.BoolVar(&o.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts and configs still run): a model code the controller database lists is allowed, with a warning, until the project has adopted it")
 	fs.BoolVar(&o.AckHypervisorPersona, ackHypervisorPersona, false, "mode production only: allow personas.hypervisors, an experiment (docs/36); for a test the maintainer approved")
-	fs.BoolVar(&o.AckDeviceIdentity, ackDeviceIdentity, false, "mode production only: allow personas.<role>.identity: device, an experiment (docs/34); for a test the maintainer approved")
+	fs.BoolVar(&o.AckDeviceIdentity, ackDeviceIdentity, false, "no longer needed and does nothing: personas.<role>.identity: device is allowed in every mode (docs/34); accepted so a unit that carries it still starts")
 	fs.BoolVar(&o.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, not the production UDM SE")
 	fs.BoolVar(&o.AckPublicController, "ack-public-controller", false, "allow a controller address outside private/loopback ranges (an isolated lab controller normally is not on a public address)")
 	fs.BoolVar(&o.LiveAOSCX, "live-aoscx", false, "report REAL state read from the configured AOS-CX instead of replaying the fixture")
@@ -310,10 +311,40 @@ func planLab(o labOpts) (*labPlan, error) {
 		emu.OverridePorts(modelID, po.From, po.To, po.Media, po.SpeedCaps)
 	}
 
-	devMAC, device := cfg.SwitchDeviceMAC()
-	mac, err := personaMAC("switch", "-mac", o.MAC, o.SeedFile, devMAC, device, cfg.Production(), o.AckDeviceIdentity)
+	devMAC, _ := cfg.SwitchDeviceMAC()
+	mac, device, why, err := resolveIdentity(identityRequest{
+		Role: "switch", FlagName: "-mac", FlagMAC: o.MAC, SeedFile: o.SeedFile,
+		Configured: configuredIdentity(cfg.Personas.Switch.Identity), ConfiguredMAC: devMAC, StateDir: o.StateDir,
+		ReadMAC: func() (string, bool) {
+			// The built-in AOS-CX reader knows the switch's base MAC (the one it
+			// sends as its LLDP chassis id); no other switch source does yet.
+			if !o.LiveAOSCX {
+				return "", false
+			}
+			if earlySess == nil {
+				sess, err := newAOSCXSession(cfg)
+				if err != nil {
+					return "", false
+				}
+				earlySess = sess
+			}
+			rctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			m, err := earlySess.FetchSystemMAC(rctx)
+			if err != nil {
+				log.Printf("identity: the switch's base MAC could not be read (%v)", err)
+				return "", false
+			}
+			return m, true
+		},
+	})
 	if err != nil {
 		return nil, err
+	}
+	logIdentity("switch", device, why)
+	cfg.Personas.Switch.Identity, cfg.Personas.Switch.DeviceMAC = identity.ModeVirtual, ""
+	if device {
+		cfg.Personas.Switch.Identity, cfg.Personas.Switch.DeviceMAC = identity.ModeDevice, mac
 	}
 
 	pm := autoPM
