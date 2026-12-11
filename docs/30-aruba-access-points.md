@@ -92,6 +92,8 @@ A read-only account is enough for the controller reader: on a Mobility Controlle
 
 The wired port: neither Aruba reader reads the access point's Ethernet port, so the persona reports no wired link for it.
 
+For any access point persona, whatever the source: **what the controller keeps of the persona's `port_table` row depends on the UniFi model, not on what is sent.** On an isolated 11.1.61 controller (docs/11, 2026-12-11, two runs) the same row, sent with `up`, `speed` and `full_duplex`, was stored for a U6-Enterprise (`U6ENT`) persona with only `media`, `poe_caps`, `port_idx` and `speed_caps` in the classic `stat/device` view, in every step and also for a long-running persona of that model, while for a U7-Pro-XG-Wall (`UAPA6BA`) persona the stored row also carried `up`, `speed` and `full_duplex`. The newer `/v2/api/site/default/device` view showed the port up with its speed for U6-Enterprise in every step. So a U6-Enterprise port row without link fields in `stat/device` is how the controller stores that model; the link is in the `uplink` (present once the persona sends its `if_table`) and in the newer view. A `port_table` with no row at all was not seen in those runs.
+
 ## Why UAP-nanoHD
 
 Both APs are 802.11ac Wave 2 with a 2.4 GHz and a 5 GHz radio and one 1G Ethernet port (Aruba 310 Series and 300 Series data sheets, docs/SOURCES.md 38). A persona is never a newer Wi-Fi generation and never has a radio the AP lacks.
