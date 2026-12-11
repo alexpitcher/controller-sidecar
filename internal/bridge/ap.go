@@ -37,13 +37,13 @@ type AP struct {
 	// Peer, when set, lets the AP report its wired uplink (if_table and
 	// lldp_table) toward the switch persona once the switch side has seen it.
 	Peer *Peer
-	// ExpOwnIfTable is an EXPERIMENT for an isolated lab controller: with no
-	// Peer (no switch persona), report an if_table holding only the access
-	// point's own eth0 as the source observed it, under the MAC given. It asks
-	// one question: does the controller need an if_table row to show the wired
-	// link of an access point that stands alone. No lldp_table is sent: there
-	// is no switch to name.
-	ExpOwnIfTable string
+	// OwnMAC is the persona's own MAC. With no Peer (an access point shown on
+	// its own, no switch persona) the access point's own eth0, as the source
+	// observed it, is reported as an if_table row under this MAC, and no
+	// lldp_table: there is no switch to name. Measured on an isolated 11.1.61
+	// controller (docs/11, 2026-12-11): without an if_table the controller's
+	// record of such a persona has no uplink and an empty ethernet_table.
+	OwnMAC string
 	// FollowAddress makes the persona report the address the source has for the
 	// access point instead of IP. Off: IP is reported whatever the source says
 	// (issue #3: the source's address raised an alarm on a production controller).
@@ -259,7 +259,7 @@ func (a *AP) uplinkTables(snap model.APSnapshot, stale bool) map[string]any {
 		return nil
 	}
 	if a.Peer == nil {
-		return a.expOwnIfTable(snap)
+		return a.ownIfTable(snap)
 	}
 	port := a.Peer.Port()
 	if port <= 0 {
@@ -303,10 +303,10 @@ func (a *AP) uplinkTables(snap model.APSnapshot, stale bool) map[string]any {
 	}
 }
 
-// expOwnIfTable is the ExpOwnIfTable experiment: the access point's own eth0,
-// only what the source observed, and only while it reports the port up.
-func (a *AP) expOwnIfTable(snap model.APSnapshot) map[string]any {
-	if a.ExpOwnIfTable == "" {
+// ownIfTable is the if_table of an access point that stands alone (OwnMAC): its
+// own eth0, only what the source observed, and only while it reports the port up.
+func (a *AP) ownIfTable(snap model.APSnapshot) map[string]any {
+	if a.OwnMAC == "" {
 		return nil
 	}
 	for _, p := range snap.Ports {
@@ -316,7 +316,7 @@ func (a *AP) expOwnIfTable(snap model.APSnapshot) map[string]any {
 		if up, ok := p.Up.Get(); !ok || !up {
 			return nil
 		}
-		row := map[string]any{"name": "eth0", "mac": a.ExpOwnIfTable, "ip": a.address(), "up": true, "num_port": 1}
+		row := map[string]any{"name": "eth0", "mac": a.OwnMAC, "ip": a.address(), "up": true, "num_port": 1}
 		if v, ok := p.SpeedMbps.Get(); ok {
 			row["speed"], row["max_speed"] = v, v
 		}

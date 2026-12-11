@@ -72,11 +72,9 @@ type labOpts struct {
 	CaptureFullReplies          bool
 	NoCXClients                 bool // opt out of reporting the CX's MAC table and LLDP neighbours (on by default with -live-aoscx)
 	ExpSwitchFeatureCaps        int
-	// EXPERIMENTS for an isolated lab controller, access point persona only:
-	// the media name its ports report, and an if_table of its own eth0 when no
-	// switch persona exists.
+	// EXPERIMENT for an isolated lab controller, access point persona only:
+	// the media name its ports report.
 	ExpAPMedia                 string
-	ExpAPIfTable               bool
 	ExpUDAPIVersion            string
 	CXVLANs, CXLinks           bool // with -cx-writes: managed test VLANs from system_cfg (lab_vlan_intent.go)
 	CXWrites, CXWritesApply    bool // controller port settings to CX writes (lab_intent.go)
@@ -125,7 +123,6 @@ func parseLabFlags(args []string, out io.Writer) (labOpts, error) {
 	fs.BoolVar(&o.NoCXClients, "no-cx-clients", false, "opt out of reporting the CX's MAC table and LLDP neighbours as the switch's mac_table and lldp_table (they are reported by default with -live-aoscx so the controller can attribute clients to ports; telemetry.client_insights: false does the same)")
 	fs.BoolVar(&o.NoSwitch, "ap-only", false, "show the access point persona on its own, with no switch persona (needs -with-ap and no switch source); run does this by itself when no switch is configured")
 	fs.StringVar(&o.ExpAPMedia, "exp-ap-media", "", "EXPERIMENT (isolated lab only): the media name the access point persona's ports report in port_table, e.g. GE, 2.5GE, 2.5GbE (default: the profile's)")
-	fs.BoolVar(&o.ExpAPIfTable, "exp-ap-if-table", false, "EXPERIMENT (isolated lab only): with no switch persona, report an if_table holding the access point's own eth0 as observed")
 	fs.IntVar(&o.ExpSwitchFeatureCaps, "exp-switch-feature-caps", 0, "EXPERIMENT (isolated lab only): report this switch_caps.feature_caps bitmap for the switch persona, e.g. 536870912 for UNIFI_SWITCH_CAP_OOB_PORT (docs/15); 0 = off")
 	fs.StringVar(&o.ExpUDAPIVersion, "exp-udapi-version", "", "EXPERIMENT (isolated lab only): report this udapi_version for the switch persona (the controller stores switch_caps from an inform only with one); empty = off")
 	fs.BoolVar(&o.CXWrites, "cx-writes", false, "act on the controller's port settings (setstate port_overrides) by writing allowlisted changes to the REAL CX; requires -live-aoscx and -ack-write-access; a dry run unless -cx-writes-apply")
@@ -909,7 +906,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			fmt.Fprintf(out, "controller-sidecar LAB: LIVE read-only AOS-CX data (only GET plus session login/logout) reported through a SYNTHETIC UniFi device.%s\n", mistNote)
 		}
 	} else if plan.noSwitch {
-		fmt.Fprintf(out, "controller-sidecar: access point only; no switch is configured, so no switch device is shown and the AP reports no wired uplink.\n")
+		fmt.Fprintf(out, "controller-sidecar: access point only; no switch is configured, so no switch device is shown; the AP reports its own wired port and names no switch.\n")
 	} else if plan.reader != nil {
 		fmt.Fprintf(out, "controller-sidecar LAB: LIVE read-only %s data reported through a SYNTHETIC UniFi device. Nothing is written to the switch.\n", plan.reader.Vendor())
 	} else {

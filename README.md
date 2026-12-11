@@ -14,7 +14,7 @@ controller-sidecar is one small container. It reads each device through its vend
 ## Features
 
 - **Adoption.** A switch and an access point appear as pending UniFi devices, adopt, and stay connected through restarts and controller outages.
-- **Read.** Ports, link state, speed, PoE, counters, MAC table and LLDP from the switch; radios, channels, clients and Wi-Fi networks from the access point; the topology line between them.
+- **Read.** Ports, link state, speed, PoE, counters, MAC table and LLDP from the switch; radios, channels, clients and Wi-Fi networks from the access point; the topology line between them. UniFi shows a Wi-Fi network and its clients only if a network of the same name exists on the UniFi controller.
 - **Write from UniFi (optional, off by default).** Port name, PoE, speed, admin state and VLANs on the switch; radio channel, power, width, Wi-Fi networks, LED and client block on the access point. Every write is dry-run first, audited, read back and reversible.
 - **Either device on its own.** A switch, an access point, or both.
 - **Observable.** `/healthz` and `/metrics` on loopback, structured logs, a `doctor` command that names the fix for each failure.

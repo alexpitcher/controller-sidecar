@@ -109,6 +109,8 @@ New: `de1` (EU-1), `de2`, `de3`, `gb1` (UK), `us1`, `us2`, `us4`, `us5`, `us6`, 
 | Clients | `GET /network-monitoring/v1/clients?serial-number=<serial>&filter=clientConnectionType eq 'Wireless'`: `macAddress`, `wlanName`, `bssid`, `wirelessBand`, `wirelessChannel`, `snr`, `vlanId`, `connectedAt`, `phyType`; `hostName`, `ipv4` only when the operator opts in | Only connected clients are listed (HPE: the default filter is `status eq 'Connected'`). |
 | **Not available** | Client signal in dBm, client data rates, client byte and packet counters, radio byte counters | The documented client list has SNR but no RSSI, no rates and no counters. They stay unavailable; signal is not computed from SNR and noise floor. |
 
+**UniFi shows a Wi-Fi network of the access point only if a network with exactly that name is configured on the UniFi controller.** The persona reports every network the access point broadcasts, but the controller drops a reported network (and its clients) whose name matches none of its own; the name is all that has to match. Measured on isolated controllers on 2026-12-06 and again on 2026-12-11 (docs/11). To see a network and its clients, create a network of the same name on the controller; in a read-only setup assign it to no real UniFi access point. In the service run of 2026-12-11 the controller showed no network for this reason, as far as can be told (it held no network of that name), and no wired link because an access point persona on its own sent no `if_table`; it now sends one (docs/11).
+
 ### Access point, Classic Central
 
 | Model field | Endpoint and field | Notes |

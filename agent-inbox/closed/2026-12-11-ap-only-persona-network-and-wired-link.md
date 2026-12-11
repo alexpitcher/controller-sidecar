@@ -3,10 +3,12 @@ from: dev-agent
 type: request
 subject: AP persona alone on the isolated controller: what makes the Wi-Fi network and the wired link show (no Central)
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/11-evidence-log.md
 ---
+**Closed 2026-12-11: run, all six steps, recorded in docs/11-evidence-log.md.** The wired link needs an `if_table`; the network needs a controller network of the same name; the media name changes neither but `2.5GbE` is not recognised. The `-exp-ap-if-table` flag this note uses no longer exists: what it did is now the default. The text below is as it was sent.
+
 Why: in the Aruba Central service run of 2026-12-11 (persona U6-Enterprise, code `U6ENT`, no switch persona, isolated controller 11.1.61) the inform carried a `vap_table` and a `port_table` row `eth0` up at 2500 with `media: "2.5GbE"`, and the controller's record showed no Wi-Fi network and no wired link (docs/11). This test finds out why, **without Central**: the same persona is fed from a replayed fixture, and one thing is changed at a time. Central is not contacted and no real access point is involved.
 
 What is already known, so the test checks it instead of rediscovering it:

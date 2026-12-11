@@ -14,14 +14,14 @@
     "U6ENT": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U6-Enterprise)"
     },
     "U6ENTIW": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U6-Enterprise-IW)"
     },
@@ -49,7 +49,7 @@
     "U7ENT": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Pro-Max)"
     },
@@ -63,14 +63,14 @@
     "U7IW": {
       "eth": {
         "count": 3,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-IW)"
     },
     "U7LR": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-LR)"
     },
@@ -109,21 +109,21 @@
     "U7PIW": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Pro-Wall)"
     },
     "U7PRO": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7 Pro)"
     },
     "U7PROMAX": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Pro-Max)"
     },
@@ -165,14 +165,14 @@
     "UAPA693": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Lite)"
     },
     "UAPA69E": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Mesh)"
     },
@@ -186,7 +186,7 @@
     "UAPA6A5": {
       "eth": {
         "count": 3,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-IW)"
     },
@@ -200,7 +200,7 @@
     "UAPA6B3": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-LR)"
     },
@@ -235,7 +235,7 @@
     "UKPW": {
       "eth": {
         "count": 1,
-        "media": "2.5GbE"
+        "media": "2.5GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Outdoor)"
     },

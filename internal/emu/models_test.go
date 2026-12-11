@@ -78,8 +78,8 @@ func TestGeneratedModelRegistryMatchesControllerMetadata(t *testing.T) {
 	if got := modelRegistry["USM8P"].Ports[7].Media; got != "GE" {
 		t.Errorf("USM8P port 8 media = %q, want GE", got)
 	}
-	if got := modelRegistry["U7PRO"].Ports[0].Media; got != "2.5GbE" {
-		t.Errorf("U7PRO uplink media = %q, want 2.5GbE", got)
+	if got := modelRegistry["U7PRO"].Ports[0].Media; got != "2.5GE" {
+		t.Errorf("U7PRO uplink media = %q, want 2.5GE", got)
 	}
 	if got := modelRegistry["U7MP"].Radios[0].NSS; got != 3 {
 		t.Errorf("U7MP radio NSS = %d, want 3", got)
