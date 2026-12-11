@@ -2,6 +2,7 @@
 
 ## Unreleased (on `next`, after 0.3.0-alpha.2)
 
+- `run -capture-dir <dir>` (mode lab only): the sanitized capture of the exchange with the controller that `lab` already offers, for a test run of the service; refused in production mode.
 - `junos`, after its first run against a device (a virtual Junos switch 24.4R2, read-only, adopted and held connected for 29 minutes on an isolated controller; docs/11): the pinned SSH host key is accepted whichever of the switch's keys it is (a switch has one per algorithm and offers one; a fingerprint of another was refused); CPU is the switch's one-minute figure where it gives one, not the five-second one; a switch that has no PoE is asked about it once, not on every poll.
 
 ## 0.3.0-alpha.2

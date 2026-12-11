@@ -232,3 +232,15 @@ func TestCentralPollFloor(t *testing.T) {
 		}
 	}
 }
+
+// run -capture-dir reaches the service in lab mode.
+func TestRunPassesTheCaptureDirInLabMode(t *testing.T) {
+	f := centraltest.New(t, "new")
+	cfg := centralConfig(t, f, "")
+	rf := runFlags{Config: filepath.Join(f.Dir, "config.yaml"), StateDir: filepath.Join(f.Dir, "state"), MappingDir: "../../mapping", APIP: "192.0.2.12",
+		Metrics: "off", AckIsolated: true, AckReadOnly: true, CaptureDir: filepath.Join(f.Dir, "cap")}
+	o, err := runOptsFromConfig(cfg, rf)
+	if err != nil || o.CaptureDir != rf.CaptureDir || o.LiveAP != central.VendorAP {
+		t.Fatalf("%v %+v", err, o.CaptureDir)
+	}
+}

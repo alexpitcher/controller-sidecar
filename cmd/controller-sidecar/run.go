@@ -50,6 +50,8 @@ type runFlags struct {
 	AckDeviceIdentity                                     bool
 	APManaged, APManagedApply, AckWrite                   bool
 	CXManaged, CXManagedApply                             bool
+	// CaptureDir: a sanitized capture of the exchange with the controller (lab mode only).
+	CaptureDir string
 }
 
 func runMain(args []string) error {
@@ -63,6 +65,7 @@ func runMain(args []string) error {
 	fs.StringVar(&rf.Metrics, "metrics-addr", defaultMetricsAddr(), "serve /metrics and /healthz here (loopback); \"off\" disables. Default: "+envMetricsAddr+", else 127.0.0.1:9109. A second instance on one host needs its own")
 	fs.BoolVar(&rf.AckHypervisorPersona, ackHypervisorPersona, false, "mode production only: allow personas.hypervisors, an experiment (docs/36); for a test the maintainer approved")
 	fs.BoolVar(&rf.AckDeviceIdentity, ackDeviceIdentity, false, "no longer needed and does nothing: personas.<role>.identity: device is allowed in every mode (docs/34); accepted so a unit that carries it still starts")
+	fs.StringVar(&rf.CaptureDir, "capture-dir", "", "mode lab only: record a SANITIZED capture of every exchange with the controller here (0700 dir); run `capture-check` on it before sharing")
 	fs.BoolVar(&rf.AckIsolated, "ack-isolated-controller", false, "confirm the controller is an ISOLATED test controller, never the production UDM SE")
 	fs.BoolVar(&rf.AckUnadopted, "ack-unadopted-model-code", false, "no longer needed (kept so existing scripts still run): a database-listed model code is allowed with a warning")
 	fs.BoolVar(&rf.AckReadOnly, ackReadOnlyAccess, false, "confirm the maintainer approved reading the real CX and Mist")
@@ -286,6 +289,12 @@ func runOptsFromConfig(cfg *config.Config, rf runFlags) (labOpts, error) {
 	}
 	o.SeedFile = seed
 	o.StateDir = filepath.Join(rf.StateDir, "adoption")
+	if rf.CaptureDir != "" {
+		if cfg.Production() {
+			return o, errors.New("-capture-dir is for a test controller (mode lab): it is refused in production mode")
+		}
+		o.CaptureDir = rf.CaptureDir
+	}
 	if rf.Metrics != "off" {
 		o.MetricsAddr = rf.Metrics
 	}
