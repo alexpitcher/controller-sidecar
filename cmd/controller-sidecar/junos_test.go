@@ -310,3 +310,34 @@ func TestCXWriteThroughTheJunosConnector(t *testing.T) {
 		t.Fatal("a confirmed commit was left pending")
 	}
 }
+
+// A device that is not a switch (a firewall, a router) is refused when the
+// service plans its run, with the setting that allows it named; with the
+// setting it is read.
+func TestJunosRefusesADeviceThatIsNotASwitch(t *testing.T) {
+	f := junostest.New(t)
+	f.Set(func(s *junostest.State) {
+		s.Model, s.ProductModel, s.OSName = "VSRX", "vSRX", "junos-es"
+		s.Ports = s.Ports[:3]
+		for _, p := range s.Ports {
+			p.PoE = nil
+		}
+	})
+	o := goodOpts(t)
+	o.FixturePath, o.MapPath = "", ""
+	o.ConfigPath, o.LiveSwitch, o.AckReadOnly = junosConfig(t, f), "junos", true
+	if _, err := planLab(o); err == nil || !strings.Contains(err.Error(), "not a switch") || !strings.Contains(err.Error(), "allow_non_switch") || !strings.Contains(err.Error(), "junos-es") {
+		t.Fatalf("got %v", err)
+	}
+	s := junosSettings(f)
+	s["allow_non_switch"] = "true"
+	r, err := connector.NewSwitch(t.Context(), "junos", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close(t.Context())
+	var out strings.Builder
+	if err := probeSwitch(t.Context(), r, "", &out); err != nil || !strings.Contains(out.String(), "junos: part number VSRX, 3 access + 0 cage ports") {
+		t.Fatalf("allowed: %v\n%s", err, out.String())
+	}
+}

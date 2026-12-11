@@ -157,8 +157,12 @@ type Member struct {
 
 // State is everything the fake reports. Tests change it through Fake.Set.
 type State struct {
-	Model   string // chassis description
-	Version string
+	Model string // chassis description
+	// ProductModel is what "show version" calls the device (the chassis
+	// description in lower case when empty); OSName its software family
+	// ("junos" when empty; a firewall says "junos-es").
+	ProductModel, OSName string
+	Version              string
 	// ELS selects the newer form of the switching and VLAN replies.
 	ELS bool
 	// BriefMAC nests the ELS MAC entries as the brief form does.
@@ -573,7 +577,14 @@ func (f *Fake) read(name string, req el) (string, bool) {
 	var b strings.Builder
 	switch name {
 	case "get-software-information":
-		b.WriteString("<software-information>\n" + t("host-name", Hostname) + t("product-model", strings.ToLower(st.Model)) + t("product-name", strings.ToLower(st.Model)) + t("junos-version", st.Version) + "</software-information>")
+		pm, osn := st.ProductModel, st.OSName
+		if pm == "" {
+			pm = strings.ToLower(st.Model)
+		}
+		if osn == "" {
+			osn = "junos"
+		}
+		b.WriteString("<software-information>\n" + t("host-name", Hostname) + t("product-model", pm) + t("product-name", strings.ToLower(pm)) + t("os-name", osn) + t("junos-version", st.Version) + "</software-information>")
 	case "get-chassis-inventory":
 		b.WriteString(`<chassis-inventory xmlns="http://xml.juniper.net/junos/23.2R1.14/junos-chassis">` + "\n" + `<chassis junos:style="inventory">` + "\n" + t("name", "Chassis") + t("serial-number", "SYNTHETICSERIAL1") + t("description", st.Model))
 		type key struct{ fpc, pic string }
