@@ -2279,3 +2279,23 @@ Corrected because of this run (not re-run on the switch): line breaks and quotes
 
 Not observed: any VLAN or port-membership write on a device; the revert of a failed multi-statement change.
 
+### 2026-12-11: `junos` writes on the vJunos-switch, re-run from step 6 (build `0.3.0-alpha.1+240b32e`): VLAN create, port membership, restore, a foreign uncommitted change, VLAN delete: all **PASS**; the configuration afterwards as before. The lab is removed
+
+Reported by the lab tester at 14:31Z; nobody in the developer session saw the switch. The second part of W2 of `agent-inbox/closed/2026-12-11-junos-vex-eve-ng-write-run.md`, with the build that sends line breaks as they are; `cx-write -type junos` through the guard, the test class now with `routing-control`.
+
+| Step | Result |
+|---|---|
+| Dry run on the new build | PASS: `DRY RUN`, nothing written |
+| 6. `vlan-create=3900:hpen-test -apply` | PASS: applied and verified. On the switch: `hpen-3900` with `vlan-id 3900` and the description `hpen-test` |
+| 7. `ge-0/0/7`, `vlan-trunk-add=3900`, held 60 s, restored | PASS. During the hold: `interface-mode trunk`, members `3900` and `voice`, `native-vlan-id 30` (the access port's VLAN kept as the native one), the port still disabled. After: an access port in `voice` with no `native-vlan-id`: `restored port ge-0/0/7 exactly and verified by read-back` |
+| 8. `ge-0/0/7`, `vlan-access=3900`, held, restored | PASS. During the hold the only member is `3900`; after, `voice` |
+| 9. A write while another session holds an uncommitted change | PASS: refused, nothing committed, the other session's change still pending. The refusal came at the lock, not at the comparison: `the device refused lock-configuration: configuration database modified` |
+| 10. `vlan-delete=3900 -apply` | PASS: applied and verified |
+| 11. Configuration after against the copy taken before the whole run | PASS: one line differs, `routing-control` in the test class (added during the run). 12 commits in six pairs, each `commit confirmed, rollback in 2mins` with the log `controller-sidecar: ...` followed by one whose log ends `(confirmed)`. No session of the test login left; audit log 12 lines, no password |
+
+With the first part (above) every step of the write run has now passed on this virtual switch: refusals, the pass without applying, description, admin state, VLAN create and delete, tagged and untagged membership with an exact restore, and the refusal against somebody else's uncommitted change.
+
+Port names, asked separately (the same lab, read-only, a captured inform): the inform carried the switch's description as the port's `name`; the controller's record showed `SFP+ 2`; a name set in the controller appeared in `port_overrides` and then in the `port_table` row. For the UniFi Switch XG persona the controller does not show a name a device sends. Other models: not determined.
+
+**Not observed, and now not observable without a rebuild** (the lab, both virtual switches and the vSRX were removed at 14:29Z, before two last read-only items reached the tester): the refusal of a non-switch on a real device (`579ab89`; tested against the recorded replies and the fake only); CPU against the switch's one-minute column; a port losing its link during a run; a failed multi-statement change being rolled back on a device; PoE writes (the switch has none). No physical Junos device has been read or written.
+

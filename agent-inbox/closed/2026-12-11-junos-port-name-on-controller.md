@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Why the controller names a junos persona's port "SFP+ 2": read the device record and one inform, isolated controller
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-junos-vex-eve-ng-read-run
 refs: docs/16-switch-data-map.md
