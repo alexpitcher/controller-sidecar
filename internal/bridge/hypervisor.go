@@ -67,8 +67,12 @@ type downlinkState struct {
 	port    int              // the switch persona port the edge names; 0 = not attached
 	clients []map[string]any // one row per MAC learned there, shaped like a mac_table row; never HostMAC
 	host    bool             // HostMAC is among what the switch learned there
-	speed   any              // that port's observed speed, nil when not observed
+	speed   any              // the link's observed speed, nil when not observed: a port's own, or for an aggregate the sum over the member links the switch reports as forwarding
 	duplex  any
+	// capacity, aggregates only, is the sum of the observed speeds of every
+	// member link that is up, forwarding or not; 0 when it is not known. With
+	// an active-backup bond it is larger than speed.
+	capacity int
 }
 
 func (d *Downlink) set(st downlinkState, status string) {
@@ -187,6 +191,7 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 	}
 	var entries []model.MACEntry
 	var row map[string]any
+	aggNote := ""
 	if e, isPort := idxOf[d.Native]; isPort {
 		row = rowOf(rows, e.Idx)
 		up, seen := row["up"].(bool)
@@ -222,6 +227,7 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 		}
 		var up []int
 		seen, uplinks := false, 0
+		linked, speedOf := 0, map[int]int{} // member links that are up, and their observed speeds
 		for _, m := range agg.Members {
 			e, ok := idxOf[m]
 			if !ok {
@@ -230,6 +236,12 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 			r := rowOf(rows, e.Idx)
 			if u, s := r["up"].(bool); s {
 				seen = true
+				if u {
+					linked++
+					if sp, ok := r["speed"].(int); ok && sp > 0 {
+						speedOf[e.Idx] = sp
+					}
+				}
 				// A member flagged as an uplink is never named: on an isolated
 				// controller an edge to such a port took the switch persona's own
 				// uplink away from the gateway (docs/11, 2026-12-11).
@@ -280,6 +292,32 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 			}
 		}
 		d.member, row, entries = pick, rowOf(rows, pick), agg.MACs
+		// The speed of an aggregate is not one member's. What is forwarding is
+		// the sum over the members the switch says are forwarding; what is
+		// installed is the sum over every member with link. Neither is claimed
+		// unless every speed in the sum was observed, and the switch persona's
+		// own ports keep their own negotiated rates.
+		if len(speedOf) == linked {
+			for _, sp := range speedOf {
+				st.capacity += sp
+			}
+		}
+		if len(active) > 0 {
+			sum, all := 0, true
+			for _, i := range active {
+				sp, ok := speedOf[i]
+				sum, all = sum+sp, all && ok
+			}
+			if all {
+				st.speed = sum
+			}
+			aggNote = fmt.Sprintf("; %d of %d member link(s) with link are forwarding", len(active), linked)
+			if all && st.capacity > 0 {
+				aggNote += fmt.Sprintf(": %d of %d Mbit/s", sum, st.capacity)
+			}
+		} else {
+			aggNote = fmt.Sprintf("; the switch does not say which of the %d member link(s) with link forward, so the speed shown is the named member's", linked)
+		}
 	}
 	st.known = true
 	if d.APMAC != "" {
@@ -306,8 +344,11 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 		clients = append(clients, c)
 	}
 	st.port, _ = row["port_idx"].(int)
-	st.clients, st.speed, st.duplex = clients, row["speed"], row["full_duplex"]
-	status = fmt.Sprintf("attached to switch persona port %d with %d address(es) below", st.port, len(clients))
+	st.clients, st.duplex = clients, row["full_duplex"]
+	if st.speed == nil {
+		st.speed = row["speed"]
+	}
+	status = fmt.Sprintf("attached to switch persona port %d with %d address(es) below", st.port, len(clients)) + aggNote
 	if d.HostMAC != "" {
 		if st.host {
 			status += "; the host's own address is there and is declared as the persona's second interface"
@@ -560,6 +601,10 @@ func (h *Hypervisor) Telemetry(now time.Time) inform.Telemetry {
 	eth0 := map[string]any{"name": "eth0", "mac": h.Link.MAC, "ip": h.IP, "up": true, "num_port": 1}
 	if st.speed != nil {
 		eth0["speed"], eth0["max_speed"] = st.speed, st.speed
+		if st.capacity > 0 {
+			// an aggregate: what its member links with link add up to
+			eth0["max_speed"] = st.capacity
+		}
 	}
 	if st.duplex != nil {
 		eth0["full_duplex"] = st.duplex
