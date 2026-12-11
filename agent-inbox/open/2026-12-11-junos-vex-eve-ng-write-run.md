@@ -102,4 +102,4 @@ Record PASS / FAIL / not observed per step with the command's output, and after 
 
 ## What to send back
 
-W1's replies first. Then per step of W2: PASS, FAIL or not observed, the command's output, the `show system commit` lines, the comparison of step 11, which permissions the class `sidecar-write` ended up with, and the build's version line. Then the lab may be removed: say that it was, and that nothing of it is left on the host. Results go to docs/11-evidence-log.md and docs/19 V36.
+W1's replies first. Then per step of W2: PASS, FAIL or not observed, the command's output, the `show system commit` lines, the comparison of step 11, which permissions the class `sidecar-write` ended up with, and the build's version line. Then the lab may be removed: say that it was, and that nothing of it is left on the host. Results go to docs/11-evidence-log.md and docs/19 V37.
