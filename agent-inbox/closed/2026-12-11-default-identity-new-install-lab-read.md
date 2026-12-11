@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Read-only: a new install takes the devices' own MACs for the switch and the access point (issues #1, #3)
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/34-device-identity.md
 ---

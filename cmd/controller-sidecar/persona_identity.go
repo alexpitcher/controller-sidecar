@@ -125,10 +125,22 @@ func resolveIdentity(r identityRequest) (mac string, device bool, why string, er
 		}
 		return virtual("chosen at an earlier start (" + c.Why + ")")
 	}
-	keep := func(c identityChoice) {
-		if b, err := json.Marshal(c); err == nil {
-			os.WriteFile(identityChoicePath(r.StateDir, r.Role), b, 0o600)
+	// The choice must be kept, or a later start could decide otherwise and
+	// change the MAC of an adopted persona. The state directory may not exist
+	// yet at a first start (the adoption store creates it later): it is made
+	// here, and a choice that cannot be written stops the start.
+	keep := func(c identityChoice) error {
+		if err := os.MkdirAll(r.StateDir, 0o700); err != nil {
+			return fmt.Errorf("the %s persona's identity could not be kept (%v): refusing to start, since a later start could then choose another MAC for an adopted persona", r.Role, err)
 		}
+		b, err := json.Marshal(c)
+		if err == nil {
+			err = os.WriteFile(identityChoicePath(r.StateDir, r.Role), b, 0o600)
+		}
+		if err != nil {
+			return fmt.Errorf("the %s persona's identity could not be kept (%v): refusing to start, since a later start could then choose another MAC for an adopted persona", r.Role, err)
+		}
+		return nil
 	}
 	vm, _, _, verr := virtual("")
 	if verr != nil {
@@ -137,21 +149,21 @@ func resolveIdentity(r identityRequest) (mac string, device bool, why string, er
 	if n, ok := model.NormalizeMAC(vm); ok {
 		if _, err := os.Stat(filepath.Join(r.StateDir, strings.ReplaceAll(n, ":", "-")+".json")); err == nil {
 			c := identityChoice{Mode: identity.ModeVirtual, Why: "this install adopted the persona under its virtual MAC before the device's own MAC became the default"}
-			keep(c)
-			return vm, false, c.Why, nil
+			return vm, false, c.Why, keep(c)
 		}
 	}
 	if r.ReadMAC != nil {
 		if m, ok := r.ReadMAC(); ok && identity.ValidateDeviceMAC(m) == nil {
 			if n, ok := model.NormalizeMAC(m); ok {
 				c := identityChoice{Mode: identity.ModeDevice, MAC: n, Why: "a new install, and the source knows the device's own MAC"}
-				keep(c)
-				return n, true, c.Why, nil
+				return n, true, c.Why, keep(c)
 			}
 		}
 	}
 	c := identityChoice{Mode: identity.ModeVirtual, Why: "a new install, but the source does not report the device's own MAC"}
-	keep(c)
+	if err := keep(c); err != nil {
+		return "", false, "", err
+	}
 	return vm, false, c.Why, nil
 }
 

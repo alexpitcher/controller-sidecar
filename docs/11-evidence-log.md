@@ -2430,3 +2430,27 @@ What this shows: the service's own payload for a hypervisor below another device
 
 **Not shown:** a real gateway, which holds those clients on its own port; the page; the replayed switch stands for no switch that was read.
 
+### 2026-12-11: issues #1 and #3, a new install takes the default identity on real devices (`v0.3.0-alpha.3`): **PASS** for the identity and the hold, switch and access point; one defect found
+
+Reported by the lab tester, 17:47Z to 18:22Z, following `agent-inbox/closed/2026-12-11-default-identity-new-install-lab-read.md`. The lab-owned Aruba CX and Mist access point, isolated UniFi Network 11.1.61, mode lab, read-only (no write flag), a fresh state directory, `-seed-file`, identity not set. The lab's usual pair was stopped for the run.
+
+| Step | Verdict | Observed |
+|---|---|---|
+| First start | **PASS** | For each persona: `identity: ... uses its real device's own MAC, inside the inform protocol to the controller only ...: a new install, and the source knows the device's own MAC`, and the placeholder `address:` line. For the access point also the line saying the configured address is used, not the source's. |
+| Identity files | **FAIL** | Neither `identity-switch.json` nor `identity-ap.json` existed after the first start or the adoption. Both appeared at the first restart, with `mode: device`. The tester's reading: `-state-dir` named a directory that did not exist yet, and the write failed silently. Confirmed in the code; fixed in the commit that adds this entry. |
+| Adopt | **PASS** | Both connected 15 s after the adopt. The access point's MAC equals the configured Mist AP MAC; the switch's equals the MAC seen for the switch's address (its base MAC was not read from the switch separately). |
+| `doctor` | PASS for the address lines | "reports a placeholder address ... for now" for both. No identity line until the files existed; then the device's-own-MAC line with the reason, for both. |
+| Controller at +2 min | **PASS** | Both state 1, placeholder addresses. |
+| Restart 5 min in | PASS but for the identity line | No re-adoption; still placeholders; **the hold was not started again**. The identity lines said "a new install" again, not "chosen at an earlier start" (a consequence of the missing files). |
+| The hold ends | **PASS** | 15 minutes after the personas first connected: `now reports its real address` for both, 4 seconds apart. The controller then shows the switch's real address and the access point's configured one. The controller's own `config_network.ip` for each stayed at the placeholder to the end (not investigated). |
+| Restart after the hold | **PASS** | `chosen at an earlier start (...)`; one `address:` line per persona saying the hold had ended before this start; the real addresses at once; no re-adoption. |
+| 10 min after the real addresses | **PASS** | Both state 1, real addresses, no client record by MAC or address, no address-conflict entry, no new critical entry. |
+
+**Client records on that controller.** It cannot see the real switch: no record at any time. For the real access point it held one old, disconnected client record from before the run; **the controller removed that record itself in the second the real-MAC device was adopted**, and it did not come back.
+
+No write: the read-only banners for the switch and Mist, no `APPLIED` line, no audit file, logged out of the switch at each stop. That every Mist request was a GET rests on the banner and the absence of a write flag; requests are not logged one by one. The system log also has four changes to the access point made by the Network application itself a minute after adoption, not by the tester.
+
+Afterwards: both real-MAC devices forgotten with the service running, the usual pair restarted, both of its personas back in 11 s without re-adoption and with their settings.
+
+What this adds: an access point and a physical switch take the default on a new install; the controller drops an existing client record for the MAC at adoption. Still not shown: a new install on a controller that holds a **live** client record for the device with its address.
+

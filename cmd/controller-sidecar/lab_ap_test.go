@@ -465,3 +465,34 @@ func TestAddressStartLinesSayWhichCaseApplies(t *testing.T) {
 		t.Fatalf("a new adoption found at start: only the line saying the hold runs again:\n%s", got)
 	}
 }
+
+// Found on a lab install (2026-12-11): -state-dir named a directory that did
+// not exist yet, the choice was silently not written, and the next start
+// decided again. A choice that is not kept could change an adopted persona's MAC.
+func TestIdentityChoiceIsKeptEvenInADirectoryThatDoesNotExistYet(t *testing.T) {
+	const dev = "00:11:22:33:44:55"
+	seed := filepath.Join(t.TempDir(), "seed")
+	os.WriteFile(seed, []byte("an-example-seed-value\n"), 0o600)
+	dir := filepath.Join(t.TempDir(), "not", "yet")
+	r := identityRequest{Role: "switch", FlagName: "-mac", SeedFile: seed, StateDir: dir, ReadMAC: func() (string, bool) { return dev, true }}
+	if mac, device, _, err := resolveIdentity(r); err != nil || !device || mac != dev {
+		t.Fatalf("%q %v %v", mac, device, err)
+	}
+	if c, ok := readIdentityChoice(dir, "switch"); !ok || c.Mode != "device" || c.MAC != dev {
+		t.Fatalf("the choice must be on disk after the first start: %+v %v", c, ok)
+	}
+	// the next start cannot read the MAC: the kept choice stands
+	r.ReadMAC = func() (string, bool) { return "", false }
+	if mac, device, why, _ := resolveIdentity(r); !device || mac != dev || !strings.Contains(why, "earlier start") {
+		t.Fatalf("%q %v %q", mac, device, why)
+	}
+	// a choice that cannot be written stops the start, whichever it is
+	blocked := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(blocked, []byte("x"), 0o600)
+	for _, read := range []func() (string, bool){func() (string, bool) { return dev, true }, func() (string, bool) { return "", false }} {
+		r = identityRequest{Role: "switch", FlagName: "-mac", SeedFile: seed, StateDir: blocked, ReadMAC: read}
+		if _, _, _, err := resolveIdentity(r); err == nil || !strings.Contains(err.Error(), "could not be kept") {
+			t.Fatalf("want a refusal, got %v", err)
+		}
+	}
+}
