@@ -35,7 +35,9 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,7 +68,7 @@ const (
 	ClassicDailyLimit = 5000
 	defaultDaily      = 1500
 	defaultReserve    = 500
-	defaultHourly     = 1200
+	defaultHourly     = 20
 	defaultGap        = 250 * time.Millisecond
 	maxPages          = 10
 	pageSize          = 1000
@@ -87,13 +89,129 @@ var (
 
 // RateLimitedError is HTTP 429. The caller backs off; this package never
 // retries it.
-type RateLimitedError struct{ RetryAfter time.Duration }
+type RateLimitedError struct {
+	RetryAfter time.Duration
+	// Held: nothing was sent; an earlier 429 is still being waited out.
+	Held bool
+}
 
 func (e *RateLimitedError) Error() string {
-	if e.RetryAfter > 0 {
+	switch {
+	case e.Held:
+		return fmt.Sprintf("central: not asking: Central refused with HTTP 429 and nothing is sent for another %s", e.RetryAfter.Round(time.Second))
+	case e.RetryAfter > 0:
 		return fmt.Sprintf("central: HTTP 429 (Retry-After %s)", e.RetryAfter)
 	}
 	return "central: HTTP 429 (rate limit)"
+}
+
+// BackoffHint tells the poller how long to wait (internal/poller).
+func (e *RateLimitedError) BackoffHint() time.Duration { return e.RetryAfter }
+
+// Holds (docs/37, "Rate limits"). The first service run against Central was
+// refused for 30 minutes after some 75 requests and asked again after 57
+// seconds (docs/11): the limit is shared with every tool that uses the same
+// API client, and asking early can only lengthen the refusal for all of them.
+const (
+	// defaultHold is the wait after a refusal that names no time; it doubles
+	// with every refusal in a row, to maxHold.
+	defaultHold = 15 * time.Minute
+	maxHold     = 4 * time.Hour
+)
+
+// holdState is the content of the hold file: no secret, no identifier.
+type holdState struct {
+	Until   time.Time `json:"until"`
+	Strikes int       `json:"strikes"` // refusals in a row without a named time
+}
+
+// retryAfter reads a Retry-After header: seconds, or an HTTP date.
+func retryAfter(h http.Header, now time.Time) time.Duration {
+	v := strings.TrimSpace(h.Get("Retry-After"))
+	if v == "" {
+		return 0
+	}
+	if s, err := strconv.Atoi(v); err == nil {
+		if s > 0 {
+			return time.Duration(s) * time.Second
+		}
+		return 0
+	}
+	if at, err := http.ParseTime(v); err == nil && at.After(now) {
+		return at.Sub(now)
+	}
+	return 0
+}
+
+// hold records a refusal (HTTP 429, or 503 with Retry-After): until it has
+// passed, spend refuses every request of this client, the token request
+// included, without sending it. The hold is written to the hold file, so a
+// restart or a crash loop does not ask early either, and logged once.
+func (c *Client) hold(named time.Duration, code int) *RateLimitedError {
+	c.mu.Lock()
+	wait := named
+	if wait <= 0 {
+		wait = defaultHold << min(c.strikes, 8)
+		c.strikes++
+	}
+	if wait > maxHold {
+		wait = maxHold
+	}
+	now := c.now()
+	if until := now.Add(wait); until.After(c.heldUntil) {
+		c.heldUntil = until
+	}
+	st := holdState{Until: c.heldUntil, Strikes: c.strikes}
+	left := c.heldUntil.Sub(now)
+	c.mu.Unlock()
+	how := "its Retry-After"
+	if named <= 0 {
+		how = "no Retry-After was given, so this connector's own wait, which doubles with each refusal in a row"
+	}
+	log.Printf("central: Central refused with HTTP %d. Nothing is sent to Central by this connector until %s (%s; %s). The data shown goes stale until then. The limit is shared with every other tool that uses the same API client (docs/37)",
+		code, c.heldUntil.UTC().Format("15:04:05Z"), left.Round(time.Second), how)
+	c.saveHold(st)
+	return &RateLimitedError{RetryAfter: left}
+}
+
+func (c *Client) saveHold(st holdState) {
+	if c.holdFile == "" {
+		return
+	}
+	b, _ := json.Marshal(st)
+	tmp := c.holdFile + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) != nil || os.Rename(tmp, c.holdFile) != nil {
+		os.Remove(tmp)
+		log.Printf("central: the hold could not be saved to its file; a restart before it ends would ask Central early")
+	}
+}
+
+// loadHold takes over a hold a previous run of the service recorded.
+func (c *Client) loadHold() {
+	if c.holdFile == "" {
+		return
+	}
+	b, err := os.ReadFile(c.holdFile)
+	var st holdState
+	if err != nil || json.Unmarshal(b, &st) != nil {
+		return
+	}
+	c.strikes = st.Strikes
+	if left := st.Until.Sub(c.now()); left > 0 && left <= maxHold {
+		c.heldUntil = st.Until
+		log.Printf("central: an earlier run was refused by Central (rate limit); nothing is sent until %s (%s)", st.Until.UTC().Format("15:04:05Z"), left.Round(time.Second))
+	}
+}
+
+// succeeded ends the count of refusals in a row.
+func (c *Client) succeeded() {
+	c.mu.Lock()
+	had := c.strikes > 0
+	c.strikes = 0
+	c.mu.Unlock()
+	if had {
+		c.saveHold(holdState{})
+	}
 }
 
 // StatusError is any other refusal by Central. The reply body is not kept: it
@@ -132,6 +250,10 @@ type Options struct {
 	DailyBudget  int
 	DailyReserve int
 	HourlyBudget int
+	// HoldFile is where a refusal by Central (HTTP 429) is recorded, so that a
+	// restart does not ask again before the time Central named. It holds a
+	// time and a count, no secret. Empty: the hold lives in memory only.
+	HoldFile string
 	// MinGap is the least time between two requests (250 ms when zero).
 	MinGap  time.Duration
 	Timeout time.Duration
@@ -166,6 +288,10 @@ type Client struct {
 	remaining int // the account's X-RateLimit-Remaining-Day; -1 unknown
 	calls     []time.Time
 	reported  time.Time // when the budget was last logged
+	heldUntil time.Time // nothing is sent before this (a 429)
+	strikes   int
+	holdFile  string
+	headers   string // the rate-limit header names last logged
 }
 
 var (
@@ -228,6 +354,11 @@ func NewClient(o Options) (*Client, error) {
 	}
 	if c.hourly <= 0 {
 		c.hourly = defaultHourly
+		if o.Write != nil {
+			// a write is one deliberate operation with its read-backs and its
+			// restore: it must not be cut off half way by the reader's budget
+			c.hourly = 200
+		}
 	}
 	switch o.API {
 	case APINew:
@@ -265,6 +396,11 @@ func NewClient(o Options) (*Client, error) {
 		}
 		c.tokens = &refreshing{c: c, st: st, id: o.ClientID, secret: o.ClientSecret}
 	}
+	c.holdFile = o.HoldFile
+	c.loadHold()
+	sharedOnce.Do(func() {
+		log.Printf("central: note: Central's rate limit is shared with every other tool that uses the same API client (client id), and is lower than HPE documents (docs/37). Give this service an API client of its own; with a shared one, a refusal stops the other tools too")
+	})
 	opts := []safety.Option{safety.WithSessionPOST(c.postAllowed)}
 	if c.write != nil {
 		opts = append(opts, safety.WithDELETE(c.write.allowed))
@@ -277,6 +413,8 @@ func NewClient(o Options) (*Client, error) {
 	}
 	return c, nil
 }
+
+var sharedOnce sync.Once
 
 // API reports which generation of Central the client speaks.
 func (c *Client) API() API { return c.api }
@@ -314,6 +452,10 @@ func scrub(op string, err error) error {
 func (c *Client) spend(ctx context.Context) error {
 	c.mu.Lock()
 	now := c.now()
+	if left := c.heldUntil.Sub(now); left > 0 {
+		c.mu.Unlock()
+		return &RateLimitedError{RetryAfter: left, Held: true}
+	}
 	switch c.api {
 	case APIClassic:
 		if d := now.UTC().Format("2006-01-02"); d != c.day { // the quota resets at midnight GMT
@@ -396,7 +538,60 @@ func (c *Client) Requests() (used, accountRemaining int) {
 	return n, -1
 }
 
+// headerSummary lists a reply's headers for the log of a refusal: every name,
+// and the value unless the header could identify the account or the request
+// (cookies, anything with id, token, auth, trace or key in its name) or the
+// value is not short plain text.
+func headerSummary(h http.Header) string {
+	var out []string
+	for k := range h {
+		v := strings.TrimSpace(h.Get(k))
+		if privateHeader.MatchString(k) || !plainValue.MatchString(v) {
+			out = append(out, k)
+		} else {
+			out = append(out, k+"="+v)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, "; ")
+}
+
+var (
+	privateHeader = regexp.MustCompile(`(?i)cookie|auth|token|trace|key|id$|-id-|^via$|server|location`)
+	plainValue    = regexp.MustCompile(`^[A-Za-z0-9 ,;=:./_+-]{1,80}$`)
+)
+
+// rateHeader matches the reply headers that describe a limit.
+var rateHeader = regexp.MustCompile(`(?i)rate-?limit|quota|throttl|retry-after`)
+
+// numeric is a header value that is safe to print: digits and separators only.
+var numeric = regexp.MustCompile(`^[0-9 .,;=a-z-]{1,40}$`)
+
 func (c *Client) noteHeaders(h http.Header) {
+	// log the limit headers Central sends, when the set of them changes: their
+	// names, and a value only when it is a plain number
+	var names, shown []string
+	for k := range h {
+		if rateHeader.MatchString(k) {
+			names = append(names, k)
+		}
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		if v := strings.ToLower(strings.TrimSpace(h.Get(k))); numeric.MatchString(v) {
+			shown = append(shown, k+"="+v)
+		} else {
+			shown = append(shown, k)
+		}
+	}
+	key := strings.Join(names, ",")
+	c.mu.Lock()
+	changed := key != c.headers
+	c.headers = key
+	c.mu.Unlock()
+	if changed && key != "" {
+		log.Printf("central: rate-limit headers in Central's reply: %s", strings.Join(shown, ", "))
+	}
 	if c.api != APIClassic {
 		return
 	}
@@ -482,17 +677,16 @@ func (c *Client) do(ctx context.Context, op, method, path string, q url.Values, 
 			return nil, authRefused{op + ": the credential's role does not allow this request (HTTP 403)"}
 		case resp.StatusCode == http.StatusNotFound:
 			return nil, fmt.Errorf("central: %s: %w", op, ErrNotFound)
-		case resp.StatusCode == http.StatusTooManyRequests:
-			e := &RateLimitedError{}
-			if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
-				e.RetryAfter = time.Duration(s) * time.Second
-			}
-			return nil, e
+		case resp.StatusCode == http.StatusTooManyRequests,
+			resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("Retry-After") != "":
+			log.Printf("central: %s was refused with HTTP %d; the reply's headers: %s", op, resp.StatusCode, headerSummary(resp.Header))
+			return nil, c.hold(retryAfter(resp.Header, c.now()), resp.StatusCode)
 		case resp.StatusCode < 200 || resp.StatusCode > 299:
 			return nil, &StatusError{Op: op, Code: resp.StatusCode}
 		case rerr != nil:
 			return nil, scrub(op, rerr)
 		}
+		c.succeeded()
 		return data, nil
 	}
 }

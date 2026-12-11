@@ -67,10 +67,17 @@ The lab's workspace is shared, so the connector must leave most of the quota to 
 - Requests are spaced at least 250 ms apart (4 a second at most).
 - The cost of one poll of an access point is 2 calls (AP details, wireless clients; one more per further 1000 clients), plus the BSSID list once every 10 minutes. One poll of a switch is 2 calls (details, ports), 3 for a CX switch (PoE), plus its LLDP neighbours once every 5 minutes. With `poll_seconds: 120` an AP costs about 1600 calls a day, which is over the default budget: **set `poll_seconds: 180` or more for Classic Central** (about 1100 a day). The service's default poll interval of some tens of seconds would exhaust any budget by mid-morning; the connector cannot see the poll interval (it belongs to the service), so this is the operator's to set; when the budget runs out the source is reported as failing with the reason, not as a device that is down.
 
-### New Central (documented)
+### New Central (documented, and what was observed instead)
 
-- "10 APIs per second across Central account", shared by every credential of the account; HTTP 429 when exceeded. No daily quota is documented.
-- The connector spaces requests 250 ms apart and keeps a courtesy budget per rolling hour, `settings.hourly_budget`, default **1200**. One AP poll is 4 calls (AP details, radios, BSSIDs, clients); one switch poll is 3 (details, interfaces, PoE). At a 30 second poll an AP costs 480 calls an hour.
+- HPE: "10 APIs per second across Central account", shared by every credential of the account; HTTP 429 when exceeded. No daily quota is documented.
+- **FAIL against that, observed 2026-12-11 (docs/11):** the first service run read four paths of one access point (details, radios, BSSIDs, clients) every 60 seconds and was refused with HTTP 429 and `Retry-After` of 30 minutes after about sixteen polls (some 75 requests, under 5 a minute). The connector's first defaults (a 1200 an hour budget, a poll every 60 seconds) were built on the documented figure and were wrong.
+- **Second-hand, from the lab (its own tools and records; not seen by this project):** no other tool using the same API client was refused during that half hour, so the limit fell on the paths the service read, not on the client as a whole; the lab reads the same access point monitoring paths once every 1800 seconds and the client list every 180 seconds without refusal, and saw the same kind of refusal once before. That the limit is per path is the lab's inference. **The threshold and its window are not known.**
+- **Defaults now, set to what is known to work rather than to what is documented:** a poll **every 30 minutes** when the device's entry sets no `poll_seconds`, and never more often than every five minutes. One poll of an access point is **3 requests** (AP details, radios, clients) and a fourth (the BSSID list) once an hour; one poll of a switch is 3 (details, interfaces, PoE). The connector's own budget, `settings.hourly_budget`, defaults to **20** an hour (the ceiling the lab set for its client); requests are 250 ms apart. A 60 minute run sends 9 to 13 requests: a token, the model, a first poll of 4, a poll of 3 at 30 minutes, and at most one more poll of 4. The service logs the interval and the cost of a poll at start, and the count every ten minutes.
+- **What that means for what UniFi shows.** Radios, channels, networks and the client list are as old as the last poll: up to 30 minutes. A client that joins is not shown for up to 30 minutes and one that leaves is shown for as long. The persona stays connected between polls and its data is marked stale only when a poll is overdue. Everything is read at the one interval: a faster client list (the lab's own tool reads it every 180 seconds) would be 20 requests an hour by itself, the whole ceiling, so it is not built. Central is therefore a slow source; an access point that can be read directly is not.
+- **A refusal is a hold, and the hold is global.** After HTTP 429, or 503 with `Retry-After`, nothing is sent by that client to any path until the time Central named has passed (`Retry-After` in seconds or as a date): not by either reader, not a token request, and not by a restarted service, because the hold is written to `central-hold.json` in the state directory (a time and a count; `settings.hold_file` for a command run without a state directory). The limit may be per path; holding only the refused path would be enough if that were known, and holding everything is the safe choice while it is not. With no `Retry-After` the wait is 15 minutes and doubles with each refusal in a row, to 4 hours. The log says once why and until when, and lists the refusal's reply headers (every name; a value unless the header could identify the account or the request); polls fail with the time left. The first service run did none of this: it asked again 57 seconds after being told 30 minutes. That was a defect.
+- Rate-limit headers in ordinary replies are logged when they first appear, so a run can show what the limit is.
+- **Use an API client of its own** where one can be had. The service says at start, and `doctor` warns, that a limit may be shared with whatever else uses the client.
+- A writing client (the held write test) has a budget of 200 an hour, so that a write with its read-backs and its restore is not cut off half way; it obeys a hold like any other, which means a restore can be delayed by a refusal: one more reason the write test waits.
 
 ## Regional base URLs
 
@@ -217,7 +224,7 @@ sources:
       enabled: true
       base_url: "https://gb1.api.central.arubanetworks.com"
       credential_ref: "file:/run/secrets/central-client-secret"   # the client secret
-      poll_seconds: 60            # classic: 180 or more
+      # poll_seconds: 1800       # unset: every 30 minutes; never under 300 (see "Rate limits")
       settings:
         api: "new"                # or "classic"
         client_id: "..."
@@ -256,7 +263,9 @@ Two rounds by the lab tester with `probe-ap -shapes`, one online AP-635 and one 
 
 **Confirmed on a third read** (the corrected build): CPU and memory from the one-element `apStats` list, the port speed, and that `uptimeInMillis` is milliseconds (two reads 905 s apart differed by 908 s).
 
-**Not observed:** any client (the list was empty at all three reads), so none of the client fields; whether utilisation 0 on both radios was true; a second radio on one band; the switch reader; Classic Central; any write.
+**The service** (the reader behind a persona on an isolated controller) ran for 20 minutes: persona U6-Enterprise on a virtual MAC, adopted, radios and health as the probe showed them. The controller showed no network and no wired link for the persona, cause not determined (docs/11). It ended on the 429 described under "Rate limits".
+
+**Not observed:** a token renewal; any client (the list was empty at all three reads), so none of the client fields; whether utilisation 0 on both radios was true; a second radio on one band; the switch reader; Classic Central; any write.
 
 The switch reader could not be tried: the lab's records show no switch in that workspace (gateways and access points only). It stays documentation only.
 

@@ -828,7 +828,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	}
 	if plan.reader != nil {
 		// the switch poll interval, unless the device's entry sets its own
-		interval := time.Duration(plan.cfg.Sources.PollSeconds(o.LiveSwitch, plan.cfg.Polling.AOSCXSeconds)) * time.Second
+		interval := pollIntervalFor(o.LiveSwitch, plan.cfg.Sources.PollSeconds(o.LiveSwitch, 0), time.Duration(plan.cfg.Polling.AOSCXSeconds)*time.Second)
 		if o.pollInterval > 0 {
 			interval = o.pollInterval
 		}

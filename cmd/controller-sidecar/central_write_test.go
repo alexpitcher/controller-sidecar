@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/central"
 	"github.com/alexpitcher/controller-sidecar/internal/central/centraltest"
@@ -159,5 +161,74 @@ func TestCentralTestNetworkIsCreatedAndRemovedAndAnExistingOneIsRefused(t *testi
 	}
 	if p := f.FindProfile("wlan-ssids", centraltest.SSID, ""); p == nil {
 		t.Error("the existing network is gone")
+	}
+}
+
+// The service path: a Central-managed access point with no clients and no
+// switch is shown through its persona, and the inform carries its radios, its
+// network (one VAP per band with the BSSID Central listed) and its wired port.
+func TestCentralAccessPointIsReportedThroughItsPersona(t *testing.T) {
+	mini, f := newMini(t), centraltest.New(t, "new")
+	f.Clients = nil // as on the lab's AP at every read so far
+	centralConfig(t, f, "")
+	p := filepath.Join(f.Dir, "config.yaml")
+	b, _ := os.ReadFile(p)
+	src := strings.Replace(string(b), "http://192.0.2.10:8080/inform", mini.srv.URL+"/inform", 1)
+	src = strings.Replace(src, `unifi_model: "E7"`, `unifi_model: "auto"`, 1)
+	src = strings.Replace(src, "        api: \"new\"\n", "        api: \"new\"\n        hourly_budget: \"500\"\n", 1) // the test polls every 300 ms
+	os.WriteFile(p, []byte(src), 0o600)
+	o := goodOpts(t)
+	o.ConfigPath = p
+	o.NoSwitch, o.FixturePath, o.MapPath, o.IP = true, "", "", ""
+	o.WithAP, o.LiveAP, o.AckReadOnly = true, central.VendorAP, true
+	o.APIP, o.APMAC = "10.0.0.10", "02:00:00:aa:00:09"
+	o.Duration, o.pollInterval = 4*time.Second, 300*time.Millisecond
+	var out bytes.Buffer
+	if err := runLab(context.Background(), o, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	inf := mini.latestModel("U6ENT")
+	if inf == nil || inf["default"] == true {
+		t.Fatalf("the persona must adopt; saw models %v\n%s", mini.byModel, out.String())
+	}
+	js, _ := json.Marshal(inf)
+	if os.Getenv("DUMP_INFORM") != "" {
+		t.Logf("%s", js)
+	}
+	vaps, _ := inf["vap_table"].([]any)
+	if len(vaps) != 4 { // synthetic-net on three bands, synthetic-guest on 5 GHz
+		t.Errorf("%d VAPs in the inform, want 4: %v", len(vaps), inf["vap_table"])
+	}
+	for _, must := range []string{`"essid":"` + centraltest.SSID + `"`, centraltest.BSSID5, centraltest.BSSID6} {
+		if !bytes.Contains(js, []byte(must)) {
+			t.Errorf("the inform lacks %s", must)
+		}
+	}
+	ports, _ := inf["port_table"].([]any)
+	if len(ports) != 1 {
+		t.Fatalf("port_table %v", inf["port_table"])
+	}
+	if row := ports[0].(map[string]any); row["up"] != true || row["speed"] != float64(2500) {
+		t.Errorf("wired port row %v", row)
+	}
+	if w := f.Writes(); len(w) != 0 {
+		t.Errorf("the service sent %+v", w)
+	}
+}
+
+// Central's poll interval: 30 minutes when the entry sets none, never under
+// five; other connectors are untouched.
+func TestCentralPollFloor(t *testing.T) {
+	for _, tc := range []struct {
+		typ        string
+		configured int
+		want       time.Duration
+	}{
+		{central.VendorAP, 0, 30 * time.Minute}, {central.VendorAP, 60, 5 * time.Minute}, {central.VendorAP, 600, 10 * time.Minute},
+		{central.VendorSwitch, 0, 30 * time.Minute}, {"aruba-instant", 0, 20 * time.Second}, {"aruba-instant", 45, 45 * time.Second},
+	} {
+		if got := pollIntervalFor(tc.typ, tc.configured, 20*time.Second); got != tc.want {
+			t.Errorf("%s poll_seconds %d: %s, want %s", tc.typ, tc.configured, got, tc.want)
+		}
 	}
 }

@@ -3,7 +3,7 @@ from: aruba-central-connector
 type: request
 subject: Aruba Central, read-only: the service with central-ap on the online AP and the ISOLATED controller, 30 minutes
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-aruba-central-read-run
 refs: docs/37-aruba-central.md
@@ -61,3 +61,5 @@ Per step PASS / FAIL / not observed; the lines asked for; the build's `version` 
 
 - **Evidence:** docs/37; docs/11 (the three reads of 2026-12-11).
 - **Confidence:** the reads are verified for this AP with no client; the service path with this reader is inferred (it has only met the fake).
+
+**Run 2026-12-11 on build `53cd182`, stopped at 20 minutes on HTTP 429 (docs/11). Do not run again as written:** the request figures above (4 a poll, every 60 s) are what tripped Central's limit. A later note replaces this one when the lab says the API client may be used again.
