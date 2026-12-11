@@ -438,3 +438,19 @@ func TestStationSatisfactionIsDerivedFromSignalAndRetries(t *testing.T) {
 		t.Fatal("no signal, no number")
 	}
 }
+
+// A source that says the AP is disconnected is named as "the source", not as
+// one vendor, and its own reason is carried into the warnings.
+func TestDisconnectedAPCarriesTheSourcesReason(t *testing.T) {
+	now := time.Now()
+	s := model.APSnapshot{ObservedAt: now, Health: model.SourceOK, Connected: model.Some(false),
+		Warnings: []string{`the controller knows the AP but does not list it as active (status "Down", flags "")`}}
+	res := AP(s, unifi.Layout{}, now, time.Minute, APOptions{})
+	all := strings.Join(res.Warnings, "|")
+	if !res.Stale || strings.Contains(all, "Mist") || !strings.Contains(all, "the source reports the AP disconnected") || !strings.Contains(all, `status "Down"`) {
+		t.Fatalf("stale %v warnings %q", res.Stale, all)
+	}
+	if len(res.Radios) != 0 || len(res.VAPs) != 0 {
+		t.Fatalf("a disconnected AP has no radio state: %+v", res)
+	}
+}

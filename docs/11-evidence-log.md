@@ -2601,3 +2601,14 @@ Reported by the lab test session (issue #12). The lab made the AP reach the virt
 - **Consequence in code (this commit):** the reader used to refuse an AP that is not in the active table. It now falls back to the AP's row of `show ap database`: the model comes from `AP Type`, the AP is reported as not connected with a warning carrying the controller's status and flags, and no radio, network or client is reported. Fixtures `testdata/aruba/aos8/show-ap-database*.json` are in the observed shape.
 - Not yet observed: a row of `show ap active`, `show ap bss-table` or `show ap association`; the persona.
 
+### 2026-12-11, 23:30Z to 23:45Z: the AP's image upgrade, and the persona for an AP that is not active
+
+Reported by the lab test session (issue #12). The persona ran from a build of this branch at `44ea2b3` against the isolated UniFi Network 11.1.61 controller.
+
+- **How a campus AP fetches its image, from the AP's own lines in the controller's log** (this corrects what was written from memory): FTP to the controller first ("FTP Failed: 1. Trying TFTP"), then TFTP ("transfer timed out"), then SCP to the controller on TCP 22 ("Use SCP upgrade"), then "Reboot after image upgrade failed by SCP". With the lab's line open for the pair, the next attempt read "Reboot after successful image upgrade by FTP" after a 30-second transfer. While the path was closed the controller's session table held only UDP 8211 and 8515 for the AP.
+- **Creating the AP's stored group on the controller** (empty, no virtual AP) cleared the `U` flag within a minute (`UI` to `ID`).
+- **The persona with the AP's row `Down` (not active): PASS, it starts.** "aruba-aos8 reports AP-305, bands []", persona UAP-nanoHD (U7NHD), adopted after 17 x 404, CONNECTED. The controller shows: adopted, state 1, no clients; both radios state `INIT` with channel and power null; `vap_table` empty. No radio or network is shown as up.
+- **FAIL, text, fixed in this commit:** the only warning read "Mist reports the AP disconnected" and did not carry the controller's status or flags. It now reads "the source reports the AP disconnected" and is followed by the reader's own reason.
+- **As designed, to be clear about it:** UniFi shows the persona as online while the real AP is down. The persona is the sidecar's own inform session; a source that reports the AP disconnected makes the persona report no radio state, not go offline. The same holds for a Mist AP.
+- One read-only login session on the Mobility Controller after four minutes at a 30-second poll: the session is held, not made again per poll.
+
