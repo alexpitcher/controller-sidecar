@@ -38,12 +38,9 @@ type newAP struct {
 	RawPorts  json.RawMessage `json:"ports"`
 	RawWLANs  json.RawMessage `json:"wlans"`
 
-	APStats *struct {
-		CPU *lfloat `json:"cpuUtilization"`
-		Mem *lfloat `json:"memoryUtilization"`
-	} `json:"-"`
-	Radios []newRadio `json:"-"`
-	Ports  []struct {
+	APStats *newAPStats `json:"-"`
+	Radios  []newRadio  `json:"-"`
+	Ports   []struct {
 		Name   text `json:"name"`
 		Status text `json:"status"` // UP, DOWN, DISABLED
 		Speed  text `json:"speed"`  // "5 Gbps", "100 Mbps"
@@ -58,8 +55,30 @@ type newAP struct {
 	unread []string
 }
 
+type newAPStats struct {
+	CPU *lfloat `json:"cpuUtilization"`
+	Mem *lfloat `json:"memoryUtilization"`
+}
+
 // parts decodes the nested parts of the AP details.
+//
+// apStats: HPE's reference types it as an object. Central sends a LIST of
+// such objects (observed 2026-12-11, docs/11; one online AP). A list of one is
+// read as that one; a longer list is not read, because nothing says which
+// element is the current one. The documented object form is still accepted.
 func (ap *newAP) parts() {
+	if raw := ap.RawStats; len(raw) > 0 && raw[0] == '[' {
+		var list []newAPStats
+		switch err := json.Unmarshal(raw, &list); {
+		case err != nil:
+			ap.unread = append(ap.unread, "apStats")
+		case len(list) == 1:
+			ap.APStats = &list[0]
+		case len(list) > 1:
+			ap.unread = append(ap.unread, "apStats (a list of several, with nothing to say which is current)")
+		}
+		ap.RawStats = nil
+	}
 	for _, p := range []struct {
 		name string
 		raw  json.RawMessage
@@ -381,12 +400,18 @@ func pct(t text) model.Optional[int] {
 	return model.None[int]()
 }
 
-// speedMbps reads a port speed as new Central writes it: "10 Mbps",
-// "100 Mbps", "1 Gbps", "2.5 Gbps", "5 Gbps".
+// speedMbps reads a port speed as new Central writes it. HPE's reference
+// gives "10 Mbps", "100 Mbps", "1 Gbps", "2.5 Gbps", "5 Gbps"; Central sends a
+// bare whole number (observed 2026-12-11, docs/11), which is read as Mb/s:
+// the reference's own text says the speed "is measured in Mbps". That reading
+// of the bare number is an inference; the value itself was not seen.
 func speedMbps(s string) (int, bool) {
 	v, ok := text(s).num()
 	if !ok || v <= 0 {
 		return 0, false
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+		return n, true
 	}
 	switch t := strings.ToLower(s); {
 	case strings.Contains(t, "gbps"):

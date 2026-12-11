@@ -1,6 +1,6 @@
 # HPE Aruba Networking Central: research and the connector design
 
-**Status: built from HPE's public developer documentation. One read-only first contact has happened (2026-12-11, the lab tester, new Central): the token and the first GET were accepted and the reader could not parse the reply (see "First contact"). Nothing else has been run against Aruba Central, and no write has been sent.** Every statement about a response is a statement about HPE's published API reference (the OpenAPI definitions on its developer site, read on 2026-12-11), not about what a Central account returns. Sources are entries 59 to 66 of [SOURCES.md](SOURCES.md). Where a statement is this project's inference rather than HPE's text, it says "inference" or "assumption".
+**Status: built from HPE's public developer documentation, and corrected once from a read-only first contact with new Central (2026-12-11, the lab tester; see "First contact"): the access point reader read one online and one offline AP, with no client on either. The client fields, the switch reader, Classic Central and every write are still documentation only. No write has been sent.** Every statement about a response is a statement about HPE's published API reference (the OpenAPI definitions on its developer site, read on 2026-12-11), not about what a Central account returns. Sources are entries 59 to 66 of [SOURCES.md](SOURCES.md). Where a statement is this project's inference rather than HPE's text, it says "inference" or "assumption".
 
 Why: the maintainer asked for it on 2026-12-11 ("maybe we can build central integration too? plenty of sites and playground available for that"). Reads first; writes to one named access point were allowed by him the same day, inside the repository's write rules (see "Writes").
 
@@ -92,9 +92,9 @@ New: `de1` (EU-1), `de2`, `de3`, `gb1` (UK), `us1`, `us2`, `us4`, `us5`, `us6`, 
 
 | Model field | Endpoint and field | Notes |
 |---|---|---|
-| Model, name, address, connected, uptime, CPU, memory | `GET /network-monitoring/v1/aps/{serial}`: `model`, `deviceName`, `ipv4`, `status` (`ONLINE`/`OFFLINE`), `uptimeInMillis`, `apStats.cpuUtilization`, `apStats.memoryUtilization` | One call. |
+| Model, name, address, connected, uptime, CPU, memory | `GET /network-monitoring/v1/aps/{serial}`: `model`, `deviceName`, `ipv4`, `status` (`ONLINE`/`OFFLINE`), `uptimeInMillis`, `apStats.cpuUtilization`, `apStats.memoryUtilization` | One call. `apStats` is documented as an object and was observed as a list of objects. |
 | Radio band, channel, width, power, noise floor, utilisation, clients | `GET /network-monitoring/v1/aps/{serial}/radios`: `band` ("2.4 GHz"), `channel`, `bandwidth` ("20 MHz"), `power` (dBm), `noiseFloor`, `channelUtilization`, `txUtilization`, `rxUtilization`, `nonWifiInterference`, `clientCount`, `macAddress`, `status` | Numbers are documented as strings. A radio whose band is not one of the three is left out with a warning. |
-| Wired ports | AP details, `ports[]`: `name`, `status`, `speed` ("5 Gbps"), `duplex` | "Auto" duplex is unavailable, not full. |
+| Wired ports | AP details, `ports[]`: `name`, `status`, `speed`, `duplex` | HPE documents the speed as text ("5 Gbps"); Central sent a bare number, read as Mb/s (see "First contact"). "Auto" duplex is unavailable, not full. |
 | Wi-Fi networks and their bands | AP details, `wlans[]`: `wlanName`, `band` ("2.4 GHz, 5 GHz"), `status` | HPE describes `wlanName` as "SSID name". **Assumption:** it is the network name clients see, not only a profile name. |
 | BSSIDs | `GET /network-monitoring/v1/bssids?filter=serialNumber eq '<serial>'`: `bssid`, `wlanName`, `radioMacAddress` | The band of a BSSID is the band of the radio with that MAC. |
 | Clients | `GET /network-monitoring/v1/clients?serial-number=<serial>&filter=clientConnectionType eq 'Wireless'`: `macAddress`, `wlanName`, `bssid`, `wirelessBand`, `wirelessChannel`, `snr`, `vlanId`, `connectedAt`, `phyType`; `hostName`, `ipv4` only when the operator opts in | Only connected clients are listed (HPE: the default filter is `status eq 'Connected'`). |
@@ -237,9 +237,26 @@ Least privilege: for reads, a credential whose user has a **read-only (view-only
 
 `controller-sidecar probe-ap -config <file> -type central-ap -ack-read-only-access [-shapes]` reads the access point once through the connector, with no controller involved, and prints a summary that names nothing: the model and bands, the persona the pairing table gives, each radio's settings, counts of networks, BSSIDs and clients, and how many clients came with a signal, a rate or counters. With `-shapes` the reader repeats its documented reads with small pages and the command prints each reply's key names and value types (a string only as empty, a whole number, a number, a number with a unit, or text; a key that could be an identifier as `*`). That output is what corrects the fake. `probe-switch -type central-switch -shapes` does the same for a switch. The lab request is `agent-inbox/open/2026-12-11-aruba-central-read-run.md`.
 
-## First contact, 2026-12-11
+## First contact, 2026-12-11 (new Central, read-only)
 
-The lab tester ran `probe-ap` against new Central for one online and one offline access point (docs/11). The token request and `GET /network-monitoring/v1/aps/{serial}` were accepted (2xx for both; an offline AP is answered, not 404), and **the AP details reply did not decode**: HPE's reference (`getAccessPointDetailsV1`) types some of its fields as numbers or lists and Central sent something else. Which field is not known yet: the probe at that commit printed shapes only after a successful read. Since then the readers accept a number, a numeric string or null for every scalar, decode the nested parts of the AP details separately, name the key in a decode error, and the probe prints shapes regardless. The next run's shape output decides what is corrected in the reader and in the fake; until it is in, the table above for new Central is HPE's reference with one known error in it.
+Two rounds by the lab tester with `probe-ap -shapes`, one online AP-635 and one offline AP-615 (docs/11). Nobody in the developer session saw Central; what is below is the probe's output, which carries key names, value types and counts and no value that names anything.
+
+**Works as documented:** the GreenLake client-credentials token; the four reads and the device inventory, all answered 2xx (22 requests in the second round, no 4xx); the list envelope (`items`, `count`, `total`, `next`); the model string (`AP-635`, `AP-615`: the pairing rows resolve); bands as "2.4 GHz"; a radio's width as "80 MHz"; the WLAN list with its bands; the BSSID list (1 network on two bands gave 2 BSSIDs, which agrees with the lab's own record); `scopeId` in the inventory as a numeric string; an **offline AP is answered like any other** (status offline, `uptimeInMillis` null, every radio with null channel, width and power, no networks), not with 404.
+
+**Where HPE's reference (`getAccessPointDetailsV1`, `getAccessPointRadioListV1`) is wrong or silent, as observed:**
+
+| Field | HPE's reference | Central sent | What the reader does now |
+|---|---|---|---|
+| AP details `apStats` | an object | a **list** of such objects (non-empty for both APs) | a list of one is read; a longer one is not (nothing says which element is current) and is reported |
+| AP details `radios[].radioStats` | an object | a list of objects | not used (the radio list has the same values) |
+| AP details `ports[].speed` | text such as "5 Gbps" | a bare whole number as a string on a port with link, text on one without | a bare number is read as Mb/s (the reference's own words: "measured in Mbps"); **inference**, the value was not seen |
+| AP details `radios[].power` | a number as a string | a number then a unit | not used (the radio list's `power` is a bare number, as documented) |
+| Radio list `channel` | a string, example a bare number | text that is a number and one suffix character of the ArubaOS legend (the reader's parser, which accepts only that, read 120 and 69 from it, with widths 80 and 160 MHz given separately) | as built: the suffix assumption held for these two radios |
+| Radio list, a radio that is off | not described | `channel`, `bandwidth`, `power`, `mode` and every utilisation null | the radio is in the identity's bands and is not a radio of the snapshot |
+
+**Not observed:** any client (the list was empty on both), so none of the client fields; CPU and memory values (the first build could not read the list; the corrected reader has not been re-run); whether utilisation 0 on both radios was true; a second radio on one band; the switch reader; Classic Central; any write.
+
+The AP-615 reported bands 2.4 and 6 GHz: its second radio was on 6 GHz, as the pairing row's "one radio on either 5 or 6 GHz" allows.
 
 ## What is unverified
 

@@ -2073,3 +2073,25 @@ Command, per access point: `controller-sidecar probe-ap -config <file> -type cen
 - **Not observed:** the model, radios, networks, clients, every other request.
 
 Changed because of it (not yet re-run): every scalar the readers take is accepted as a number, a numeric string or null, and anything else leaves that field unavailable instead of failing the reply; the nested parts of the AP details are decoded one by one; a decode error names the key and the two JSON types, never a value; `probe-ap -shapes` prints the shapes whether or not the reader could parse the replies.
+
+### 2026-12-11: `central-ap`, second read of Aruba Central (new Central API, build `120d5ad`): **PASS** for one online and one offline access point with no clients; two documented shapes are wrong
+
+Reported by the lab tester at 12:40Z, the probe's whole output for both runs (key names, value types, counts; read by the tester for identifiers before sending). Nobody in the developer session saw Central. Same command as the entry above; 11 requests per run by construction, 22 in total, all 2xx; nothing written. The tester repeated its source check that the read path cannot write at this commit.
+
+| | Online AP-635 | Offline AP-615 |
+|---|---|---|
+| Model, persona | `AP-635`, U6-Enterprise | `AP-615`, U6-Enterprise |
+| Bands (identity) | 2.4 + 5 + 6 | 2.4 + 6 |
+| Connected | yes | no |
+| Uptime | read | not reported (`uptimeInMillis` null) |
+| Radios in the snapshot | 2: 5 GHz channel 120, 80 MHz, 17 dBm, noise -92; 6 GHz channel 69, 160 MHz, 21 dBm, noise -90 | none (every radio has null channel, width, power) |
+| Networks, BSSIDs | 1 network on 5 and 6 GHz, 2 BSSIDs (agrees with the lab's record of 26 November) | 0 |
+| Clients | 0 (the list was empty) | 0 |
+| CPU, memory | **not read**: `apStats` is a list, the reference says an object | the same |
+| Wired port speed | **not read**: a bare number string, the reference says "5 Gbps" | no link |
+
+- **PASS:** token, the four reads and the inventory; model and bands; radio band, channel (with a width suffix the parser accepted), width, power, noise floor; networks with their bands and BSSIDs; an offline AP answered 2xx with nothing known.
+- **FAIL, corrected after this run and not re-run:** CPU and memory (`apStats` a list of objects), wired port speed (a bare number).
+- **Not observed:** any client field (no client on either AP); whether utilisation 0 and client count 0 on the two radios were true; the 2.4 GHz radio of the AP-635 (in the identity, no row: its channel, width and power were null); the switch reader; Classic Central; any write.
+
+The fake (`internal/central/centraltest`) now sends `apStats` and `radioStats` as lists, a port speed as a bare number and a channel with a width suffix; docs/37 "First contact" lists each difference from HPE's reference.
