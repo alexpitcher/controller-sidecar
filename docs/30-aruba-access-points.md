@@ -45,7 +45,7 @@ Source: the AOS 8 API pages on developer.arubanetworks.com; output formats from 
 
 | Read | From | Notes |
 |---|---|---|
-| Model, uptime | `show ap active ap-name <n>`: `AP Type`, `Uptime` | |
+| Model, uptime | `show ap active ap-name <n>`: `AP Type`, `Uptime`. An AP the controller knows but does not list as active (joining, upgrading, down) is read from its row of `show ap database` instead (`AP Type`, `Status`, `Flags`; observed 2026-12-11): the model is known, the AP is reported as not connected, with no radios | |
 | Radios: band, channel, width, EIRP, clients | `show ap bss-table ap-name <n>`: `band/ht-mode/bandwidth` (ArubaOS 8.9 and later) or `phy` (earlier), `ch/EIRP/max-EIRP`, `cur-cl` | A radio that broadcasts no network has no row and is not reported. Power is EIRP (it includes antenna gain). |
 | Wi-Fi networks, bands and BSSIDs | the same table: `ess`, `bss` | All BSSIDs are known at once. |
 | Clients (MAC, BSSID, network, VLAN, 802.11 type, time associated) | `show ap association ap-name <n>`, rows flagged `A` (associated) | No signal figure is in this command, so client signal is unavailable. |

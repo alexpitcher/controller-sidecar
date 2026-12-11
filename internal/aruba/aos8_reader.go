@@ -149,17 +149,36 @@ func (r *AOS8Reader) bssTable(ctx context.Context) ([]aos8BSS, []string, error) 
 	return out, warns, nil
 }
 
-func (r *AOS8Reader) apActive(ctx context.Context) (map[string]string, error) {
+// apRow finds the AP on the controller: its row of the active table, or, when
+// the controller knows the AP but does not list it as active (it is down,
+// upgrading its image, or inactive for want of a group or licence), its row of
+// show ap database. Seen on a Mobility Controller 8.13.3.2 (docs/11,
+// 2026-12-11): a joining AP was in the database with "AP Type", "Status" and
+// "Flags" while the active table was still empty. The database command takes
+// no AP name, so the row is picked out of the reply by name.
+func (r *AOS8Reader) apRow(ctx context.Context) (row map[string]string, active bool, err error) {
 	rows, err := r.show(ctx, "show ap active")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	for _, row := range rows {
 		if row["Name"] == r.APName {
-			return row, nil
+			return row, true, nil
 		}
 	}
-	return nil, errors.New("aruba-aos8: the controller lists no active access point with the name given as ap_name")
+	if _, err := r.cmd(""); err != nil {
+		return nil, false, err
+	}
+	rows, err = r.Client.Show(ctx, "show ap database")
+	if err != nil {
+		return nil, false, err
+	}
+	for _, row := range rows {
+		if row["Name"] == r.APName {
+			return row, false, nil
+		}
+	}
+	return nil, false, errors.New("aruba-aos8: the controller lists no access point, active or not, with the name given as ap_name")
 }
 
 // Identify reads the AP's model and the bands it broadcasts on.
@@ -167,13 +186,16 @@ func (r *AOS8Reader) Identify(ctx context.Context) (connector.APIdentity, error)
 	if err := ctx.Err(); err != nil {
 		return connector.APIdentity{}, err
 	}
-	ap, err := r.apActive(ctx)
+	ap, active, err := r.apRow(ctx)
 	if err != nil {
 		return connector.APIdentity{}, err
 	}
 	m := modelName(ap["AP Type"])
 	if m == "" {
 		return connector.APIdentity{}, errors.New("aruba-aos8: the controller reports no type for the AP")
+	}
+	if !active {
+		return connector.APIdentity{Model: m}, nil // no radio is up, so no band is known
 	}
 	bss, _, err := r.bssTable(ctx)
 	if err != nil {
@@ -239,9 +261,22 @@ func (r *AOS8Reader) Fetch(ctx context.Context) (model.APSnapshot, error) {
 	if closed {
 		return model.APSnapshot{}, errors.New("aruba-aos8: reader closed")
 	}
-	ap, err := r.apActive(ctx)
+	ap, active, err := r.apRow(ctx)
 	if err != nil {
 		return model.APSnapshot{}, err
+	}
+	if !active {
+		src := r.Source
+		if src == "" {
+			src = "aruba-aos8-live"
+		}
+		// Known to the controller but not active: no radio, network or client
+		// is reported, and none is made up.
+		return model.APSnapshot{
+			Source: src, Provenance: "ArubaOS 8 controller API (showcommand)", ObservedAt: r.now(), Health: model.SourceOK,
+			Name: r.APName, Connected: model.Some(false),
+			Warnings: []string{fmt.Sprintf("the controller knows the AP but does not list it as active (status %q, flags %q); no radio is reported", ap["Status"], ap["Flags"])},
+		}, nil
 	}
 	bss, warns, err := r.bssTable(ctx)
 	if err != nil {

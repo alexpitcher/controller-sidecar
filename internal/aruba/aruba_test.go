@@ -614,9 +614,10 @@ func TestAOS8EmptyControllerIsAnErrorNotASnapshot(t *testing.T) {
 	f, srv := newFakeAOS8(t)
 	empty := fixture(t, "aos8/show-ap-active.empty.json")
 	f.replies["show ap active ap-name lab-ap-315"] = empty
+	f.replies["show ap database"] = []byte(`{"AP Database": [], "_data": ["Total APs:0"], "_meta": ["Name"]}`)
 	r := aos8Reader(t, srv.URL)
 	ctx := context.Background()
-	if _, err := r.Identify(ctx); err == nil || !strings.Contains(err.Error(), "no active access point") {
+	if _, err := r.Identify(ctx); err == nil || !strings.Contains(err.Error(), "lists no access point") {
 		t.Fatalf("identify on an empty controller: %v", err)
 	}
 	if s, err := r.Fetch(ctx); err == nil {
@@ -661,5 +662,42 @@ func TestAOS8ActiveAPWithNoBSSHasNoRadios(t *testing.T) {
 	}
 	if s.Health != model.SourceOK || !s.UptimeSec.Known() {
 		t.Errorf("the read itself succeeded: health %q uptime known %v", s.Health, s.UptimeSec.Known())
+	}
+}
+
+// An access point the controller knows but does not list as active (seen on a
+// Mobility Controller 8.13.3.2 while a joining AP-305 was upgrading its image,
+// docs/11 2026-12-11: a row in show ap database, the active table empty) is
+// identified from the database row and reported as not connected, with no
+// radio, network or client.
+func TestAOS8APInTheDatabaseButNotActive(t *testing.T) {
+	f, srv := newFakeAOS8(t)
+	f.replies["show ap active ap-name lab-ap-315"] = fixture(t, "aos8/show-ap-active.empty.json")
+	f.replies["show ap database"] = fixture(t, "aos8/show-ap-database.inactive.json")
+	r := aos8Reader(t, srv.URL)
+	ctx := context.Background()
+	id, err := r.Identify(ctx)
+	if err != nil || id.Model != "AP-305" || len(id.Bands) != 0 {
+		t.Fatalf("identity %+v err %v", id, err)
+	}
+	s, err := r.Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up, known := s.Connected.Get(); !known || up {
+		t.Errorf("connected %v known %v, want known and false", up, known)
+	}
+	if len(s.Radios) != 0 || len(s.WLANs) != 0 || len(s.Clients) != 0 || s.UptimeSec.Known() {
+		t.Fatalf("something was invented: %+v", s)
+	}
+	if len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], `"Upgrading"`) || !strings.Contains(s.Warnings[0], `"UI"`) {
+		t.Errorf("warnings %v", s.Warnings)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.commands {
+		if strings.HasPrefix(c, "show ap bss-table") || strings.HasPrefix(c, "show ap association") {
+			t.Errorf("an inactive AP's radio tables were asked for: %q", c)
+		}
 	}
 }

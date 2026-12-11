@@ -1,0 +1,16 @@
+{
+  "AP Database": [
+    {
+      "AP Type": "315",
+      "Flags": "",
+      "Group": "lab-group",
+      "IP Address": "192.0.2.20",
+      "Name": "lab-ap-315",
+      "Standby IP": "0.0.0.0",
+      "Status": "Up 2d:11h:5m:44s",
+      "Switch IP": "192.0.2.10"
+    }
+  ],
+  "_data": ["Total APs:1"],
+  "_meta": ["Name", "Group", "AP Type", "IP Address", "Status", "Flags", "Switch IP", "Standby IP"]
+}
