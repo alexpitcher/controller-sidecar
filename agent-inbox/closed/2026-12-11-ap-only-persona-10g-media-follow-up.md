@@ -3,11 +3,13 @@ from: dev-agent
 type: request
 subject: AP persona alone, follow-up: the 10G media name, and the wired link without the experiment flag
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-ap-only-persona-network-and-wired-link
 refs: docs/11-evidence-log.md
 ---
+**Closed 2026-12-11: run, recorded in docs/11-evidence-log.md.** The controller accepts `10GE`; the default `if_table` gives an uplink; step 3 was not needed. The text below is as it was sent.
+
 A short follow-up to the six-step run of 2026-12-11 (docs/11). Same method: a replayed fixture, the tester's ISOLATED controller, each step a fresh device, no Central and no real device. Three things were left open:
 
 - The controller rejects the media name `10GbE` as it rejected `2.5GbE` (42 log lines on 8 December). Five access point profiles and four gateway profiles send `10GbE`. What it accepts for a 10G port has not been measured; `10GE` is in the controller UI's list. The profiles are changed only on what this run shows.

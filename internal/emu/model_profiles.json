@@ -2964,7 +2964,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "10GbE",
+          "media": "10GE",
           "is_uplink": true
         }
       ],
@@ -3110,7 +3110,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "10GbE",
+          "media": "10GE",
           "is_uplink": true
         }
       ],
@@ -3443,7 +3443,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "10GbE",
+          "media": "10GE",
           "is_uplink": true
         }
       ],
@@ -3613,7 +3613,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "10GbE",
+          "media": "10GE",
           "is_uplink": true
         }
       ],
@@ -4126,7 +4126,7 @@
           "ifname": "eth1",
           "name": "1",
           "port_idx": 2,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth2",
@@ -4150,7 +4150,7 @@
           "ifname": "eth5",
           "name": "5",
           "port_idx": 6,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth6",
@@ -20656,19 +20656,19 @@
           "ifname": "eth4",
           "name": "WAN",
           "port_idx": 5,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth5",
           "name": "LAN",
           "port_idx": 6,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth6",
           "name": "WAN2",
           "port_idx": 7,
-          "media": "10GbE"
+          "media": "10GE"
         }
       ]
     },
@@ -20736,25 +20736,25 @@
           "ifname": "eth2",
           "name": "LAN",
           "port_idx": 3,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth3",
           "name": "LAN",
           "port_idx": 4,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth4",
           "name": "WAN2",
           "port_idx": 5,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth5",
           "name": "LAN",
           "port_idx": 6,
-          "media": "10GbE"
+          "media": "10GE"
         }
       ]
     },
@@ -20781,13 +20781,13 @@
           "ifname": "eth2",
           "name": "WAN2",
           "port_idx": 3,
-          "media": "10GbE"
+          "media": "10GE"
         },
         {
           "ifname": "eth3",
           "name": "LAN2",
           "port_idx": 4,
-          "media": "10GbE"
+          "media": "10GE"
         }
       ]
     },
@@ -20801,7 +20801,7 @@
           "ifname": "eth0",
           "name": "eth0",
           "port_idx": 1,
-          "media": "10GbE",
+          "media": "10GE",
           "is_uplink": true
         }
       ],
