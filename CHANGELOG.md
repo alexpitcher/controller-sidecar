@@ -2,6 +2,7 @@
 
 ## Unreleased (on `next`, after 0.3.0-alpha.1)
 
+- `probe-shape -aruba` against a controller also accepts `show ap database` and `show version`.
 - Aruba access point readers (`aruba-instant`, `aruba-aos8`): reopened by the maintainer on 2026-12-11 after being deferred on 2026-12-09. No change of behaviour; still **unverified on hardware**. The lab request is rewritten for any Instant-mode AP the lab names (docs/30).
 - **Experimental, off by default: a hypervisor and its virtual machines in the topology (issue #5, docs/36).** `personas.hypervisors` (name, the switch's port or link aggregation group, optional model, optional `host_mac`) adds a further UniFi switch persona that stands for the hypervisor: what the switch learned there is shown below it, not side by side on the switch port. With `host_mac` the host is the device itself and not one more client. Nothing is read from the hypervisor, the persona has no write path, and nothing set on it in UniFi has any effect. Refused in `mode: production` unless started with `-ack-hypervisor-persona-in-production`. An aggregate works with an AOS-CX switch only, and never when its member ports are flagged as uplinks. Run with synthetic devices on an isolated controller (docs/11, 2026-12-11); the service's own persona has not run against a controller.
 - The write workers act only on what the controller sent to their own persona: a setting addressed to another device, an unknown one or none is ignored by the worker itself.

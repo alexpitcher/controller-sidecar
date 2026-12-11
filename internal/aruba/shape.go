@@ -12,7 +12,8 @@ import (
 
 // ProbeAllowed reports whether probe-shape may run a show command: for
 // Instant, the commands the REST API Guide lists as supported by the
-// monitoring API; for a controller, the three the reader uses.
+// monitoring API; for a controller, the three the reader uses, plus show ap database (APs that
+// are down) and show version (a command that answers as text, not a table).
 func ProbeAllowed(typ, cmd string) bool {
 	if strings.ContainsAny(cmd, "|;&\n\r") {
 		return false
@@ -23,7 +24,7 @@ func ProbeAllowed(typ, cmd string) bool {
 		ok = []string{"show aps", "show clients", "show client debug", "show clients debug", "show network", "show stats ap", "show version",
 			"show summary", "show ap-env", "show running-config", "show wired-port-settings", "show port status"}
 	case "aruba-aos8":
-		ok = []string{"show ap active", "show ap bss-table", "show ap association"}
+		ok = []string{"show ap active", "show ap bss-table", "show ap association", "show ap database", "show version"}
 	}
 	for _, p := range ok {
 		if cmd == p || strings.HasPrefix(cmd, p+" ") {

@@ -128,6 +128,8 @@ Everything. In particular:
 
 ## Hardware checklist
 
+A second request, `agent-inbox/open/2026-12-11-aruba-aos8-vmc-read-test.md`, tests the controller reader against a virtual Mobility Controller with no access points: sign-in, the real `showcommand` JSON, an empty AP table and error replies. It cannot show radios or clients.
+
 The request for an Instant-mode AP the lab names, with the changes the AP may need first, is `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md` (first written for one AP-305, rewritten on 2026-12-11; not started). HPE's Instant user guide and REST API guide say a factory-default Instant AP signs in as `admin` with its serial number as the password (Instant 8.5 and later), may ask for a country code, and has the REST API off. On the lab's AP-305 on 2026-12-09 the serial number and the older default were both refused, for a reason never found (docs/11); the rest is not observed. A model without a row in `mapping/ap-mapping.csv` is refused at start: add its row from its data sheet before the run.
 
 Read-only. Stop conditions: the UniFi controller is not the isolated one; any write-shaped request in the device's own log; a burst of 4xx or 5xx; an identifier about to reach Git.
@@ -144,7 +146,7 @@ Before starting, the operator records (identifiers removed): model, mode, softwa
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| A0 | `controller-sidecar probe-shape -config <cfg> -ack-read-only-access -aruba "<commands>"`: for Instant `show aps,show stats ap,show clients,show client debug,show clients debug,show network,show version,show running-config`; for a controller `show ap active ap-name <n>,show ap bss-table ap-name <n>,show ap association ap-name <n>` | Prints table titles, column names, row counts and configuration keywords, never a value, so the output can be pasted whole. It settles items 1 to 5 of "What is not verified" and the questions under "Writes" | not run |
+| A0 | `controller-sidecar probe-shape -config <cfg> -ack-read-only-access -aruba "<commands>"`: for Instant `show aps,show stats ap,show clients,show client debug,show clients debug,show network,show version,show running-config`; for a controller `show ap active ap-name <n>,show ap bss-table ap-name <n>,show ap association ap-name <n>` (also allowed: `show ap database`, `show version`) | Prints table titles, column names, row counts and configuration keywords, never a value, so the output can be pasted whole. It settles items 1 to 5 of "What is not verified" and the questions under "Writes" | not run |
 | A1 | `controller-sidecar run -config <cfg> -state-dir <new dir> -ap-ip 192.0.2.50 -metrics-addr off -ack-isolated-controller -ack-read-only-access` with the entry above and no switch source (`lab` needs a switch; an access point on its own is `run`) | Start-up logs `AP persona chosen from the hardware (<type> reports AP-<model>, bands [...])` and names UAP-nanoHD | not run |
 | A2 | Adopt the new device in the isolated controller | It adopts and stays connected; the log shows no poll failure | not run |
 | A3 | Compare the controller's radios with the AP's own CLI (`show aps` / `show ap bss-table`) | Same channel and width per band | not run |

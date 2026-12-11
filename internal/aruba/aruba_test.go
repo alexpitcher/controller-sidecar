@@ -591,7 +591,7 @@ func TestTextShapeHasStructureAndNoValues(t *testing.T) {
 func TestProbeAllowlist(t *testing.T) {
 	for typ, cmds := range map[string][]string{
 		"aruba-instant": {"show aps", "show running-config", "show stats ap 192.0.2.10", "show network lab-net"},
-		"aruba-aos8":    {"show ap active ap-name x", "show ap bss-table"},
+		"aruba-aos8":    {"show ap active ap-name x", "show ap bss-table", "show ap database", "show version"},
 	} {
 		for _, c := range cmds {
 			if !ProbeAllowed(typ, c) {
