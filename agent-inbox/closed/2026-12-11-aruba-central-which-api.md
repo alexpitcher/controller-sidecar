@@ -3,7 +3,7 @@ from: aruba-central-connector
 type: question
 subject: Aruba Central, before any API call: which Central the lab workspace is, its region, a read-only API client
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/37-aruba-central.md
 ---
@@ -24,3 +24,5 @@ Nothing in this note sends a request to Central's API. Everything is read off th
 
 - **Evidence:** HPE's developer documentation, docs/SOURCES.md 59, 62, 64.
 - **Confidence:** inferred from documentation; nothing has been run against Central.
+
+**Answered 2026-12-11** by the lab tester from the lab's own read (kinds and counts only; not seen by this project): the workspace's cluster is a hybrid in which both APIs answer, and the free access points are configured by new Central; no view-only API client exists and none can be made without a new identity; the free access points' group holds only those two devices, which carry no network and have been offline since 7 December; no webhook or Classic notification rule exists, new-Central alert types are enabled by inheritance and whether they e-mail anyone could not be read. Recorded in docs/37. The read run that follows is `2026-12-11-aruba-central-read-run`.
