@@ -113,6 +113,10 @@ UniFi can hold one record for each of your devices or two. With two (your device
 - **An install made before 0.3.0, and any other device type,** keeps a virtual MAC and shows a placeholder address for good; the topology shows `undefined` for the gateway's port. Moving an existing install over means forgetting and re-adopting each device in UniFi: [the steps](docs/34-device-identity.md#migrating-an-existing-install-to-the-devices-own-mac).
 - `controller-sidecar doctor` says which of the two each device has, and why.
 
+## A hypervisor and its virtual machines
+
+Experimental, off by default. Virtual machines behind a hypervisor normally show in UniFi as separate clients on one port. With a `personas.hypervisors` entry naming the switch port (or, on an Aruba CX, the link aggregation group) the hypervisor is on, the service adds one more UniFi device that stands for the hypervisor, and the clients learned there are shown below it; with `host_mac` the host is that device. It reads nothing from the hypervisor and writes nothing anywhere. It has run on one production network (a Proxmox host on an Aruba CX) and on virtual switches; the topology page itself has not been looked at. [How to use it](docs/36-hypervisor-topology.md#how-to-use-it).
+
 ## How it stays safe
 
 - **Read-only by default.** Devices are queried with GET only, enforced by a transport allowlist. Writes need an explicit write mode and pass through one guard.
