@@ -777,7 +777,11 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 		plan.ap.peer = peer
 	}
 	if !plan.noSwitch {
-		downlinks, err := attachHypervisors(e, reg, plan.hv, plan.mac, out)
+		apPersona := ""
+		if plan.ap != nil {
+			apPersona = plan.ap.mac
+		}
+		downlinks, err := attachHypervisors(e, reg, plan.hv, plan.mac, apPersona, out)
 		if err != nil {
 			return err
 		}

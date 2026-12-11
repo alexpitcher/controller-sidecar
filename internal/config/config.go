@@ -774,6 +774,11 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 		case ports[port]:
 			bad("personas.hypervisors[%d].switch_port is used twice: one hypervisor per port", i)
 		}
+		for _, u := range c.Personas.Switch.UplinkPorts {
+			if u == port {
+				bad("personas.hypervisors[%d].switch_port %q is listed in personas.switch.uplink_ports: a hypervisor persona is never attached to an uplink of the switch", i, port)
+			}
+		}
 		if h.UnifiModel != "" && !hypervisorModel.MatchString(h.UnifiModel) {
 			bad("personas.hypervisors[%d].unifi_model must be a UniFi model code such as %s", i, DefaultHypervisorModel)
 		}

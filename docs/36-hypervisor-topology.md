@@ -331,7 +331,9 @@ One effect on existing installs: a `setstate` the controller sends to the access
 
 To undo: remove the block and the flag, restart, and forget that device in UniFi. The clients then return to where the controller places them without it; how long that takes is not observed.
 
-**Refused at start:** no switch, `telemetry.client_insights: false`, no identity seed, a port that is an uplink, a model that is not a switch or has PoE ports, a name or port used twice.
+**Never on the access point's port.** While the switch persona shows the access point persona on the named port, the hypervisor persona does not attach and the log says why: the access point persona names that port as its own uplink. It cannot be refused at start, because where the access point is plugged in is learned while running.
+
+**Refused at start:** a port listed in `personas.switch.uplink_ports`, no switch, `telemetry.client_insights: false`, no identity seed, a port that is an uplink, a model that is not a switch or has PoE ports, a name or port used twice.
 
 **Unverified: everything about a controller.** Tested against the fake controller only (`cmd/controller-sidecar/lab_hypervisor_test.go`, `internal/bridge/hypervisor_test.go`): what the personas send. Not observed on any controller:
 

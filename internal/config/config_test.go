@@ -442,6 +442,7 @@ func TestHypervisorPersonas(t *testing.T) {
 		"no port":     {"    - {name: \"pve\"}\n", "switch_port"},
 		"same port":   {"    - {name: \"a\", switch_port: \"7\"}\n    - {name: \"b\", switch_port: \"7\"}\n", "one hypervisor per port"},
 		"bad model":   {"    - {name: \"a\", switch_port: \"7\", unifi_model: \"US 48\"}\n", "unifi_model"},
+		"an uplink":   {"    - {name: \"a\", switch_port: \"1/1/25\"}\n", "uplink_ports"},
 		"unknown key": {"    - {name: \"a\", switch_port: \"7\", bridge: \"vmbr0\"}\n", "bridge"},
 		"bad host":    {"    - {name: \"a\", switch_port: \"7\", host_mac: \"01:00:5e:00:00:01\"}\n", "host_mac"},
 		"not a MAC":   {"    - {name: \"a\", switch_port: \"7\", host_mac: \"pve1\"}\n", "host_mac"},

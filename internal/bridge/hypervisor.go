@@ -31,6 +31,10 @@ type Downlink struct {
 	// second interface, so the controller holds one record for the hypervisor
 	// (docs/34, way B). Declared only once the switch has listed it there.
 	HostMAC string
+	// APMAC, when set, is the access point persona's MAC. The hypervisor
+	// persona never attaches to a port the switch persona shows that MAC on:
+	// the access point persona names that port as its own uplink.
+	APMAC string
 	// OnChange, if set, is told in words whenever what the persona can show
 	// changes (attached where, or why not). It holds no identifiers.
 	OnChange func(status string)
@@ -208,6 +212,16 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 		d.member, row, entries = pick, rowOf(rows, pick), agg.MACs
 	}
 	st.known = true
+	if d.APMAC != "" {
+		list, _ := row["mac_table"].([]map[string]any)
+		for _, m := range list {
+			if m["mac"] == d.APMAC {
+				st.known = false
+				status = "not attached: the access point persona is on that port of the switch, and one port cannot hold both; name another port"
+				return
+			}
+		}
+	}
 	all := learned(entries)
 	if len(all) == 0 {
 		status = "not attached: the switch has learned no address there"

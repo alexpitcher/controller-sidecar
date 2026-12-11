@@ -381,3 +381,30 @@ func TestHypervisorHostIsTheNode(t *testing.T) {
 		t.Fatalf("not attached: %v", got)
 	}
 }
+
+// One port cannot hold the access point persona and a hypervisor persona.
+func TestHypervisorNeverAttachesWhereTheAccessPointIs(t *testing.T) {
+	const ap = "02:00:00:00:00:03"
+	var said string
+	link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7", APMAC: ap, OnChange: func(s string) { said = s }}
+	h := &Hypervisor{Link: link, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+	// the switch persona shows the access point persona on port 7 (render has
+	// already replaced the real access point's MAC with the persona's)
+	snap := onPort7(ap, guest("01"))
+	rows := swRows(snap)
+	before := macsOf(rowOf(rows, 7)["mac_table"])
+	link.take(rows, snap, testMap())
+	tel := h.Telemetry(time.Unix(1_700_000_000, 0))
+	if len(tel.LLDP) != 0 || tel.Extra != nil || total(tel.Ports) != 0 || !strings.Contains(said, "access point persona") {
+		t.Fatalf("must not attach (status %q): %+v", said, tel)
+	}
+	if got := macsOf(rowOf(rows, 7)["mac_table"]); !reflect.DeepEqual(got, before) {
+		t.Fatalf("the switch row must be left alone: %v", got)
+	}
+	// the access point is elsewhere: attached as usual
+	snap = onPort7(guest("01"))
+	link.take(swRows(snap), snap, testMap())
+	if tel := h.Telemetry(time.Unix(1_700_000_000, 0)); len(tel.LLDP) != 1 {
+		t.Fatal("attached when the access point is not on the port")
+	}
+}

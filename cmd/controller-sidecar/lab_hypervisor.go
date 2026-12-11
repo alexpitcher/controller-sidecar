@@ -157,13 +157,14 @@ func parseIPv4(s string) []byte {
 
 // attachHypervisors adds the personas to the emulator and returns the links
 // the switch persona fills.
-func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC string, out io.Writer) ([]*bridge.Downlink, error) {
+func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC, apMAC string, out io.Writer) ([]*bridge.Downlink, error) {
 	sm, _ := model.NormalizeMAC(switchMAC)
+	am, _ := model.NormalizeMAC(apMAC)
 	var links []*bridge.Downlink
 	for _, hp := range plans {
 		hm, _ := model.NormalizeMAC(hp.mac)
 		name := hp.name
-		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, HostMAC: hp.hostMAC, OnChange: func(status string) {
+		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, HostMAC: hp.hostMAC, APMAC: am, OnChange: func(status string) {
 			log.Printf("hypervisor persona %q: %s", name, status)
 		}}
 		if err := e.Add(emu.DeviceSpec{MAC: hp.mac, Model: hp.modelID, IP: hp.ip, Name: hp.name}); err != nil {
