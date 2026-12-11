@@ -246,7 +246,7 @@ personas:
       switch_port: "1/1/7"      # the switch's own name for the port, or for the link aggregation group ("lag1")
       unifi_model: "USL48B"     # optional; a UniFi switch model without PoE
       host_mac: ""              # optional; the host's own MAC: the host is then the device, not a client below it
-      synthetic_lldp_row: false # optional; see "The port number on the switch's end"
+      synthetic_lldp_row: false # optional, experimental, isolated controllers only; see "The port number on the switch's end"
 ```
 
 Each entry adds a third kind of persona beside the switch and the access point. It stands for the hypervisor and has no device of its own.
@@ -271,7 +271,7 @@ The controller keeps a declared interface until the persona is forgotten. Removi
 **The port number on the switch's end.** The controller draws the edge from the hypervisor persona's own report, but it numbers the switch's end only from the switch persona's LLDP table: a row there must name a MAC of the hypervisor persona. Without one the edge reads "port 0" (seen with the service on a virtual switch, docs/11, 2026-12-11). Two ways to a number:
 
 - **The host really sends LLDP** (an `lldpd` on the hypervisor) **and `host_mac` is set.** The switch then hears the host, the switch persona reports that neighbour as it reports any other, and the controller matches it to the persona through the declared MAC. Nothing is invented. Seen with synthetic devices for a gateway upstream; not yet with the service.
-- **`synthetic_lldp_row: true`** on the entry, off by default. The switch persona then reports the hypervisor persona as a neighbour on the port it is attached to, although the switch heard nothing. The row exists only inside the inform protocol to the controller; no LLDP frame is ever sent. It is sent only while the persona is attached. This is the one place where a persona reports a neighbour that was not heard, which is why it is an explicit choice (D-130).
+- **`synthetic_lldp_row: true`** on the entry, off by default. **Experimental, for isolated controllers only, and refused in `mode: production`:** whether it may be used on a production controller is the maintainer's decision, which is pending. The switch persona then reports the hypervisor persona as a neighbour on the port it is attached to, although the switch heard nothing. The row exists only inside the inform protocol to the controller; no LLDP frame is ever sent. It is sent only while the persona is attached. This is the one place where a persona reports a neighbour that was not heard, which is why it is an explicit choice (D-130).
 
 **The name.** The persona sends its configured name as its hostname; the controller shows the model's default name until the device is renamed. In `mode: production` with a controller API key, the service's existing rename (docs/21) now also sets the configured name on a hypervisor persona that still has a default name. Otherwise rename it once by hand in UniFi.
 
