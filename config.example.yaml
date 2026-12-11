@@ -28,11 +28,12 @@ personas:
     unifi_model: "auto"   # chosen from the AP's reported model (AP47 -> E7)
     real_vendor: "juniper-mist"
     real_model: "AP47"
-# Identity (docs/34, experimental; mode production also needs -ack-device-identity-in-production): by default a persona has a
-# virtual MAC. To present the real device's MAC to the controller instead (inside the inform
-# protocol only; nothing is sent on the network with it), per persona:
-#   personas.switch: identity: device, device_mac: "<the switch's MAC as its upstream device sees it>"
-#   personas.ap:     identity: device        (uses sources.mist.ap_mac)
+# Identity (docs/34): personas.<role>.identity is auto (default), virtual or device.
+#   auto:    an install whose persona is already adopted keeps its virtual MAC; a new install
+#            presents the real device's own MAC where the source knows it (a Mist access point,
+#            an Aruba CX switch), inside the inform protocol only; otherwise a virtual MAC.
+#   device:  the real device's MAC. personas.switch also takes device_mac; personas.ap uses
+#            sources.mist.ap_mac.
 # The controller sees a persona whose MAC changed as a new device.
 # A hypervisor and its virtual machines (docs/36, experimental, never run against a controller): to show the
 # MACs the switch learns on one port, or on one link aggregation group, below one device instead of side by side:

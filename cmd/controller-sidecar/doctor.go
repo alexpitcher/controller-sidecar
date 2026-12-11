@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -234,6 +235,16 @@ func runDoctor(ctx context.Context, cfgPath, metrics, stateDir string, out io.Wr
 		}
 		if err != nil {
 			bad("cannot read Mist: "+humanize(err), "check the API token (it may have expired or lack access to the site) and that the cloud region is the one you log in to")
+		}
+	}
+
+	// which identity each persona has, and why: the configuration when it says,
+	// else what the service decided and kept in its state directory
+	for _, p := range []struct{ role, name, configured string }{
+		{"switch", "switch", cfg.Personas.Switch.Identity}, {"ap", "access point", cfg.Personas.AP.Identity},
+	} {
+		if msg := identityLine(p.name, p.configured, filepath.Join(stateDir, "adoption"), p.role); msg != "" {
+			ok("%s", msg)
 		}
 	}
 

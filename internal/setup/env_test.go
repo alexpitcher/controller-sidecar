@@ -50,6 +50,26 @@ func TestFromEnvWritesAValidConfig(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(e.ConfigDir, "aoscx-password")); strings.TrimSpace(string(b)) != "swpass" {
 		t.Fatalf("password file %q", b)
 	}
+	if cfg.Personas.Switch.Identity != "" || cfg.Personas.AP.Identity != "" {
+		t.Fatalf("unset: the service decides the identity, got %q %q", cfg.Personas.Switch.Identity, cfg.Personas.AP.Identity)
+	}
+
+	// SIDECAR_IDENTITY=virtual keeps the virtual MACs; anything else is refused
+	e2, _ := env(t, "")
+	r, err = FromEnv(context.Background(), e2, envMap(map[string]string{EnvIdentity: "virtual"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(r, e2.ConfigDir); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err = config.Load(filepath.Join(e2.ConfigDir, "config.yaml")); err != nil || cfg.Personas.Switch.Identity != "virtual" || cfg.Personas.AP.Identity != "virtual" {
+		t.Fatalf("%v %+v", err, cfg)
+	}
+	e3, _ := env(t, "")
+	if _, err = FromEnv(context.Background(), e3, envMap(map[string]string{EnvIdentity: "device"})); err == nil || !strings.Contains(err.Error(), EnvIdentity) {
+		t.Fatalf("want a refusal naming the variable, got %v", err)
+	}
 }
 
 // Without a pinned fingerprint nothing is trusted: the error shows the

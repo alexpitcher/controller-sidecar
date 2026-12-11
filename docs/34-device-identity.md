@@ -1,6 +1,6 @@
 # One controller record per real device (issues #1 and #3)
 
-Status: **both ways have run on a production controller that sees the real devices** (home bed, `docs/11-evidence-log.md`). Way B on 2026-12-09: 10 minutes per persona on the real address without `CLIENT_IP_CONFLICT`, and its effect still in place a day later. **Way A on 2026-12-10, with managed mode applying: each persona is the controller's only record of its device, shows the device's real address, and raised no alarm in 12 hours; nothing was written to the devices.** Way A is the maintainer's choice (D-127) and is what that install runs. Not observed: a controller restart, and another connector. Both settings are still opt-in experiments; what the default should be is proposed at the end of this document.
+Status: **way A is the default for a new install where the source knows the device's MAC, and is allowed in every mode** (D-131, 2026-12-11). It ran for 12 hours on a production controller that sees the real devices, managed mode applying: each persona is the controller's only record of its device, shows the device's real address, and raised no alarm; nothing was written to the devices (home bed, `docs/11-evidence-log.md`). **An existing install keeps its virtual identity until its operator migrates it** (below). Way B is an opt-in and experimental: 10 minutes per persona on the same controller. Not observed: a controller restart, another connector, a second site, a new install taking the default end to end.
 
 ## The problem
 
@@ -46,23 +46,31 @@ Last done on 2026-12-09 at `69a224b` plus this change:
 
 On what the lab could measure, A and B are equal, and B needs no re-adoption. B has since passed on the home bed, alarm included; A has not been tried there. The choice between them is the maintainer's.
 
-## The opt-in for way A
+## Which identity a persona gets
+
+`personas.<role>.identity` is `auto` when unset:
+
+1. A choice made at an earlier start stands, for good (`identity-<role>.json` in the state directory): a changed MAC is a new device to the controller.
+2. A persona with adoption state under its virtual MAC, that is an install from before this default, stays virtual. **Nothing changes by itself on an upgrade.**
+3. A new install takes **the device's own MAC where the source knows it**: a Mist access point (`sources.mist.ap_mac`), an AOS-CX switch (its base MAC, read once at the first start). A later failed read or a different value does not change it.
+4. Otherwise (the SNMP and ArubaOS-Switch readers, the other access point sources, a base MAC that cannot be read, no state directory): a virtual MAC, and a placeholder address.
 
 ```yaml
 personas:
   switch:
-    identity: device                 # default: virtual
-    device_mac: "<the switch's MAC>" # default for a switch read through Mist: sources.mist.switch_mac
+    identity: device                 # auto (default), virtual, or device
+    device_mac: "<the switch's MAC>" # with device; default for a switch read through Mist: sources.mist.switch_mac
   ap:
     identity: device                 # uses sources.mist.ap_mac
 ```
 
-- Default `virtual`: nothing changes for an existing install until the operator edits the config.
-- Refused in `mode: production`. The guard stays until the maintainer lifts it. For a test he has approved there is one override, the flag `-ack-device-identity-in-production` on `run` and `lab`: it does nothing else, must be added on purpose, and makes the service log a `WARNING: EXPERIMENT ON A PRODUCTION CONTROLLER` line at start, per persona, with how to undo it.
-- A `-mac` or `-ap-mac` flag together with `identity: device` is refused: they contradict each other. A unit that runs `lab` with `-mac` must therefore give `-seed-file` in its place when the switch persona takes `identity: device` (and keep `-ap-mac` while the access point persona stays virtual): `lab` wants one of the two. Found on the home bed, 2026-12-10.
+- `identity: virtual` keeps a virtual MAC on a new install; the container takes `SIDECAR_IDENTITY=virtual`.
+- `identity: device` is allowed in every mode. `-ack-device-identity-in-production` is still accepted and does nothing.
+- The service logs one `identity:` line per persona at start, and `doctor` says which identity each has and why. Neither prints the MAC.
+- A test with a fresh state directory against a live AOS-CX switch or Mist access point is a new install: its personas take the devices' MACs unless `-mac` / `-ap-mac` or `identity: virtual` is given.
+- A `-mac` or `-ap-mac` flag together with `identity: device` is refused: they contradict each other. A unit that runs `lab` with `-mac` must give `-seed-file` in its place when the switch persona takes `identity: device` (and keep `-ap-mac` while the access point persona stays virtual): `lab` wants one of the two.
 - When checking a setting in a dry run, read the audit row, not the log line: the log prints `DRY RUN` for a setting whether or not the device already has that value; the audit row says `verified: true, applied: false` when it does.
 - With the access point persona on the real AP's MAC, `telemetry.join_ap_to_switch` has nothing to rewrite: the switch persona's tables already hold that MAC.
-- Not offered through the container's `SIDECAR_*` variables yet.
 
 Which MAC to give for a switch: the one its upstream device hears as the LLDP chassis id (issue #1) and the one that owns its management address in the controller's client list (issue #3). On a switch managed in-band these are usually the same; on one managed through a separate management port they may differ, and then one persona MAC cannot satisfy both. Not observed.
 
@@ -151,16 +159,18 @@ The never-rules hold in both: the uplink, the port facing the host, LAG members,
 - **A re-adopted access point persona gets the site's Wi-Fi networks back by itself**: they belong to the site in UniFi, not to the device. So after a forget and re-adopt there is nothing to put back for the networks, and the first configuration the new persona receives lists them. What does have to be put back is per device: its name, radio settings, and for the switch the port overrides.
 - **A persona forgotten while its service is not running could not be adopted again until its adoption file was removed (issue #9; fixed on `next`, run once on an isolated 11.1.61, docs/11 2026-12-10).** The persona dropped its adoption key only when the controller told it to (`setdefault`, `internal/inform/session.go`), which the controller does on a forget if the persona is informing. Otherwise it kept informing with the old key, the controller answered with an error, and the service only logged it: seen in the lab as HTTP 400 for about three minutes until the files were moved aside (docs/11, 2026-12-10, on a build from before this work). Since the fix an adopted persona answered HTTP 400 for six informs in a row over at least five minutes gives the key up and shows up for adoption again (`internal/emu/rejected.go`, docs/10 D-129); no other answer does that. Forgetting with the service running is still the better order: it takes effect at once and leaves no record in "deleting".
 
-## Migration and rollback for way A (outline, not built)
+## Migrating an existing install to the device's own MAC
 
-The adoption state is one file per MAC (`<state-dir>/adoption/<mac>.json` under `run`; directly in the directory given to `lab -state-dir`), so a changed identity starts unadopted and leaves the old file in place.
+An existing install keeps its virtual identity. Moving it is the operator's choice and is not automated: it forgets a device on his controller, and the persona's name, port overrides and radio settings there have to be put back. These steps ran on a production install with managed mode on (docs/11, 2026-12-10). One persona at a time.
 
-1. Stop the service. Set `identity: device`. Start it.
-2. The persona appears in the controller as a new device pending adoption. Adopt it.
-3. The record of the virtual-MAC persona stays in the controller, offline, with its history and any per-port settings. Forget it once the new one is satisfactory. Settings do not move across: names, port profiles and Wi-Fi assignments are made again.
-4. Rollback: remove `identity: device` and restart. If the old record was not forgotten, the old state file reconnects to it. If it was, the persona gives its old key up by itself after five minutes of HTTP 400 answers and shows up for adoption (issue #9; seen once, on an isolated 11.1.61; deleting `<state-dir>/adoption/<virtual-mac>.json` before the start does the same at once). Adopt again. Forget the real-MAC record.
+1. Copy the binary, config, unit and state directory. Record what the controller holds for the persona: its name; for a switch each port override in full; for an access point each radio's settings and the LED. If Wi-Fi networks were handed to UniFi, compare each in UniFi and in the access point's cloud, setting by setting: they must agree, or the difference is written at the next start.
+2. **Forget the persona in the controller while the service is running.** The real device may show as a client within seconds; the persona it replaces is on a placeholder address, so nothing conflicts.
+3. Stop the service. Set `personas.<role>.identity: device` (for a switch also `device_mac`). In managed mode, turn that persona's applying off (`service.managed_apply`, or the apply flag); in a `lab` unit give `-seed-file` in place of `-mac`. Start. The start-up banner must say `DRY RUN` for that persona.
+4. Adopt the new device, whose MAC is the real device's. Nothing is written: the first configuration is a baseline, and the log says the adoption is a new one.
+5. Put the recorded settings back in the controller. In managed mode read the audit rows: each must be `verified: true, applied: false`, meaning the device already has that value; correct in the controller any that is not. Wi-Fi networks belong to the site and return by themselves.
+6. Stop, turn applying back on, start. The persona shows its real address once the address hold has passed.
 
-Unknown until the lab runs: what the controller does with the client record at step 2, and whether it returns at step 4.
+Going back: forget the real-MAC device, restore the config (or set `identity: virtual`), restart, adopt the persona under its virtual MAC, and put its settings back the same way. The controller is then back to two records for the device, and the persona keeps a placeholder address.
 
 ## Lab plan (run on 2026-12-09; result in docs/11)
 
@@ -229,7 +239,7 @@ Stop conditions: `CLIENT_IP_CONFLICT` or any other new alarm (roll the step back
 
 Not part of this test: way A; any write to the switch, the access point or Mist; any change to the controller's configuration.
 
-## Proposal: the default, the migration, the hold (2026-12-11, for the maintainer's decision)
+## Proposal: the default, the migration, the hold (2026-12-11; decided the same day as D-131: item 1 as recommended, the hold kept)
 
 **What is known.** Both ways give one record per device, the real address without `CLIENT_IP_CONFLICT`, and the upstream port number, on one production 11.1.61 controller with an Aruba CX and a Mist access point. Way A: 12 hours, managed mode applying, no write. Way B: 10 minutes per persona, and its effect a day later.
 

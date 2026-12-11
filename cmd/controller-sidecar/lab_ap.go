@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/alexpitcher/controller-sidecar/internal/apintent"
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
+	"github.com/alexpitcher/controller-sidecar/internal/identity"
 	"log"
 	"path/filepath"
 	"strings"
@@ -211,10 +212,26 @@ func planAP(o labOpts, cfg *config.Config, switchMAC string, shared *mistSource)
 		apintent.RadioBands = cfg.Personas.AP.RadioBands
 	}
 
-	devMAC, device := cfg.APDeviceMAC()
-	mac, err := personaMAC("ap", "-ap-mac", o.APMAC, o.SeedFile, devMAC, device, cfg.Production(), o.AckDeviceIdentity)
+	devMAC, _ := cfg.APDeviceMAC()
+	mac, device, why, err := resolveIdentity(identityRequest{
+		Role: "ap", FlagName: "-ap-mac", FlagMAC: o.APMAC, SeedFile: o.SeedFile,
+		Configured: configuredIdentity(cfg.Personas.AP.Identity), ConfiguredMAC: devMAC, StateDir: o.StateDir,
+		ReadMAC: func() (string, bool) {
+			// A live Mist access point is named by its MAC in the configuration;
+			// a replayed one, and the other access point sources, are not.
+			if !o.LiveMist {
+				return "", false
+			}
+			return model.NormalizeMAC(cfg.Sources.Mist.APMAC)
+		},
+	})
 	if err != nil {
 		return nil, err
+	}
+	logIdentity("ap", device, why)
+	cfg.Personas.AP.Identity, cfg.Personas.AP.DeviceMAC = identity.ModeVirtual, ""
+	if device {
+		cfg.Personas.AP.Identity, cfg.Personas.AP.DeviceMAC = identity.ModeDevice, mac
 	}
 	if m, _ := model.NormalizeMAC(mac); m == switchMAC {
 		return nil, errors.New("the AP and switch personas need different MACs")

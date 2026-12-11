@@ -105,11 +105,19 @@ One instance serves one switch and one access point; [two switches are two insta
 
 Every setting, secrets from files, building from source and troubleshooting: [docs/22-container](docs/22-container.md). Without Docker: download the binary from the [latest release](https://github.com/alexpitcher/controller-sidecar/releases/latest) and run `sudo ./controller-sidecar-linux-amd64 setup` ([docs/18](docs/18-install-and-run.md)).
 
+## Addresses, and the gateway's port in the topology
+
+UniFi can hold one record for each of your devices or two. With two (your device as a client, and its stand-in as a device), a stand-in that showed the device's real address would make UniFi raise a "Device IP Address Conflict" alarm, and the topology cannot name the gateway's port on the switch's uplink (it reads `undefined`). So:
+
+- **A new install** of a Mist access point or an Aruba CX switch presents the device's own MAC to UniFi, inside the management protocol only. UniFi then holds one record, shows the real address about 15 minutes after adoption (a placeholder in `192.0.2.x` or `198.51.100.x` until then), and names the gateway's port.
+- **An install made before 0.3.0, and any other device type,** keeps a virtual MAC and shows a placeholder address for good; the topology shows `undefined` for the gateway's port. Moving an existing install over means forgetting and re-adopting each device in UniFi: [the steps](docs/34-device-identity.md#migrating-an-existing-install-to-the-devices-own-mac).
+- `controller-sidecar doctor` says which of the two each device has, and why.
+
 ## How it stays safe
 
 - **Read-only by default.** Devices are queried with GET only, enforced by a transport allowlist. Writes need an explicit write mode and pass through one guard.
 - **A narrow write scope.** Never the uplink or the management path, LAG ports, firmware, reboot, reset or routing. Details: [production runbook](docs/21-production-runbook.md).
-- **Nothing spoofed on the wire.** No synthetic LLDP, no faked physical MAC.
+- **Nothing spoofed on the wire.** No synthetic LLDP, and no frame is ever sent with one of your devices' MAC addresses. Where a stand-in presents its device's own MAC, it does so inside its management messages to UniFi and nowhere else.
 - **Certificates are always checked.** The switch is trusted by a fingerprint you confirm; checking is never switched off.
 - **Hardened container.** Non-root, read-only root filesystem, all capabilities dropped, no secrets in the image.
 
