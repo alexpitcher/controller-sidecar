@@ -40,6 +40,8 @@ Use a virtual AOS-CX image if the image list has one. If it has none, stop and t
 
 `next` at `992c44615353546cc86a33809c7134908bcca302` or later (it has `probe-aoscx -aggregates`); name the one built.
 
+**Identity (added 2026-12-11).** From `next` at `52966b6` a fresh state directory against a live AOS-CX switch takes the switch's own MAC as the switch persona's identity, where earlier builds took a virtual one. Chosen for this run: **keep the default of the build you use; do not set `personas.switch.identity`.** It is what a new install gets and what the home install runs. Say which commit was built, record the identity `doctor` reports, and that the persona's address is a placeholder until the 15-minute hold ends. The hypervisor personas keep virtual identities in every build.
+
 Mode lab; the built-in AOS-CX source pointing at the virtual switch, its certificate pinned; `unifi_model: "auto"`; client insight on; an identity seed. If the service refuses the virtual switch's port layout, report the message and stop: that is a finding.
 
 ## Steps
