@@ -159,6 +159,9 @@ func (s *Switch) Telemetry(now time.Time) inform.Telemetry {
 	}
 	for _, d := range s.Downlinks {
 		d.take(res.Rows, snap, s.Map)
+		if row := d.lldpRow(); row != nil {
+			res.LLDP = append(res.LLDP, row)
+		}
 	}
 	t := inform.Telemetry{Ports: res.Rows, LLDP: res.LLDP, System: systemObs(snap), Hostname: snap.Hostname}
 	if v, ok := snap.PoEBudgetW.Get(); ok {

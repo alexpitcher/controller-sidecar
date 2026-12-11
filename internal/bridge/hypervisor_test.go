@@ -408,3 +408,36 @@ func TestHypervisorNeverAttachesWhereTheAccessPointIs(t *testing.T) {
 		t.Fatal("attached when the access point is not on the port")
 	}
 }
+
+// The opt-in row: the switch persona names the hypervisor persona on the port
+// it is attached to, only while attached, and never without the option.
+func TestSyntheticLLDPRowIsOptIn(t *testing.T) {
+	snap := onPort7(guest("01"))
+	snap.ObservedAt = time.Now()
+	for _, on := range []bool{false, true} {
+		link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7", SyntheticLLDP: on, UplinkPort: 48}
+		link.take(swRows(snap), snap, testMap())
+		row := link.lldpRow()
+		if !on {
+			if row != nil {
+				t.Fatal("no row without the option")
+			}
+			continue
+		}
+		if row == nil || row["chassis_id"] != hvID || row["port_id"] != "Port 48" || row["local_port_idx"] != 7 || row["local_port_name"] != "Port 7" {
+			t.Fatalf("row: %v", row)
+		}
+		down := onPort7()
+		link.take(swRows(down), down, testMap())
+		if link.lldpRow() != nil {
+			t.Fatal("no row while not attached")
+		}
+	}
+	// on a cage port of the 28-port persona the controller's own name is used
+	agg := model.SwitchSnapshot{MACsKnown: true, AggregateMACsKnown: true, Aggregates: []model.Aggregate{{Name: "lag1", Members: []string{"1/1/26"}, MACs: []model.MACEntry{{Port: "lag1", MAC: guest("01"), VLAN: 1}}}}}
+	link := &Downlink{MAC: hvID, Native: "lag1", SyntheticLLDP: true, UplinkPort: 48}
+	link.take(swRows(agg), agg, testMap())
+	if row := link.lldpRow(); row == nil || row["local_port_name"] != "QSFP28 2" {
+		t.Fatalf("cage port name: %v", row)
+	}
+}

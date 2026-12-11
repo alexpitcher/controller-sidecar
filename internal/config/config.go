@@ -144,6 +144,12 @@ type HypervisorPersona struct {
 	// docs/34 way B), so the controller holds one record for the hypervisor.
 	// The controller keeps it until the persona is forgotten.
 	HostMAC string `yaml:"host_mac"`
+	// SyntheticLLDPRow, off by default, makes the switch persona report this
+	// persona as an LLDP neighbour on the port it is attached to, so that the
+	// controller numbers the switch end of the edge. The real switch heard no
+	// such neighbour: the row exists only inside the inform protocol to the
+	// controller, and no LLDP frame is ever sent (docs/36).
+	SyntheticLLDPRow bool `yaml:"synthetic_lldp_row"`
 }
 
 // Model is the entry's UniFi model code.

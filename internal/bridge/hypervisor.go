@@ -35,6 +35,14 @@ type Downlink struct {
 	// persona never attaches to a port the switch persona shows that MAC on:
 	// the access point persona names that port as its own uplink.
 	APMAC string
+	// SyntheticLLDP, when set, makes the switch persona report the hypervisor
+	// persona as an LLDP neighbour on the port it is attached to. The switch
+	// heard no such neighbour: the row is a statement inside the inform
+	// protocol, and no frame is sent. Without it the controller draws the edge
+	// but gives its switch end port 0 (docs/11, 2026-12-11). UplinkPort is the
+	// hypervisor persona's own uplink port, named in the row.
+	SyntheticLLDP bool
+	UplinkPort    int
 	// OnChange, if set, is told in words whenever what the persona can show
 	// changes (attached where, or why not). It holds no identifiers.
 	OnChange func(status string)
@@ -68,6 +76,19 @@ func (d *Downlink) get() downlinkState {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.st
+}
+
+// lldpRow is the switch persona's row for the hypervisor persona, when asked
+// for and while attached; nil otherwise.
+func (d *Downlink) lldpRow() map[string]any {
+	st := d.get()
+	if !d.SyntheticLLDP || st.port <= 0 {
+		return nil
+	}
+	return map[string]any{
+		"chassis_id": d.MAC, "chassis_id_subtype": "mac", "port_id": fmt.Sprintf("Port %d", d.UplinkPort),
+		"local_port_idx": st.port, "local_port_name": render.ControllerPortName(st.port), "is_wired": true,
+	}
 }
 
 // learned shapes the entries as mac_table rows, one per MAC. A MAC learned in
