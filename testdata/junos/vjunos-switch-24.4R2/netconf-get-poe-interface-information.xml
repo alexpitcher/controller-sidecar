@@ -1,0 +1,10 @@
+
+<rpc-reply xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:junos="http://xml.juniper.net/junos/24.4R2.23/junos" message-id="4">
+<rpc-error>
+<error-severity>warning</error-severity>
+<error-message>
+satellite-platform-management-process subsystem not running - not needed by configuration.
+</error-message>
+</rpc-error>
+</rpc-reply>
+]]>]]>

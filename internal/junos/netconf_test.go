@@ -3,6 +3,7 @@ package junos
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -166,5 +167,40 @@ func TestXMLTreeIgnoresNamespacesAndTrims(t *testing.T) {
 	}
 	if _, err := parseXML([]byte("not xml <")); err == nil {
 		t.Fatal("garbage parsed")
+	}
+}
+
+// What a vJunos-switch 24.4R2.23 sent in a hand-driven NETCONF session in the
+// lab on 2026-12-11 (testdata/junos), through the same code that reads a
+// session.
+func TestRecordedNETCONFMessages(t *testing.T) {
+	read := func(name string) *node {
+		t.Helper()
+		b, err := os.ReadFile("../../testdata/junos/vjunos-switch-24.4R2/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame, _, _ := strings.Cut(string(b), frameEnd)
+		n, err := parseXML([]byte(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// the hello comes after two XML comments and carries a session id
+	if h := read("netconf-hello.xml"); h.Name != "hello" || h.text("session-id") == "" || len(h.at("capabilities").kids("capability")) != 15 {
+		t.Fatalf("hello: %+v", h)
+	}
+	// the PoE request on a switch without PoE: a warning, which is no refusal
+	if err := replyError(read("netconf-get-poe-interface-information.xml"), "get-poe-interface-information"); err != nil {
+		t.Fatalf("a warning was taken for a refusal: %v", err)
+	}
+	var re *RPCError
+	if err := replyError(read("netconf-unknown-request.xml"), "get-no-such-rpc"); !errors.As(err, &re) || re.Message != "syntax error" || re.Tag != "operation-failed" {
+		t.Fatalf("unknown request: %v", err)
+	}
+	// a read-only login asking for the lock: the wording Configure looks for
+	if err := replyError(read("netconf-lock-refused.xml"), "lock-configuration"); !errors.As(err, &re) || !strings.Contains(strings.ToLower(re.Message), "permission") {
+		t.Fatalf("lock refused: %v", err)
 	}
 }

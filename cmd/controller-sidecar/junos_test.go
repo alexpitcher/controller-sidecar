@@ -128,22 +128,14 @@ func TestProbeSwitchOnJunosPrintsStateWithoutIdentifiers(t *testing.T) {
 	}
 }
 
-// What the catalogue chooses for a virtual switch: an EX9214 description that
-// is in no pairing row, ten copper ports, PoE unknown.
-func TestProbeSwitchOnAVirtualJunosSwitchMatchesByCapability(t *testing.T) {
+// What the catalogue chooses for a virtual switch, from the replies a
+// vJunos-switch 24.4R2 gave in the lab (testdata/junos): an EX9214
+// description that is in no pairing row, ten ge- ports that the switch itself
+// calls fibre, no PoE.
+func TestProbeSwitchOnARecordedVJunosSwitch(t *testing.T) {
 	f := junostest.New(t)
 	f.Set(func(s *junostest.State) {
-		s.Model = "EX9214"
-		s.Ports = s.Ports[:10]
-		for _, p := range s.Ports {
-			p.PoE, p.Media = nil, ""
-		}
-		for n := range s.Cfg.Ifaces {
-			if strings.HasPrefix(n, "xe-") || n == "ae0" || n == "ge-0/0/22" || n == "ge-0/0/23" {
-				delete(s.Cfg.Ifaces, n)
-			}
-		}
-		s.MACs, s.Neighbors = nil, nil
+		s.Replies = junostest.LoadReplies(t, "../../testdata/junos/vjunos-switch-24.4R2")
 	})
 	r, err := connector.NewSwitch(t.Context(), "junos", junosSettings(f))
 	if err != nil {
@@ -155,12 +147,24 @@ func TestProbeSwitchOnAVirtualJunosSwitchMatchesByCapability(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	t.Log("\n" + got[:min(len(got), 600)])
-	if !strings.Contains(got, "junos: part number EX9214, 10 access + 0 cage ports, PoE not reported") || !strings.Contains(got, "not in the pairing table; matched by capability") {
-		t.Fatalf("probe output:\n%s", got)
+	t.Log("\n" + got)
+	for _, want := range []string{
+		"junos: part number EX9214, 0 access + 10 cage ports, PoE no",
+		"not in the pairing table; matched by capability",
+		"MAC table: read, 3 address(es) on 3 port(s); LLDP: read, 1 neighbour(s)",
+		"uptime: 385 s; CPU: 23 %; memory: 33 %",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q", want)
+		}
 	}
 	if strings.Contains(got, "persona: none") {
-		t.Fatalf("no persona for a ten-port virtual switch:\n%s", got)
+		t.Fatalf("no persona for the virtual switch")
+	}
+	for _, leak := range []string{"02:00:00", "sidecar-junos", "192.0.2."} {
+		if strings.Contains(got, leak) {
+			t.Errorf("identifier %q in the probe output", leak)
+		}
 	}
 }
 

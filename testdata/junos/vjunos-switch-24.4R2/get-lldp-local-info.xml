@@ -1,0 +1,102 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/24.4R2.23/junos">
+    <lldp-local-info>
+        <lldp-local-chassis-id>02:00:00:00:00:04</lldp-local-chassis-id>
+        <lldp-local-chassis-id-type>Mac address</lldp-local-chassis-id-type>
+        <lldp-local-system-name>sidecar-junos-1</lldp-local-system-name>
+        <lldp-local-system-description>Juniper Networks, Inc. ex9214 Ethernet Switch, kernel JUNOS 24.4R2.23, Build date: 2025-08-29 15:49:13 UTC Copyright (c) 1996-2025 Juniper Networks, Inc.</lldp-local-system-description>
+        <lldp-local-system-capabilities-supported>Bridge Router </lldp-local-system-capabilities-supported>
+        <lldp-local-system-capabilities-enabled>Bridge Router </lldp-local-system-capabilities-enabled>
+        <lldp-local-management-address-info>
+            <lldp-local-management-address-interface-name>fxp0</lldp-local-management-address-interface-name>
+            <lldp-local-management-address-subtype>IPv4(1)</lldp-local-management-address-subtype>
+            <lldp-local-management-address-address>192.0.2.1</lldp-local-management-address-address>
+            <lldp-local-management-address-interface-number>1</lldp-local-management-address-interface-number>
+            <lldp-local-management-address-interface-number-subtype>ifIndex(2)</lldp-local-management-address-interface-number-subtype>
+        </lldp-local-management-address-info>
+        <lldp-local-cloud-connect-info>
+            <cc-state>101</cc-state>
+            <cc-message>Boot complete</cc-message>
+            <cc-errno>0</cc-errno>
+        </lldp-local-cloud-connect-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>fxp0</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>1</lldp-local-interface-id>
+            <lldp-local-interface-description>fxp0</lldp-local-interface-description>
+            <lldp-local-interface-status>Up</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/0</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>520</lldp-local-interface-id>
+            <lldp-local-interface-description>-</lldp-local-interface-description>
+            <lldp-local-interface-status>Down</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/1</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>521</lldp-local-interface-id>
+            <lldp-local-interface-description>host one</lldp-local-interface-description>
+            <lldp-local-interface-status>Up</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/2</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>522</lldp-local-interface-id>
+            <lldp-local-interface-description>ge-0/0/2</lldp-local-interface-description>
+            <lldp-local-interface-status>Up</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/3</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>ae0</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>523</lldp-local-interface-id>
+            <lldp-local-interface-description>ge-0/0/3</lldp-local-interface-description>
+            <lldp-local-interface-status>Up</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/4</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>ae0</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>524</lldp-local-interface-id>
+            <lldp-local-interface-description>ge-0/0/4</lldp-local-interface-description>
+            <lldp-local-interface-status>Up</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/5</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>525</lldp-local-interface-id>
+            <lldp-local-interface-description>ge-0/0/5</lldp-local-interface-description>
+            <lldp-local-interface-status>Up</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/6</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>526</lldp-local-interface-id>
+            <lldp-local-interface-description>ge-0/0/6</lldp-local-interface-description>
+            <lldp-local-interface-status>Up</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/7</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>527</lldp-local-interface-id>
+            <lldp-local-interface-description>-</lldp-local-interface-description>
+            <lldp-local-interface-status>Down</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/8</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>528</lldp-local-interface-id>
+            <lldp-local-interface-description>-</lldp-local-interface-description>
+            <lldp-local-interface-status>Down</lldp-local-interface-status>
+        </lldp-local-interface-info>
+        <lldp-local-interface-info junos:style="brief">
+            <lldp-local-interface-name>ge-0/0/9</lldp-local-interface-name>
+            <lldp-parent-local-interface-name>-</lldp-parent-local-interface-name>
+            <lldp-local-interface-id>530</lldp-local-interface-id>
+            <lldp-local-interface-description>-</lldp-local-interface-description>
+            <lldp-local-interface-status>Down</lldp-local-interface-status>
+        </lldp-local-interface-info>
+    </lldp-local-info>
+    <cli>
+        <banner></banner>
+    </cli>
+</rpc-reply>

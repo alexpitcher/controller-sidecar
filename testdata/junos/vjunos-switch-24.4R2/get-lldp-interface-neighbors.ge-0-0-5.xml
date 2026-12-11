@@ -1,0 +1,99 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/24.4R2.23/junos">
+    <lldp-neighbors-information junos:style="detail">
+        <lldp-neighbor-information>
+            <lldp-index>1</lldp-index>
+            <lldp-ttl>120</lldp-ttl>
+            <lldp-timemark>Fri Dec 11 12:40:30 2026</lldp-timemark>
+            <lldp-age>6</lldp-age>
+            <lldp-local-interface>ge-0/0/5</lldp-local-interface>
+            <lldp-local-parent-interface-name>-</lldp-local-parent-interface-name>
+            <lldp-local-port-id>525</lldp-local-port-id>
+            <lldp-local-port-ageout-count>0</lldp-local-port-ageout-count>
+            <lldp-remote-chassis-id-subtype>Mac address</lldp-remote-chassis-id-subtype>
+            <lldp-remote-chassis-id>02:00:00:00:00:16</lldp-remote-chassis-id>
+            <lldp-remote-port-id-subtype>Locally assigned</lldp-remote-port-id-subtype>
+            <lldp-remote-port-id>525</lldp-remote-port-id>
+            <lldp-remote-port-description>ge-0/0/5</lldp-remote-port-description>
+            <lldp-remote-system-name>sidecar-junos-2</lldp-remote-system-name>
+            <lldp-system-description>
+                <lldp-remote-system-description>Juniper Networks, Inc. ex9214 Ethernet Switch, kernel JUNOS 24.4R2.23, Build date: 2025-08-29 15:49:13 UTC Copyright (c) 1996-2025 Juniper Networks, Inc.</lldp-remote-system-description>
+            </lldp-system-description>
+            <lldp-remote-system-capabilities-supported>Bridge Router </lldp-remote-system-capabilities-supported>
+            <lldp-remote-system-capabilities-enabled>Bridge Router </lldp-remote-system-capabilities-enabled>
+            <lldp-remote-management-address-info>
+                <lldp-remote-management-address-type>802 MAC(6)</lldp-remote-management-address-type>
+                <lldp-remote-management-address>02:00:00:00:00:17</lldp-remote-management-address>
+                <lldp-remote-management-address-port-id>1</lldp-remote-management-address-port-id>
+                <lldp-remote-management-address-interface-subtype>ifIndex(2)</lldp-remote-management-address-interface-subtype>
+                <lldp-remote-management-addr-oid>1.3.6.1.2.1.31.1.1.1.1.1.</lldp-remote-management-addr-oid>
+            </lldp-remote-management-address-info>
+            <lldp-med-remote-system-class>Network Connectivity</lldp-med-remote-system-class>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-802-3>00120f</lldp-remote-oui-802-3>
+                <lldp-remote-subtype-mac>1</lldp-remote-subtype-mac>
+                <lldp-remote-subtype-mac-autonegotiation>not supported, disabled (0x0)</lldp-remote-subtype-mac-autonegotiation>
+                <lldp-remote-subtype-mac-pmd>6c1d</lldp-remote-subtype-mac-pmd>
+                <lldp-remote-subtype-mac-mau>0</lldp-remote-subtype-mac-mau>
+                <lldp-remote-index>1</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-802-3>00120f</lldp-remote-oui-802-3>
+                <lldp-remote-subtype-lag>3</lldp-remote-subtype-lag>
+                <lldp-remote-subtype-lag-status>supported, disabled (0x1)</lldp-remote-subtype-lag-status>
+                <lldp-remote-subtype-lag-portid>0</lldp-remote-subtype-lag-portid>
+                <lldp-remote-index>2</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-802-3>00120f</lldp-remote-oui-802-3>
+                <lldp-remote-subtype-mtu>4</lldp-remote-subtype-mtu>
+                <lldp-remote-subtype-mtu-size>1514</lldp-remote-subtype-mtu-size>
+                <lldp-remote-index>3</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-802-1>0080c2</lldp-remote-oui-802-1>
+                <lldp-remote-subtype-link-aggregation-8021>7</lldp-remote-subtype-link-aggregation-8021>
+                <lldp-remote-subtype-link-aggregation-8021-status>supported, disabled, Aggregator Port (0x1)</lldp-remote-subtype-link-aggregation-8021-status>
+                <lldp-remote-subtype-link-aggregation-8021-portid>0</lldp-remote-subtype-link-aggregation-8021-portid>
+                <lldp-remote-index>4</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-juniper>009069</lldp-remote-oui-juniper>
+                <lldp-remote-subtype-serial>1</lldp-remote-subtype-serial>
+                <lldp-remote-subtype-slot-serial>SERIAL-2</lldp-remote-subtype-slot-serial>
+                <lldp-remote-index>5</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-juniper>009069</lldp-remote-oui-juniper>
+                <lldp-remote-subtype-cloud-connect-event>12</lldp-remote-subtype-cloud-connect-event>
+                <lldp-remote-subtype-cloud-connect-event-info>Boot complete</lldp-remote-subtype-cloud-connect-event-info>
+                <lldp-remote-cc-state>101</lldp-remote-cc-state>
+                <lldp-remote-cc-error-code>0</lldp-remote-cc-error-code>
+                <lldp-remote-index>6</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-802-1>0080c2</lldp-remote-oui-802-1>
+                <lldp-remote-subtype-vlan>3</lldp-remote-subtype-vlan>
+                <lldp-remote-subtype-vlan-id>20</lldp-remote-subtype-vlan-id>
+                <lldp-remote-subtype-vlan-name>vlan-20</lldp-remote-subtype-vlan-name>
+                <lldp-remote-index>7</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-802-1>0080c2</lldp-remote-oui-802-1>
+                <lldp-remote-subtype-vlan>3</lldp-remote-subtype-vlan>
+                <lldp-remote-subtype-vlan-id>30</lldp-remote-subtype-vlan-id>
+                <lldp-remote-subtype-vlan-name>vlan-30</lldp-remote-subtype-vlan-name>
+                <lldp-remote-index>8</lldp-remote-index>
+            </lldp-org-specific-tlv>
+            <lldp-org-specific-tlv>
+                <lldp-remote-oui-tia>0012bb</lldp-remote-oui-tia>
+                <lldp-remote-subtype-med-capabilities>1</lldp-remote-subtype-med-capabilities>
+                <lldp-remote-subtype-med-cap-status>LLDP-Med capable, Network policy capable, Location ID capable, MDI-PSE capable, MDI-PD not capable, Inventory not capable (0x0f)</lldp-remote-subtype-med-cap-status>
+                <lldp-remote-subtype-med-class-type>Network Connectivity (4)</lldp-remote-subtype-med-class-type>
+                <lldp-remote-index>9</lldp-remote-index>
+            </lldp-org-specific-tlv>
+        </lldp-neighbor-information>
+    </lldp-neighbors-information>
+    <cli>
+        <banner></banner>
+    </cli>
+</rpc-reply>
