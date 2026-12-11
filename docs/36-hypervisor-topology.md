@@ -245,6 +245,7 @@ personas:
     - name: "pve1"              # shown as the device's name; the persona's virtual MAC is derived from it
       switch_port: "1/1/7"      # the switch's own name for the port, or for the link aggregation group ("lag1")
       unifi_model: "USL48B"     # optional; a UniFi switch model without PoE
+      host_mac: ""              # optional; the host's own MAC: the host is then the device, not a client below it
 ```
 
 Each entry adds a third kind of persona beside the switch and the access point. It stands for the hypervisor and has no device of its own.
@@ -256,6 +257,15 @@ Each entry adds a third kind of persona beside the switch and the access point. 
 - Every port states `is_uplink`. Ports with a client are up with the speed and duplex observed on the switch's port, which is the link they share; a virtual interface has none of its own.
 - No health, no uptime, and a documentation address (203.0.113.0/24) as its own: it never reports a real address.
 - When the switch's data is stale or its tables were not read: nothing but the port numbers. Unknown is not reported as down.
+
+**The host as the node (`host_mac`).** Without it the host's own MAC is one of the clients below the persona, beside its guests. With it:
+
+- that MAC is never reported as a client;
+- once the switch has listed it on the named port or aggregate, the persona declares it as its second interface (`eth1` in `if_table`, with no address), the way the switch and access point personas declare their real device's MAC (docs/34, way B). The controller then drops its client record for the host: seen in the lab with synthetic devices after 2 min 25 s (docs/11, 2026-12-11), and for the switch and access point personas on the home controller;
+- it is declared only after the switch has listed it there, so a mistyped address is never attached to the persona, and it stays declared while the persona is attached even when the switch forgets a quiet host;
+- the persona's identity stays virtual and its address a placeholder. The MAC is presented inside the inform protocol only: no frame, ARP or LLDP is sent with it (D-126; the maintainer asked for the hypervisor as the node, 2026-12-11).
+
+The controller keeps a declared interface until the persona is forgotten. Removing `host_mac` later does not bring the host's client record back by itself.
 
 **What changes on the switch persona** (`internal/bridge/switch.go`): the named port's `mac_table` holds the hypervisor persona's MAC in place of the MACs that moved, as it does for the access point persona. No `lldp_table` row is added: the switch persona still reports only neighbours its switch heard.
 
@@ -270,7 +280,19 @@ Each entry adds a third kind of persona beside the switch and the access point. 
 
 Never name the port or aggregate that faces the gateway: everything learned behind it would be shown below the persona. A port flagged as an uplink is refused at start, and a member flagged as an uplink is never named: in the lab an edge to an uplink-flagged port took the switch persona's own uplink away from the gateway, once with damage that only a fresh adoption cleared.
 
-**The home network is therefore not served as it is configured today:** its hypervisor is on an aggregate whose members are flagged as uplinks. The flags come from the switch persona's configuration; `personas.switch.uplink_ports` lists the ports that face the gateway, and only those are then flagged. Whether the home install can list only its real uplink there, and what else depends on those flags (the write path never writes an uplink), has not been looked at.
+**The home network is therefore not served as it is configured today:** its hypervisor is on an aggregate whose members are flagged as uplinks. Its `personas.switch.uplink_ports` is unset, so the automatic pairing flags all four cage ports; one is the real uplink, one is shut, two are the aggregate's members (the home tester's read of the config, 2026-12-11). Listing only the real uplink in `uplink_ports` unflags the other three. What that one setting changes, read from the code at `13a2173` and **not observed**:
+
+| Area | Today (unset) | With only the real uplink listed | Where |
+|---|---|---|---|
+| `is_uplink` in the inform | All four cage ports | The listed port only | `cmd/controller-sidecar/lab.go:331`, `internal/render/switch.go:69` |
+| MAC table on the three unflagged ports | None sent | Sent: what the switch learned on the port itself, which for an aggregate's members is nothing. MACs learned on the aggregate stay in `Aggregates` and land on no member | `internal/render/switch.go:293`, `internal/aoscx/clients.go` |
+| The hypervisor persona's edge | Refused: every member is flagged | Made, to the lowest member that is up | `internal/bridge/hypervisor.go` |
+| Writes to those ports from UniFi | Dropped by the worker as "an uplink" | No longer dropped by the worker; **still refused** by three checks that do not look at the flag: the never-write list of the four cage ports, the writable range (ports 1 to 24), and the transport's own allowlist | Worker: `lab_intent.go:152`. Refusals: `internal/connector/homescope.go:25` and `:27`, `internal/writeguard/writeguard.go:73`, `internal/aoscx/write.go:96`, `:169` |
+| Members of an aggregate, whatever their number | In the never-write set | The same: added from the switch's own configuration at every pass | `cmd/controller-sidecar/aoscx_builtin.go:175`, `:186` |
+| **When writes are admitted (production)** | Held from each start until the switch's MAC table shows which port faces this host or its gateway | **Admitted from the start**: a configured uplink counts as "the way out is known", at start and at every later pass | `aoscx_builtin.go:132` to `:134`, `:202`; the gate is `internal/aoscx/write.go:115` and `lab.go:543` |
+| Adoption binding, address gate, identity | | Not involved: none reads the flag or the setting | |
+
+So it is not only the edge and the placement: **the hold on writes at start goes away.** On this switch the ports that hold protects are the cage ports, which stay refused by number, so no port becomes writable that was not. But it is a change on the write path, and the maintainer's to decide. A refused write to one of those ports would also now be logged as refused by the guard, not skipped by the worker.
 
 **Guests that come and go** (the switch forgets a quiet guest, the controller keeps it longer):
 
@@ -318,6 +340,7 @@ To undo: remove the block and the flag, restart, and forget that device in UniFi
 - the persona's name (it sends the configured name as its hostname), its documentation address, and `USL48B` with this service's payload;
 - the VLAN of the switch persona's row for the hypervisor persona, which is the lowest VLAN learned there because the row needs one;
 - the AOS-CX aggregate read on a real switch;
+- `host_mac` in the service: the lab saw the shape with `cmd/topoprobe` only;
 - anything in the web page.
 
 ## 7. The lab run and what it changed

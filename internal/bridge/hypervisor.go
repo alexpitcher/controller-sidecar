@@ -26,6 +26,11 @@ type Downlink struct {
 	// Native is the switch's own name for where the hypervisor is attached: a
 	// port of the persona, or an aggregate (model.Aggregate) of such ports.
 	Native string
+	// HostMAC, when set, is the hypervisor host's own MAC (canonical form). It
+	// is then not a client below the persona: the persona declares it as its
+	// second interface, so the controller holds one record for the hypervisor
+	// (docs/34, way B). Declared only once the switch has listed it there.
+	HostMAC string
 	// OnChange, if set, is told in words whenever what the persona can show
 	// changes (attached where, or why not). It holds no identifiers.
 	OnChange func(status string)
@@ -39,7 +44,8 @@ type Downlink struct {
 type downlinkState struct {
 	known   bool             // the switch's port state and MAC table were read
 	port    int              // the switch persona port the edge names; 0 = not attached
-	clients []map[string]any // one row per MAC learned there, shaped like a mac_table row
+	clients []map[string]any // one row per MAC learned there, shaped like a mac_table row; never HostMAC
+	host    bool             // HostMAC is among what the switch learned there
 	speed   any              // that port's observed speed, nil when not observed
 	duplex  any
 }
@@ -187,18 +193,33 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 		d.member, row, entries = pick, rowOf(rows, pick), agg.MACs
 	}
 	st.known = true
-	clients := learned(entries)
-	if len(clients) == 0 {
+	all := learned(entries)
+	if len(all) == 0 {
 		status = "not attached: the switch has learned no address there"
 		return
+	}
+	var clients []map[string]any
+	for _, c := range all {
+		if d.HostMAC != "" && c["mac"] == d.HostMAC {
+			st.host = true
+			continue
+		}
+		clients = append(clients, c)
 	}
 	st.port, _ = row["port_idx"].(int)
 	st.clients, st.speed, st.duplex = clients, row["speed"], row["full_duplex"]
 	status = fmt.Sprintf("attached to switch persona port %d with %d address(es) below", st.port, len(clients))
+	if d.HostMAC != "" {
+		if st.host {
+			status += "; the host's own address is there and is declared as the persona's second interface"
+		} else {
+			status += "; the configured host address is not among what the switch learned there"
+		}
+	}
 	// The row needs a VLAN; the persona has none of its own. The lowest one
 	// learned there is used. Unverified.
-	self := map[string]any{"mac": d.MAC, "static": false, "vlan": clients[0]["vlan"]}
-	for _, c := range clients {
+	self := map[string]any{"mac": d.MAC, "static": false, "vlan": all[0]["vlan"]}
+	for _, c := range all {
 		if c["vlan"].(int) < self["vlan"].(int) {
 			self["vlan"] = c["vlan"]
 		}
@@ -239,6 +260,7 @@ type Hypervisor struct {
 	mu     sync.Mutex
 	portOf map[string]int       // MAC -> persona port, kept between informs so a client does not hop
 	seen   map[string]time.Time // when the switch last listed the MAC
+	host   bool                 // the host's MAC was seen there since this start
 }
 
 // assign gives every MAC a port. A MAC keeps its port, also across an absence
@@ -335,7 +357,11 @@ func (h *Hypervisor) Telemetry(now time.Time) inform.Telemetry {
 			onPort[portOf[m]] = append(onPort[portOf[m]], c)
 		}
 	}
-	attached := len(st.clients) > 0
+	attached := st.port > 0
+	h.mu.Lock()
+	h.host = h.host || st.host
+	declareHost := h.host
+	h.mu.Unlock()
 	link := func(r map[string]any) {
 		r["up"] = true
 		// A virtual interface has no speed. The switch port's is the link these
@@ -379,7 +405,19 @@ func (h *Hypervisor) Telemetry(now time.Time) inform.Telemetry {
 	if st.duplex != nil {
 		eth0["full_duplex"] = st.duplex
 	}
-	t.Extra = map[string]any{"if_table": []map[string]any{eth0}}
+	ift := []map[string]any{eth0}
+	if declareHost && h.Link.HostMAC != "" {
+		// Kept once seen: the controller keeps a declared interface anyway, and
+		// dropping it whenever the switch forgets a quiet host would only flap.
+		eth1 := map[string]any{"name": "eth1", "mac": h.Link.HostMAC, "up": true, "num_port": 1}
+		for _, k := range []string{"speed", "max_speed", "full_duplex"} {
+			if v, ok := eth0[k]; ok {
+				eth1[k] = v
+			}
+		}
+		ift = append(ift, eth1)
+	}
+	t.Extra = map[string]any{"if_table": ift}
 	t.LLDP = []map[string]any{{
 		"chassis_id": h.Link.SwitchMAC, "chassis_id_subtype": "mac",
 		"port_id": fmt.Sprintf("Port %d", st.port), "local_port_idx": h.Uplink, "local_port_name": uplinkName, "is_wired": true,

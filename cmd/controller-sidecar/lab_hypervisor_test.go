@@ -130,6 +130,35 @@ func TestHypervisorPersonaOnAPortEndToEnd(t *testing.T) {
 	}
 }
 
+func TestHypervisorHostMACEndToEnd(t *testing.T) {
+	sw, hv, text := hvRun(t, `{name: "pve1", switch_port: "1/1/5", host_mac: "02:00:5E:00:00:01"}`, clientsFixture)
+	if hv == nil {
+		t.Fatalf("the hypervisor persona did not inform:\n%s", text)
+	}
+	ift := hv["if_table"].([]any)
+	if len(ift) != 2 || ift[0].(map[string]any)["mac"] != hv["mac"] || ift[1].(map[string]any)["mac"] != "02:00:5e:00:00:01" || ift[1].(map[string]any)["name"] != "eth1" {
+		t.Fatalf("if_table: %v", ift)
+	}
+	if _, has := ift[1].(map[string]any)["ip"]; has {
+		t.Fatal("the host's interface carries no address")
+	}
+	if p1, _ := tableOf(t, hv, 1); !reflect.DeepEqual(p1, []string{"02:00:5e:00:00:02"}) {
+		t.Fatalf("only the guest is below: %v", p1)
+	}
+	if p2, _ := tableOf(t, hv, 2); len(p2) != 0 {
+		t.Fatalf("the host must not be a client: %v", p2)
+	}
+	if got, _ := tableOf(t, sw, 5); !reflect.DeepEqual(got, []string{hv["mac"].(string)}) {
+		t.Fatalf("switch port 5: %v", got)
+	}
+	if hv["mac"] == "02:00:5e:00:00:01" || !config.IsDocumentationIP(hv["ip"].(string)) {
+		t.Fatal("the identity stays virtual and the address a placeholder")
+	}
+	if !strings.Contains(text, "host_mac is set") {
+		t.Errorf("the banner must say so:\n%s", text)
+	}
+}
+
 func TestHypervisorPersonaOnAnAggregateEndToEnd(t *testing.T) {
 	fx := filepath.Join(t.TempDir(), "clients.json")
 	body := `{"macs": [{"port": "1/1/6", "mac": "02:00:5e:00:00:03", "vlan": 20}],
@@ -188,6 +217,11 @@ func TestPlanHypervisorsRefusals(t *testing.T) {
 		"an access point": {mk("1/1/5", "UAPA697"), seed, pm, nil, "not a UniFi switch model"},
 		"a PoE model":     {mk("1/1/5", "US8"), seed, pm, nil, "PoE"},
 		"MAC in use":      {mk("1/1/5", ""), seed, pm, map[string]string{own: "switch"}, "change the name"},
+		"host is a persona": {func() *config.Config {
+			c := mk("1/1/5", "")
+			c.Personas.Hypervisors[0].HostMAC = "02:00:00:00:00:bb"
+			return c
+		}(), seed, pm, map[string]string{"02:00:00:00:00:bb": "switch"}, "host_mac"},
 	}
 	for name, tc := range cases {
 		taken := tc.taken

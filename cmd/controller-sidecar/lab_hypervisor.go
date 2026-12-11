@@ -29,6 +29,7 @@ type hvPlan struct {
 	modelID string
 	ip      string // a documentation address; the persona has none of its own
 	native  string // the switch's name for the port, or for the link aggregation group, it is on
+	hostMAC string // personas.hypervisors[].host_mac, canonical; "" = the host stays a client below
 	lag     bool   // not a port of the persona: taken as an aggregate, resolved from what the switch reports
 	ports   []bridge.HypervisorPort
 	uplink  int
@@ -124,6 +125,13 @@ func planHypervisors(cfg *config.Config, seedFile string, pm *render.PortMap, ta
 			return nil, fmt.Errorf("%s: its derived MAC is the %s persona's; change the name", at, who)
 		}
 		taken[n] = hp.role
+		if h.HostMAC != "" {
+			host, _ := model.NormalizeMAC(h.HostMAC)
+			if who, dup := taken[host]; dup {
+				return nil, fmt.Errorf("%s.host_mac is the MAC of the %s persona", at, who)
+			}
+			taken[host], hp.hostMAC = hp.role+" host", host
+		}
 		// Two devices reporting one address is what the controller alarms on.
 		hw := parseIPv4(bridge.HeldAddress("hypervisor", hp.mac))
 		if hw == nil {
@@ -155,7 +163,7 @@ func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC
 	for _, hp := range plans {
 		hm, _ := model.NormalizeMAC(hp.mac)
 		name := hp.name
-		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, OnChange: func(status string) {
+		link := &bridge.Downlink{SwitchMAC: sm, MAC: hm, Native: hp.native, HostMAC: hp.hostMAC, OnChange: func(status string) {
 			log.Printf("hypervisor persona %q: %s", name, status)
 		}}
 		if err := e.Add(emu.DeviceSpec{MAC: hp.mac, Model: hp.modelID, IP: hp.ip, Name: hp.name}); err != nil {
@@ -166,6 +174,9 @@ func attachHypervisors(e *emu.Emu, reg *obs.Registry, plans []*hvPlan, switchMAC
 			return nil, err
 		}
 		registerDevice(reg, hp.role, e, hp.mac)
+		if hp.hostMAC != "" {
+			fmt.Fprintf(out, "  hypervisor persona %q: host_mac is set. Once the switch lists that address there, the persona presents it to the controller as its second interface (inside the inform protocol only; no frame is sent with it), so the host is the device and not a client below it. The controller keeps it until the persona is forgotten\n", hp.name)
+		}
 		links = append(links, link)
 		where := "switch port " + hp.native
 		if hp.lag {

@@ -442,7 +442,11 @@ func TestHypervisorPersonas(t *testing.T) {
 		"no port":     {"    - {name: \"pve\"}\n", "switch_port"},
 		"same port":   {"    - {name: \"a\", switch_port: \"7\"}\n    - {name: \"b\", switch_port: \"7\"}\n", "one hypervisor per port"},
 		"bad model":   {"    - {name: \"a\", switch_port: \"7\", unifi_model: \"US 48\"}\n", "unifi_model"},
-		"unknown key": {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n", "host_mac"},
+		"unknown key": {"    - {name: \"a\", switch_port: \"7\", bridge: \"vmbr0\"}\n", "bridge"},
+		"bad host":    {"    - {name: \"a\", switch_port: \"7\", host_mac: \"01:00:5e:00:00:01\"}\n", "host_mac"},
+		"not a MAC":   {"    - {name: \"a\", switch_port: \"7\", host_mac: \"pve1\"}\n", "host_mac"},
+		"same host":   {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n    - {name: \"b\", switch_port: \"8\", host_mac: \"02-00-00-00-00-01\"}\n", "host_mac is used twice"},
+		"good host":   {"    - {name: \"a\", switch_port: \"7\", host_mac: \"02:00:00:00:00:01\"}\n    - {name: \"a\", switch_port: \"8\"}\n", "used twice"},
 		"too many":    {many, "at most"},
 	} {
 		if _, err := Parse([]byte(with(tc.block))); err == nil || !strings.Contains(err.Error(), tc.want) {

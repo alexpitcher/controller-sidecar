@@ -307,3 +307,55 @@ func TestSwitchBridgeFeedsAndClearsTheDownlink(t *testing.T) {
 		t.Fatalf("a stale switch knows nothing about the hypervisor's port: %+v", st)
 	}
 }
+
+// With the host's MAC configured, the host is the node: not a client below,
+// and declared as the persona's second interface once the switch lists it.
+func TestHypervisorHostIsTheNode(t *testing.T) {
+	host := guest("aa")
+	link := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7", HostMAC: host}
+	h := &Hypervisor{Link: link, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+	now := time.Unix(1_700_000_000, 0)
+	ifaces := func(macs ...string) []string {
+		s := onPort7(macs...)
+		rows := swRows(s)
+		link.take(rows, s, testMap())
+		if got := macsOf(rowOf(rows, 7)["mac_table"]); len(macs) > 0 && !reflect.DeepEqual(got, []string{hvID}) {
+			t.Fatalf("switch port 7 holds the persona only: %v", got)
+		}
+		tel := h.Telemetry(now)
+		for _, r := range tel.Ports {
+			for _, m := range macsOf(r["mac_table"]) {
+				if m == host {
+					t.Fatal("the host must not be a client below the persona")
+				}
+			}
+		}
+		if tel.Extra == nil {
+			return nil
+		}
+		return macsOf(tel.Extra["if_table"])
+	}
+	// Not declared before the switch has listed it there: a mistyped address
+	// must not be attached to the persona.
+	if got := ifaces(guest("01")); !reflect.DeepEqual(got, []string{hvID}) {
+		t.Fatalf("not yet seen: %v", got)
+	}
+	if got := ifaces(guest("01"), host); !reflect.DeepEqual(got, []string{hvID, host}) {
+		t.Fatalf("seen: %v", got)
+	}
+	if n := total(h.Telemetry(now).Ports); n != 1 {
+		t.Fatalf("one guest below, the host not among them: %d", n)
+	}
+	// The switch forgets a quiet host: still declared, no flapping.
+	if got := ifaces(guest("01")); !reflect.DeepEqual(got, []string{hvID, host}) {
+		t.Fatalf("kept once seen: %v", got)
+	}
+	// Only the host is learned there: the edge is still made, with nothing below.
+	if got := ifaces(host); !reflect.DeepEqual(got, []string{hvID, host}) || len(h.Telemetry(now).LLDP) != 1 || total(h.Telemetry(now).Ports) != 0 {
+		t.Fatalf("host alone: %v", got)
+	}
+	// Not attached: nothing is declared at all.
+	if got := ifaces(); got != nil {
+		t.Fatalf("not attached: %v", got)
+	}
+}

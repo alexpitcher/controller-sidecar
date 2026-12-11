@@ -137,6 +137,13 @@ type HypervisorPersona struct {
 	SwitchPort string `yaml:"switch_port"`
 	// UnifiModel is the UniFi switch model code; DefaultHypervisorModel when empty.
 	UnifiModel string `yaml:"unifi_model"`
+	// HostMAC, optional, is the hypervisor host's own MAC as the switch learns
+	// it on that port. With it the host is not shown as one more client below
+	// the persona: the persona presents that MAC to the controller as its
+	// second interface, inside the inform protocol only (docs/10 D-126,
+	// docs/34 way B), so the controller holds one record for the hypervisor.
+	// The controller keeps it until the persona is forgotten.
+	HostMAC string `yaml:"host_mac"`
 }
 
 // Model is the entry's UniFi model code.
@@ -752,7 +759,7 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 	if len(c.Personas.Hypervisors) > MaxHypervisors {
 		bad("personas.hypervisors has %d entries; at most %d", len(c.Personas.Hypervisors), MaxHypervisors)
 	}
-	names, ports := map[string]bool{}, map[string]bool{}
+	names, ports, hosts := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, h := range c.Personas.Hypervisors {
 		port, name := strings.TrimSpace(h.SwitchPort), strings.ToLower(h.Name)
 		switch {
@@ -769,6 +776,16 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 		}
 		if h.UnifiModel != "" && !hypervisorModel.MatchString(h.UnifiModel) {
 			bad("personas.hypervisors[%d].unifi_model must be a UniFi model code such as %s", i, DefaultHypervisorModel)
+		}
+		if h.HostMAC != "" {
+			m, ok := model.NormalizeMAC(h.HostMAC)
+			switch {
+			case !ok || !unicast(m):
+				bad("personas.hypervisors[%d].host_mac must be the host's own unicast MAC address", i)
+			case hosts[m]:
+				bad("personas.hypervisors[%d].host_mac is used twice", i)
+			}
+			hosts[m] = true
 		}
 		names[name], ports[port] = true, true
 	}
