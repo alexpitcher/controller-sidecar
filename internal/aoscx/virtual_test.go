@@ -9,9 +9,10 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
 
-// Findings of the first run against a virtual AOS-CX switch (reported by the
-// lab tester, 2026-12-11). The replies here are fakes of what the code assumes that image
-// sends; the image's own replies have not been read by the project.
+// Findings of the first run against a virtual AOS-CX switch (docs/11,
+// 2026-12-11). The replies here are fakes with the shape that image was then
+// read to send: "searching" ports, an empty chassis poe_power, an interface
+// "ubt" of type "ubt", a port with transmit counters only.
 
 func searching() PoEInterface {
 	var p PoEInterface
@@ -78,7 +79,7 @@ func TestNoPoEHardwareIsUnavailableNotSearching(t *testing.T) {
 // addresses, even if it lists member interfaces and the MAC table names it.
 func TestANonPortInterfaceIsNeverAnAggregate(t *testing.T) {
 	f := newSwitch(t)
-	f.raw.Interfaces["ubt"] = Interface{Type: "tunnel", Interfaces: []byte(`["/rest/v10.18/system/interfaces/1%2F1%2F3"]`)}
+	f.raw.Interfaces["ubt"] = Interface{Type: "ubt", Interfaces: []byte(`["/rest/v10.18/system/interfaces/1%2F1%2F3"]`)}
 	f.vlans = map[int]map[string]any{10: {
 		"dynamic,02:aa:bb:cc:00:21": map[string]any{"mac_addr": "02:aa:bb:cc:00:21", "from": "dynamic", "port": "/rest/v10.18/system/interfaces/ubt"},
 	}}

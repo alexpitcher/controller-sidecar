@@ -165,3 +165,20 @@ func TestStateDirInUseIsRefusedBeforeAnyLogin(t *testing.T) {
 		t.Errorf("requests reached the switch: %v", sw.log)
 	}
 }
+
+// probe-shape prints no values. A small map keyed by an address (a virtual
+// AOS-CX switch lists a neighbour's MAC as a key under an interface) printed
+// that address; and a subsystem name such as "chassis,1" was split in two.
+func TestProbeShapeHidesAddressKeysAndKeepsSubsystemNames(t *testing.T) {
+	var v any
+	json.Unmarshal([]byte(`{"lldp_network_port_client_info":{"02:aa:bb:cc:dd:ee":{"x":1}},"by_ip":{"192.0.2.7":true},"name":"a"}`), &v)
+	text := strings.Join(shapeLines(v), "\n")
+	if strings.Contains(text, "02:aa") || strings.Contains(text, "192.0.2.7") || !strings.Contains(text, "$.lldp_network_port_client_info.*.x number") || !strings.Contains(text, "$.name string") {
+		t.Errorf("shape:\n%s", text)
+	}
+	got := shapePaths("system/subsystems/chassis,1, system/interfaces/ubt,system/subsystems/line_card,1/1?depth=1,system")
+	want := []string{"system/subsystems/chassis,1", "system/interfaces/ubt", "system/subsystems/line_card,1/1?depth=1", "system"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("paths: %q", got)
+	}
+}

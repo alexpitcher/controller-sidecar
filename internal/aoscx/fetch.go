@@ -63,9 +63,9 @@ func (s *Session) FetchSwitch(ctx context.Context, layout []PortSpec, source str
 		}
 	}
 	// A switch without PoE hardware can still answer the per-port read, with a
-	// port that is forever "searching" (reported from a virtual AOS-CX switch
-	// by the lab tester, 2026-12-11; its replies have not been read by the
-	// project, see agent-inbox). What tells it from a PoE switch with nothing plugged in is
+	// port that is "searching" at 0 W (a virtual AOS-CX switch, image
+	// 10.18.1010, whose chassis poe_power is an empty object: docs/11,
+	// 2026-12-11). What tells it from a PoE switch with nothing plugged in is
 	// the chassis: it has no PoE power to give. Only then, and only while no
 	// port shows power at work, is PoE left out: unavailable, not "searching".
 	noPoE := false
