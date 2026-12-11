@@ -17,10 +17,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/catalog"
@@ -69,7 +71,10 @@ func probeAPMain(args []string) error {
 		}
 	}()
 	if stream > 0 {
-		return probeStream(ctx, r, stream, os.Stdout)
+		// an interrupt ends the listening early and the summary is still printed
+		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return probeStream(sctx, r, stream, os.Stdout)
 	}
 	return probeAP(ctx, r, shapes, os.Stdout)
 }
