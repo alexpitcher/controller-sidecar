@@ -2578,3 +2578,15 @@ Run by the lab tester on the lab coordinator's word. Build `controller-sidecar v
 - **FAIL (known, not Central's):** networks 0 rows (the isolated controller holds no network of that name, docs/37); `port_table` row 1 link and speed empty in the controller's record, as for every U6ENT persona, although the inform carries them.
 - **Not observed:** event counts (the service printed none; it now logs them at stop); a state event; a client event for the AP; uptime from the stream (it moved only at the REST read); a change of channel, width or power; a reconnect; a token renewal on a stream; a refusal.
 - Capture passed the share-check (1 file). Persona forgotten and read back gone; the controller's other records unchanged.
+
+### 2026-12-11, evening: the spare AP-305 never reached the virtual Mobility Controller; no populated table yet
+
+Reported by the lab test session and the lab's coordinator (issue #12). The controller (8.13.3.2, licensed for one access point, the AP's wired MAC on the allowlist) was ready from about 19:15Z. The lab power-cycled the AP's port several times; at 21:59Z with DHCP options 43 (the controller's address as text) and 60 (`ArubaAP`) both served. The sidecar sent the AP nothing at any point.
+
+- **Result: no contact.** From 21:50Z to 22:14Z, read every 30 seconds: `show ap database long` 0 access points, `show ap active` 0, AP usage 0 of 1; the system and security logs name the AP's MAC or address nowhere, and show no certificate, image, FTP/TFTP or refusal line. So the AP is not reaching the controller at all: discovery or path, not admission.
+- **Likely reason, not confirmed:** the AP's DHCP host name looks provisioned, as if it had served under a controller before. HPE's user guide ("Controller Discovery") says DHCP option 43 and ADP are used only "if the provisioning parameter is not set"; an AP with a stored controller address goes to that address. The same page says the default names `aruba-master` and `aruba-conductor` are added to the AP's list in any case. What address the AP holds was not read.
+- **Observed on the controller, exact text:** an approved allowlist entry lapses when unused: `Putting <ap-mac> in Unapproved State - Approved State Timer (120 mins) expired. Re-approval Needed.`, after which `show whitelist-db cpsec` shows `unapproved-no-cert`. `whitelist-db cpsec modify mac-address <mac> state approved-ready-for-cert` re-approves it. That is the control-plane security profile's expiry timer (`00:02`).
+- Not established: how long the AP retries a stored address and what it does then; which ports it uses while trying.
+
+docs/19 V20 is unchanged from the morning: sign-in and the reply envelope verified against a controller with no access points; nothing with rows in it.
+
