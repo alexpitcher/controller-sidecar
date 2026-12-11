@@ -2454,3 +2454,14 @@ Afterwards: both real-MAC devices forgotten with the service running, the usual 
 
 What this adds: an access point and a physical switch take the default on a new install; the controller drops an existing client record for the MAC at adoption. Still not shown: a new install on a controller that holds a **live** client record for the device with its address.
 
+### 2026-12-11: a fresh virtual Mobility Controller 8.13.3.2 has no AP licence allowance (`94374d0`); stage 1 of the spare-AP test, controller side
+
+Reported by the lab test session (step B1a of `agent-inbox/open/2026-12-11-aruba-aos8-spare-ap-populated-read.md`). Build `v0.3.0-alpha.3-25-g94374d0`. The controller was rebuilt in its own EVE-NG lab, booted with no interface attached until the first-boot dialog was done, standalone, country GB. **No access point attached yet**; the lab's AP has not joined.
+
+- **Licences:** `show license`: `License Entries: 0`. `show license-usage ap`: `AP Licenses 0`, `MC-VA Licenses 0`, `Controller License True`, `Overall AP License Limit 0`, `Remaining AP Capacity: CAPs 0, RAPs 0`. So a fresh standalone controller shows **no evaluation allowance: the limit is zero access points**. What a campus AP does against a limit of 0 (join with radios down, or not join) is not observed.
+- **Control-plane security defaults:** enabled; auto certificate provisioning disabled; "Auto Cert Allow All" enabled; the allowlist (`show whitelist-db cpsec`) empty. `show ap allowlist` does not exist under that name.
+- **AP groups:** `default` and `NoAuthApGroup`; `default` has no virtual AP; one virtual-AP profile `default`, referenced by nothing. A joining AP gets no Wi-Fi network from the default configuration.
+- **First boot with the port disconnected:** the zero-touch lines appear, get no DHCP answer, and nothing about Activate follows; after `full-setup` the image logs that it terminates auto-provisioning and stops Activate communication. `show activate status` is all N/A after attaching. The dialog's 20 prompts are the same as on the first build.
+- **A finding about the image:** `mgmt-user sidecar-ro read-only` and `write memory` ("Configuration Saved."), followed by a node stop about ten seconds later, **lost the account** across the restart, though the dialog's settings survived. It was created and saved again. It cost one unintended refused API sign-in (HTTP 401). So after `write memory` on this image, wait before stopping the node and check `show mgmt-user` after a restart.
+- `probe-shape -aruba "show version"` as the read-only account: exit 0.
+
