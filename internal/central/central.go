@@ -31,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -402,7 +403,16 @@ func (c *Client) get(ctx context.Context, op, path string, q url.Values, out any
 		return err
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		// never quote a reply: say only that it could not be read
+		// never quote a reply: say only where it differs from the documented
+		// shape (a documented key name and two JSON type names, never a value)
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) {
+			where := "its top level"
+			if te.Field != "" {
+				where = strconv.Quote(te.Field)
+			}
+			return fmt.Errorf("central: %s: the reply (%d bytes) is not the documented JSON: %s is a JSON %s where the documentation gives a %s", op, len(body), where, te.Value, te.Type.Kind())
+		}
 		return fmt.Errorf("central: %s: the reply (%d bytes) is not the documented JSON", op, len(body))
 	}
 	return nil
@@ -508,6 +518,43 @@ func (t *text) UnmarshalJSON(b []byte) error {
 		*t = "" // not a scalar: unreadable, but not a reason to lose the whole reply
 	default:
 		*t = text(s) // a number or a boolean, kept as written
+	}
+	return nil
+}
+
+// lfloat, lint and ltext-like fields: Central's reference and Central itself
+// disagree about which scalars are numbers and which are strings (first
+// contact, 2026-12-11: the AP details reply did not decode into number
+// fields). A scalar field is therefore never a reason to lose a reply: a
+// number, a numeric string and null are all accepted, and anything else
+// leaves the field unreadable (NaN, or the smallest integer), which every
+// range check that follows treats as absent.
+type lfloat float64
+
+func (f *lfloat) UnmarshalJSON(b []byte) error {
+	var t text
+	if err := t.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	*f = lfloat(math.NaN())
+	if v, err := strconv.ParseFloat(string(t), 64); err == nil {
+		*f = lfloat(v)
+	}
+	return nil
+}
+
+type lint int
+
+const noInt = lint(math.MinInt)
+
+func (i *lint) UnmarshalJSON(b []byte) error {
+	var f lfloat
+	if err := f.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	*i = noInt
+	if v := float64(f); !math.IsNaN(v) && v == math.Trunc(v) && math.Abs(v) < 1e15 {
+		*i = lint(v)
 	}
 	return nil
 }

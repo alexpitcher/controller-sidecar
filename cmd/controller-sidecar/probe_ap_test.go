@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,5 +81,41 @@ func TestShapeKeysThatCouldBeIdentifiersAreMasked(t *testing.T) {
 		if strings.Contains(lines, never) {
 			t.Errorf("%q is in the shapes", never)
 		}
+	}
+}
+
+// A reply the reader cannot parse is the one whose shape is wanted: the
+// shapes are printed although identify failed.
+func TestProbeAPPrintsShapesWhenTheReaderCannotParse(t *testing.T) {
+	ctx := context.Background()
+	f := centraltest.New(t, "new")
+	raw, _ := json.Marshal(f.AP)
+	var ap map[string]any
+	json.Unmarshal(raw, &ap)
+	f.AP = map[string]any{"items": []any{ap}, "count": 1} // not the documented top level: no model at the top
+	r, err := connector.NewAP(ctx, central.VendorAP, centralSettings(t, f, centraltest.APSerial))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := probeAP(ctx, r, true, &out); err == nil {
+		t.Fatal("a reply without a model must fail identify")
+	}
+	got := out.String()
+	for _, want := range []string{"identify failed:", "--- AP details", "$ object", "$.items array(non-empty)", "$.items[].radios[].band string:number then a unit", "$.items[].uptimeInMillis number"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	for _, never := range []string{centraltest.APSerial, centraltest.APName, centraltest.APIP, centraltest.SSID, centraltest.Radio5} {
+		if strings.Contains(got, never) {
+			t.Errorf("%q is in the output", never)
+		}
+	}
+	if n := len(f.Requests()); n != 7 { // token, identify, five shape reads
+		t.Errorf("%d requests", n)
+	}
+	if firstBytesClass([]byte("  <html>")) != "'<' (markup: an HTML or XML page)" || firstBytesClass(nil) != "nothing (an empty body)" {
+		t.Error("firstBytesClass")
 	}
 }

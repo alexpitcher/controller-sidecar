@@ -29,25 +29,25 @@ import (
 //     is a rate or a counter of the model, and neither is used.
 
 type classicAP struct {
-	Serial   text     `json:"serial"`
-	Name     text     `json:"name"`
-	IP       text     `json:"ip_address"`
-	Model    text     `json:"model"`
-	Status   text     `json:"status"` // Up, Down
-	CPU      *float64 `json:"cpu_utilization"`
-	Uptime   *float64 `json:"uptime"` // seconds
-	MemTotal *float64 `json:"mem_total"`
-	MemFree  *float64 `json:"mem_free"`
+	Serial   text    `json:"serial"`
+	Name     text    `json:"name"`
+	IP       text    `json:"ip_address"`
+	Model    text    `json:"model"`
+	Status   text    `json:"status"` // Up, Down
+	CPU      *lfloat `json:"cpu_utilization"`
+	Uptime   *lfloat `json:"uptime"` // seconds
+	MemTotal *lfloat `json:"mem_total"`
+	MemFree  *lfloat `json:"mem_free"`
 	Radios   []struct {
-		MAC         text     `json:"macaddr"`
-		Index       *int     `json:"index"`
-		Status      text     `json:"status"`
-		Channel     text     `json:"channel"` // "36", "149E"
-		TxPower     *float64 `json:"tx_power"`
-		NoiseFloor  *float64 `json:"noise_floor"`
-		Utilization *float64 `json:"utilization"`
-		RadioType   text     `json:"radio_type"`
-		RadioName   text     `json:"radio_name"`
+		MAC         text    `json:"macaddr"`
+		Index       *lint   `json:"index"`
+		Status      text    `json:"status"`
+		Channel     text    `json:"channel"` // "36", "149E"
+		TxPower     *lfloat `json:"tx_power"`
+		NoiseFloor  *lfloat `json:"noise_floor"`
+		Utilization *lfloat `json:"utilization"`
+		RadioType   text    `json:"radio_type"`
+		RadioName   text    `json:"radio_name"`
 	} `json:"radios"`
 	Ethernets []struct {
 		Name   text `json:"name"`
@@ -61,8 +61,8 @@ type classicBSSIDs struct {
 	APs []struct {
 		Serial text `json:"serial"`
 		Radios []struct {
-			Index  *int `json:"index"`
-			MAC    text `json:"macaddr"`
+			Index  *lint `json:"index"`
+			MAC    text  `json:"macaddr"`
 			BSSIDs []struct {
 				ESSID text `json:"essid"`
 				MAC   text `json:"macaddr"`
@@ -74,16 +74,16 @@ type classicBSSIDs struct {
 type classicClients struct {
 	Count   int `json:"count"`
 	Clients []struct {
-		MAC        text     `json:"macaddr"`
-		Name       text     `json:"name"`
-		IP         text     `json:"ip_address"`
-		Device     text     `json:"associated_device"`
-		Network    text     `json:"network"` // the ESSID
-		RadioMAC   text     `json:"radio_mac"`
-		SignalDB   *float64 `json:"signal_db"`
-		SNR        *float64 `json:"snr"`
-		VLAN       *int     `json:"vlan"`
-		Connection text     `json:"connection"` // "802.11AC"
+		MAC        text    `json:"macaddr"`
+		Name       text    `json:"name"`
+		IP         text    `json:"ip_address"`
+		Device     text    `json:"associated_device"`
+		Network    text    `json:"network"` // the ESSID
+		RadioMAC   text    `json:"radio_mac"`
+		SignalDB   *lfloat `json:"signal_db"`
+		SNR        *lfloat `json:"snr"`
+		VLAN       *lint   `json:"vlan"`
+		Connection text    `json:"connection"` // "802.11AC"
 	} `json:"clients"`
 }
 
@@ -134,12 +134,12 @@ func (r *APReader) fetchClassic(ctx context.Context) (model.APSnapshot, error) {
 				continue
 			}
 			for _, rd := range a.Radios {
-				if rd.Index == nil {
+				if rd.Index == nil || *rd.Index == noInt {
 					continue
 				}
 				for _, b := range rd.BSSIDs {
 					if mac, ok := model.NormalizeMAC(string(b.MAC)); ok && b.ESSID != "" {
-						out = append(out, bssid{mac: mac, ssid: string(b.ESSID), radioIndex: *rd.Index})
+						out = append(out, bssid{mac: mac, ssid: string(b.ESSID), radioIndex: int(*rd.Index)})
 					}
 				}
 			}
@@ -177,10 +177,10 @@ func (r *APReader) fetchClassic(ctx context.Context) (model.APSnapshot, error) {
 		snap.UptimeSec = model.Some(int64(*ap.Uptime))
 	}
 	if ap.CPU != nil && *ap.CPU >= 0 && *ap.CPU <= 100 {
-		snap.CPUPct = model.Some(*ap.CPU)
+		snap.CPUPct = model.Some(float64(*ap.CPU))
 	}
 	if ap.MemTotal != nil && ap.MemFree != nil && *ap.MemTotal > 0 && *ap.MemFree >= 0 && *ap.MemFree <= *ap.MemTotal {
-		snap.MemPct = model.Some((*ap.MemTotal - *ap.MemFree) / *ap.MemTotal * 100)
+		snap.MemPct = model.Some(float64((*ap.MemTotal - *ap.MemFree) / *ap.MemTotal * 100))
 	}
 
 	var set radioSet
@@ -194,8 +194,8 @@ func (r *APReader) fetchClassic(ctx context.Context) (model.APSnapshot, error) {
 			continue
 		}
 		mac, _ := model.NormalizeMAC(string(rd.MAC))
-		if rd.Index != nil {
-			bandOfIndex[*rd.Index] = band
+		if rd.Index != nil && *rd.Index != noInt {
+			bandOfIndex[int(*rd.Index)] = band
 		}
 		if mac != "" {
 			bandOfRadio[mac] = band
@@ -214,7 +214,7 @@ func (r *APReader) fetchClassic(ctx context.Context) (model.APSnapshot, error) {
 			m.TxPowerDBm = model.Some(int(*v + 0.5))
 		}
 		if v := rd.NoiseFloor; v != nil && *v != 0 && *v > -130 && *v < 130 {
-			n := *v
+			n := float64(*v)
 			if n > 0 {
 				n = -n
 			}
@@ -287,13 +287,13 @@ func (r *APReader) fetchClassic(ctx context.Context) (model.APSnapshot, error) {
 			}
 		}
 		if v := cl.SignalDB; v != nil && *v < 0 && *v > -120 {
-			m.RSSI = model.Some(*v)
+			m.RSSI = model.Some(float64(*v))
 		}
 		if v := cl.SNR; v != nil && *v > 0 && *v < 120 {
-			m.SNR = model.Some(*v)
+			m.SNR = model.Some(float64(*v))
 		}
 		if v := cl.VLAN; v != nil && *v > 0 && *v < 4095 {
-			m.VLAN = model.Some(*v)
+			m.VLAN = model.Some(int(*v))
 		}
 		if r.Names {
 			m.Hostname, m.IP = string(cl.Name), string(cl.IP)

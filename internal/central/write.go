@@ -672,6 +672,10 @@ func (w WLANWriter) FindWLAN(ctx context.Context, ssid string) (connector.WLANRe
 		if err := w.W.c.get(ctx, "AP details", "/network-monitoring/v1/aps/"+w.W.serial, nil, &ap); err != nil {
 			return connector.WLANRef{}, false, err
 		}
+		ap.parts()
+		if len(ap.unread) > 0 {
+			return connector.WLANRef{}, false, errors.New("central: the access point's network list could not be read")
+		}
 		for _, wl := range ap.WLANs {
 			if string(wl.Name) == ssid {
 				return connector.WLANRef{ID: ssid, ForSite: false, SiteKnown: true}, true, nil

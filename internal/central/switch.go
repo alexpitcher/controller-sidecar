@@ -198,39 +198,39 @@ func (r *SwitchReader) base(provenance string) model.SwitchSnapshot {
 // ---- new Central ----
 
 type newSwitch struct {
-	DeviceName text     `json:"deviceName"`
-	MAC        text     `json:"macAddress"`
-	Model      text     `json:"model"`
-	JNumber    text     `json:"jNumber"`
-	Status     text     `json:"status"` // Online
-	Uptime     *float64 `json:"uptimeInMillis"`
-	LastSeenAt *float64 `json:"lastSeenAt"`
+	DeviceName text    `json:"deviceName"`
+	MAC        text    `json:"macAddress"`
+	Model      text    `json:"model"`
+	JNumber    text    `json:"jNumber"`
+	Status     text    `json:"status"` // Online
+	Uptime     *lfloat `json:"uptimeInMillis"`
+	LastSeenAt *lfloat `json:"lastSeenAt"`
 	Trends     *struct {
-		CPU          *float64 `json:"cpuUtilization"`
-		Mem          *float64 `json:"memoryUtilization"`
-		PoEAvailable *float64 `json:"poeAvailable"`
+		CPU          *lfloat `json:"cpuUtilization"`
+		Mem          *lfloat `json:"memoryUtilization"`
+		PoEAvailable *lfloat `json:"poeAvailable"`
 	} `json:"switchTrends"`
 }
 
 type newInterface struct {
-	ID          text     `json:"id"`
-	Name        text     `json:"name"`
-	Index       *int     `json:"index"`
-	Description text     `json:"description"`
-	Admin       text     `json:"adminStatus"`
-	Oper        text     `json:"operStatus"`
-	Speed       *float64 `json:"speed"` // Mb/s
-	Connector   text     `json:"connector"`
-	Duplex      text     `json:"duplex"`
-	LAG         text     `json:"lag"`
-	VLANMode    text     `json:"vlanMode"`
-	AllowedIDs  []int    `json:"allowedVlanIds"`
-	NativeVLAN  *int     `json:"nativeVlan"`
-	PoEClass    text     `json:"poeClass"` // "Class4"
-	Type        text     `json:"type"`
-	XcvrModel   text     `json:"transceiverModel"`
-	XcvrSerial  text     `json:"transceiverSerial"`
-	XcvrProduct text     `json:"transceiverProductNumber"`
+	ID          text    `json:"id"`
+	Name        text    `json:"name"`
+	Index       *lint   `json:"index"`
+	Description text    `json:"description"`
+	Admin       text    `json:"adminStatus"`
+	Oper        text    `json:"operStatus"`
+	Speed       *lfloat `json:"speed"` // Mb/s
+	Connector   text    `json:"connector"`
+	Duplex      text    `json:"duplex"`
+	LAG         text    `json:"lag"`
+	VLANMode    text    `json:"vlanMode"`
+	AllowedIDs  []lint  `json:"allowedVlanIds"`
+	NativeVLAN  *lint   `json:"nativeVlan"`
+	PoEClass    text    `json:"poeClass"` // "Class4"
+	Type        text    `json:"type"`
+	XcvrModel   text    `json:"transceiverModel"`
+	XcvrSerial  text    `json:"transceiverSerial"`
+	XcvrProduct text    `json:"transceiverProductNumber"`
 }
 
 type newSwitchList[T any] struct {
@@ -239,9 +239,9 @@ type newSwitchList[T any] struct {
 }
 
 type newPoE struct {
-	ID    text     `json:"id"`
-	Name  text     `json:"name"`
-	Drawn *float64 `json:"powerDrawnInWatts"`
+	ID    text    `json:"id"`
+	Name  text    `json:"name"`
+	Drawn *lfloat `json:"powerDrawnInWatts"`
 }
 
 // physicalNew: an interface row that names a connector is a physical port.
@@ -289,12 +289,12 @@ func (r *SwitchReader) readNew(ctx context.Context) (swRead, error) {
 	}
 	drawn := map[string]float64{}
 	for _, p := range poe.Items {
-		if p.Drawn == nil || *p.Drawn < 0 {
+		if p.Drawn == nil || !(*p.Drawn >= 0) {
 			continue
 		}
 		for _, key := range []string{string(p.Name), string(p.ID)} {
 			if key != "" {
-				drawn[key] = *p.Drawn
+				drawn[key] = float64(*p.Drawn)
 			}
 		}
 	}
@@ -312,13 +312,13 @@ func (r *SwitchReader) readNew(ctx context.Context) (swRead, error) {
 	}
 	if t := sw.Trends; t != nil {
 		if t.CPU != nil && *t.CPU >= 0 && *t.CPU <= 100 {
-			out.snap.CPUPct = model.Some(*t.CPU)
+			out.snap.CPUPct = model.Some(float64(*t.CPU))
 		}
 		if t.Mem != nil && *t.Mem >= 0 && *t.Mem <= 100 {
-			out.snap.MemPct = model.Some(*t.Mem)
+			out.snap.MemPct = model.Some(float64(*t.Mem))
 		}
 		if t.PoEAvailable != nil && *t.PoEAvailable > 0 {
-			out.snap.PoEBudgetW = model.Some(*t.PoEAvailable)
+			out.snap.PoEBudgetW = model.Some(float64(*t.PoEAvailable))
 			yes := true
 			out.poe = &yes
 		}
@@ -329,7 +329,7 @@ func (r *SwitchReader) readNew(ctx context.Context) (swRead, error) {
 	}
 
 	sort.SliceStable(ifs, func(a, b int) bool {
-		if ifs[a].Index != nil && ifs[b].Index != nil {
+		if ifs[a].Index != nil && ifs[b].Index != nil && *ifs[a].Index != noInt && *ifs[b].Index != noInt {
 			return *ifs[a].Index < *ifs[b].Index
 		}
 		return false
@@ -377,7 +377,7 @@ func (r *SwitchReader) readNew(ctx context.Context) (swRead, error) {
 			p.VLANMode = "access"
 		}
 		if i.NativeVLAN != nil && *i.NativeVLAN > 0 && *i.NativeVLAN < 4095 {
-			p.NativeVLAN = *i.NativeVLAN
+			p.NativeVLAN = int(*i.NativeVLAN)
 		}
 		p.TrunkVLANs = vlanIDs(i.AllowedIDs)
 		w, hasPoE := drawn[id]
@@ -396,11 +396,11 @@ func (r *SwitchReader) readNew(ctx context.Context) (swRead, error) {
 	return out, nil
 }
 
-func vlanIDs(in []int) []int {
+func vlanIDs(in []lint) []int {
 	var out []int
 	for _, v := range in {
 		if v > 0 && v < 4095 {
-			out = append(out, v)
+			out = append(out, int(v))
 		}
 	}
 	return out
@@ -420,26 +420,26 @@ func poeClass(s string) (int, bool) {
 // ---- Classic Central ----
 
 type classicSwitch struct {
-	Name     text     `json:"name"`
-	MAC      text     `json:"macaddr"`
-	Model    text     `json:"model"`
-	Status   text     `json:"status"`
-	CPU      *float64 `json:"cpu_utilization"`
-	MemTotal *float64 `json:"mem_total"`
-	MemFree  *float64 `json:"mem_free"`
-	Type     text     `json:"switch_type"` // ArubaCX, ArubaSwitch, MAAS
+	Name     text    `json:"name"`
+	MAC      text    `json:"macaddr"`
+	Model    text    `json:"model"`
+	Status   text    `json:"status"`
+	CPU      *lfloat `json:"cpu_utilization"`
+	MemTotal *lfloat `json:"mem_total"`
+	MemFree  *lfloat `json:"mem_free"`
+	Type     text    `json:"switch_type"` // ArubaCX, ArubaSwitch, MAAS
 }
 
 type classicPorts struct {
 	Ports []struct {
 		Number     text  `json:"port_number"`
 		Type       text  `json:"type"`
-		HasPoE     *bool `json:"has_poe"`
+		HasPoE     text  `json:"has_poe"`
 		Oper       text  `json:"oper_state"`
 		Admin      text  `json:"admin_state"`
 		Speed      text  `json:"speed"` // Mb/s, as a string
-		VLAN       *int  `json:"vlan"`
-		NativeVLAN *int  `json:"native_vlan"`
+		VLAN       *lint `json:"vlan"`
+		NativeVLAN *lint `json:"native_vlan"`
 		VLANMode   text  `json:"vlan_mode"`
 		Allowed    []any `json:"allowed_vlan"`
 		Internal   text  `json:"internal"`
@@ -452,26 +452,26 @@ type classicPorts struct {
 type classicPoE struct {
 	Data struct {
 		Details []struct {
-			Port     text     `json:"port"`
-			Drawn    *float64 `json:"power_drawn_in_watts"`
-			Reserved *float64 `json:"reserved_power_in_watts"`
-			Volts    *float64 `json:"port_voltage_in_volts"`
-			MilliA   *float64 `json:"amperage_drawn_in_milliamps"`
-			Class    *float64 `json:"power_class"`
+			Port     text    `json:"port"`
+			Drawn    *lfloat `json:"power_drawn_in_watts"`
+			Reserved *lfloat `json:"reserved_power_in_watts"`
+			Volts    *lfloat `json:"port_voltage_in_volts"`
+			MilliA   *lfloat `json:"amperage_drawn_in_milliamps"`
+			Class    *lfloat `json:"power_class"`
 		} `json:"poe_details"`
 	} `json:"data"`
 }
 
 type classicNeighbors struct {
 	Data []struct {
-		ChassisID     text     `json:"chassis_id"`
-		ChassisIDType *float64 `json:"chassis_id_type"`
-		IP            text     `json:"ip"`
-		Name          text     `json:"name"`
-		Port          text     `json:"port"`
-		RemotePort    text     `json:"remote_port"`
-		Supported     []string `json:"sc_str"`
-		Enabled       []string `json:"ec_str"`
+		ChassisID     text    `json:"chassis_id"`
+		ChassisIDType *lfloat `json:"chassis_id_type"`
+		IP            text    `json:"ip"`
+		Name          text    `json:"name"`
+		Port          text    `json:"port"`
+		RemotePort    text    `json:"remote_port"`
+		Supported     []text  `json:"sc_str"`
+		Enabled       []text  `json:"ec_str"`
 	} `json:"data"`
 }
 
@@ -501,10 +501,10 @@ func (r *SwitchReader) readClassic(ctx context.Context) (swRead, error) {
 		out.snap.Connected = model.Some(up)
 	}
 	if sw.CPU != nil && *sw.CPU >= 0 && *sw.CPU <= 100 {
-		out.snap.CPUPct = model.Some(*sw.CPU)
+		out.snap.CPUPct = model.Some(float64(*sw.CPU))
 	}
 	if sw.MemTotal != nil && sw.MemFree != nil && *sw.MemTotal > 0 && *sw.MemFree >= 0 && *sw.MemFree <= *sw.MemTotal {
-		out.snap.MemPct = model.Some((*sw.MemTotal - *sw.MemFree) / *sw.MemTotal * 100)
+		out.snap.MemPct = model.Some(float64((*sw.MemTotal - *sw.MemFree) / *sw.MemTotal * 100))
 	}
 	// "HP2920-24G-PoE+ Switch(J9727A)": the part number is the bracketed part
 	out.sku = string(sw.Model)
@@ -513,8 +513,8 @@ func (r *SwitchReader) readClassic(ctx context.Context) (swRead, error) {
 	}
 
 	type poeRow struct {
-		drawn, reserved, volts, amps *float64
-		class                        *float64
+		drawn, reserved, volts, amps *lfloat
+		class                        *lfloat
 	}
 	poe := map[string]poeRow{}
 	if cx {
@@ -525,7 +525,7 @@ func (r *SwitchReader) readClassic(ctx context.Context) (swRead, error) {
 		for _, d := range pd.Data.Details {
 			row := poeRow{drawn: d.Drawn, reserved: d.Reserved, volts: d.Volts, class: d.Class}
 			if d.MilliA != nil {
-				a := *d.MilliA / 1000
+				a := *d.MilliA / 1000 // NaN stays NaN
 				row.amps = &a
 			}
 			poe[string(d.Port)] = row
@@ -574,32 +574,33 @@ func (r *SwitchReader) readClassic(ctx context.Context) (swRead, error) {
 		}
 		switch {
 		case p.NativeVLAN != nil && *p.NativeVLAN > 0 && *p.NativeVLAN < 4095:
-			m.NativeVLAN = *p.NativeVLAN
+			m.NativeVLAN = int(*p.NativeVLAN)
 		case p.VLAN != nil && *p.VLAN > 0 && *p.VLAN < 4095:
-			m.NativeVLAN = *p.VLAN
+			m.NativeVLAN = int(*p.VLAN)
 		}
 		for _, v := range p.Allowed {
 			if n, ok := anyInt(v); ok && n > 0 && n < 4095 {
 				m.TrunkVLANs = append(m.TrunkVLANs, n)
 			}
 		}
-		if p.HasPoE != nil {
+		hasPoE, poeKnown := p.HasPoE == "true", p.HasPoE == "true" || p.HasPoE == "false"
+		if poeKnown {
 			poeSaid = true
-			anyPoE = anyPoE || *p.HasPoE
+			anyPoE = anyPoE || hasPoE
 		}
-		if row, ok := poe[id]; ok && (p.HasPoE == nil || *p.HasPoE) {
+		if row, ok := poe[id]; ok && (!poeKnown || hasPoE) {
 			m.PoE = &model.PoE{}
 			if row.drawn != nil && *row.drawn >= 0 {
-				m.PoE.DrawnWatts = model.Some(*row.drawn)
+				m.PoE.DrawnWatts = model.Some(float64(*row.drawn))
 			}
 			if row.reserved != nil && *row.reserved >= 0 {
-				m.PoE.AllocatedWatts = model.Some(*row.reserved)
+				m.PoE.AllocatedWatts = model.Some(float64(*row.reserved))
 			}
 			if row.volts != nil && *row.volts > 0 {
-				m.PoE.Volts = model.Some(*row.volts)
+				m.PoE.Volts = model.Some(float64(*row.volts))
 			}
 			if row.amps != nil && *row.amps >= 0 {
-				m.PoE.Amps = model.Some(*row.amps)
+				m.PoE.Amps = model.Some(float64(*row.amps))
 			}
 			if row.class != nil && *row.class >= 0 && *row.class <= 8 {
 				m.PoE.Class = model.Some(int(*row.class))

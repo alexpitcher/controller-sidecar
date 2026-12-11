@@ -2,6 +2,7 @@ package central
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -24,42 +25,67 @@ import (
 // both are accepted (type text).
 
 type newAP struct {
-	SerialNumber   text     `json:"serialNumber"`
-	DeviceName     text     `json:"deviceName"`
-	IPv4           text     `json:"ipv4"`
-	Model          text     `json:"model"`
-	Status         text     `json:"status"` // ONLINE, OFFLINE
-	UptimeInMillis *float64 `json:"uptimeInMillis"`
-	APStats        *struct {
-		CPU *float64 `json:"cpuUtilization"`
-		Mem *float64 `json:"memoryUtilization"`
-	} `json:"apStats"`
-	Radios []newRadio `json:"radios"`
+	SerialNumber   text    `json:"serialNumber"`
+	DeviceName     text    `json:"deviceName"`
+	IPv4           text    `json:"ipv4"`
+	Model          text    `json:"model"`
+	Status         text    `json:"status"` // ONLINE, OFFLINE
+	UptimeInMillis *lfloat `json:"uptimeInMillis"`
+	// The nested parts are decoded one by one (parts): a part that is not
+	// what HPE documents costs that part and a warning, not the whole reply.
+	RawStats  json.RawMessage `json:"apStats"`
+	RawRadios json.RawMessage `json:"radios"`
+	RawPorts  json.RawMessage `json:"ports"`
+	RawWLANs  json.RawMessage `json:"wlans"`
+
+	APStats *struct {
+		CPU *lfloat `json:"cpuUtilization"`
+		Mem *lfloat `json:"memoryUtilization"`
+	} `json:"-"`
+	Radios []newRadio `json:"-"`
 	Ports  []struct {
 		Name   text `json:"name"`
 		Status text `json:"status"` // UP, DOWN, DISABLED
 		Speed  text `json:"speed"`  // "5 Gbps", "100 Mbps"
 		Duplex text `json:"duplex"` // Full, Half, Auto
-	} `json:"ports"`
+	} `json:"-"`
 	WLANs []struct {
 		Name   text `json:"wlanName"`
 		Band   text `json:"band"`   // "2.4 GHz, 5 GHz"
 		Status text `json:"status"` // ENABLED, DISABLED
-	} `json:"wlans"`
+	} `json:"-"`
+	// unread names the parts that were present but not in the documented shape.
+	unread []string
+}
+
+// parts decodes the nested parts of the AP details.
+func (ap *newAP) parts() {
+	for _, p := range []struct {
+		name string
+		raw  json.RawMessage
+		dst  any
+	}{{"apStats", ap.RawStats, &ap.APStats}, {"radios", ap.RawRadios, &ap.Radios}, {"ports", ap.RawPorts, &ap.Ports}, {"wlans", ap.RawWLANs, &ap.WLANs}} {
+		if len(p.raw) == 0 || string(p.raw) == "null" {
+			continue
+		}
+		if json.Unmarshal(p.raw, p.dst) != nil {
+			ap.unread = append(ap.unread, p.name)
+		}
+	}
 }
 
 type newRadio struct {
-	MAC         text `json:"macAddress"`
-	Status      text `json:"status"` // UP, DOWN, DISABLED
-	Band        text `json:"band"`   // "2.4 GHz"
-	Channel     text `json:"channel"`
-	Bandwidth   text `json:"bandwidth"` // "20 MHz"
-	Power       text `json:"power"`     // dBm
-	Utilization text `json:"channelUtilization"`
-	TxUtil      text `json:"txUtilization"`
-	RxUtil      text `json:"rxUtilization"`
-	NoiseFloor  text `json:"noiseFloor"`
-	ClientCount *int `json:"clientCount"`
+	MAC         text  `json:"macAddress"`
+	Status      text  `json:"status"` // UP, DOWN, DISABLED
+	Band        text  `json:"band"`   // "2.4 GHz"
+	Channel     text  `json:"channel"`
+	Bandwidth   text  `json:"bandwidth"` // "20 MHz"
+	Power       text  `json:"power"`     // dBm
+	Utilization text  `json:"channelUtilization"`
+	TxUtil      text  `json:"txUtilization"`
+	RxUtil      text  `json:"rxUtilization"`
+	NoiseFloor  text  `json:"noiseFloor"`
+	ClientCount *lint `json:"clientCount"`
 }
 
 type newList[T any] struct {
@@ -75,22 +101,22 @@ type newBSSID struct {
 }
 
 type newClient struct {
-	Status       text `json:"status"`
-	Type         text `json:"clientConnectionType"`
-	MAC          text `json:"macAddress"`
-	IPv4         text `json:"ipv4"`
-	DeviceSerial text `json:"connectedDeviceSerial"`
-	LastSeenAt   text `json:"lastSeenAt"`
-	WLAN         text `json:"wlanName"`
-	VLAN         text `json:"vlanId"`
-	ConnectedAt  text `json:"connectedAt"`
-	HostName     text `json:"hostName"`
-	Band         text `json:"wirelessBand"` // "5GHZ"
-	Channel      text `json:"wirelessChannel"`
-	BSSID        text `json:"bssid"`
-	RadioMAC     text `json:"radioMacAddress"`
-	SNR          *int `json:"snr"`
-	PHY          text `json:"phyType"`
+	Status       text  `json:"status"`
+	Type         text  `json:"clientConnectionType"`
+	MAC          text  `json:"macAddress"`
+	IPv4         text  `json:"ipv4"`
+	DeviceSerial text  `json:"connectedDeviceSerial"`
+	LastSeenAt   text  `json:"lastSeenAt"`
+	WLAN         text  `json:"wlanName"`
+	VLAN         text  `json:"vlanId"`
+	ConnectedAt  text  `json:"connectedAt"`
+	HostName     text  `json:"hostName"`
+	Band         text  `json:"wirelessBand"` // "5GHZ"
+	Channel      text  `json:"wirelessChannel"`
+	BSSID        text  `json:"bssid"`
+	RadioMAC     text  `json:"radioMacAddress"`
+	SNR          *lint `json:"snr"`
+	PHY          text  `json:"phyType"`
 }
 
 // pagedNew reads a cursor-paged list ("next"), to the fixed ceiling of pages.
@@ -114,6 +140,7 @@ func pagedNew[T any](ctx context.Context, c *Client, op, path string, q url.Valu
 func (r *APReader) newDetails(ctx context.Context) (newAP, error) {
 	var ap newAP
 	err := r.Client.get(ctx, "AP details", "/network-monitoring/v1/aps/"+r.Serial, nil, &ap)
+	ap.parts()
 	return ap, err
 }
 
@@ -183,10 +210,10 @@ func (r *APReader) fetchNew(ctx context.Context) (model.APSnapshot, error) {
 	}
 	if ap.APStats != nil {
 		if v := ap.APStats.CPU; v != nil && *v >= 0 && *v <= 100 {
-			snap.CPUPct = model.Some(*v)
+			snap.CPUPct = model.Some(float64(*v))
 		}
 		if v := ap.APStats.Mem; v != nil && *v >= 0 && *v <= 100 {
-			snap.MemPct = model.Some(*v)
+			snap.MemPct = model.Some(float64(*v))
 		}
 	}
 
@@ -224,7 +251,7 @@ func (r *APReader) fetchNew(ctx context.Context) (model.APSnapshot, error) {
 		}
 		m.UtilAllPct, m.UtilTxPct, m.UtilRxPct = pct(rd.Utilization), pct(rd.TxUtil), pct(rd.RxUtil)
 		if rd.ClientCount != nil && *rd.ClientCount >= 0 {
-			m.NumClients = model.Some(*rd.ClientCount)
+			m.NumClients = model.Some(int(*rd.ClientCount))
 		}
 		set.add(m)
 	}
@@ -234,6 +261,9 @@ func (r *APReader) fetchNew(ctx context.Context) (model.APSnapshot, error) {
 	}
 	if cut {
 		snap.Warnings = append(snap.Warnings, "the radio list was cut off at the page limit")
+	}
+	for _, part := range ap.unread {
+		snap.Warnings = append(snap.Warnings, "the AP details' "+part+" are not in the shape HPE documents and were not read")
 	}
 
 	for _, p := range ap.Ports {

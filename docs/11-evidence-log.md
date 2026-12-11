@@ -2056,3 +2056,20 @@ What the image sends:
 Found beside the checklist, fixed after this run and not re-run on the switch: `probe-shape` printed a neighbour's MAC as a key name (`lldp_network_port_client_info.<mac>` under 1/1/1) although it is meant to print no values, and `-cx` split `system/subsystems/chassis,1` at its comma. The 3,397-line shape output stays on the test host for that reason.
 
 What this does not show: that a real CX without PoE behaves like the image (a real one was recorded answering 404 to the per-port read), or that the classing of a real switch with copper 10G ports is right.
+
+### 2026-12-11: `central-ap`, first contact with Aruba Central (new Central API, build `8e838c4`): **FAIL** at the first read; access works, the AP details reply is not in the documented shape
+
+Reported by the lab tester at 12:29Z; nobody in the developer session saw Central or the replies. Read-only, with an existing full-scope API client (no view-only client can be made; the maintainer allowed those keys for read testing in `agent-inbox/open/2026-12-11-maintainer-central-credentials.md`). Before any request the tester checked in the source that the reader's client can send only GET and the token request.
+
+Command, per access point: `controller-sidecar probe-ap -config <file> -type central-ap -ack-read-only-access -shapes`.
+
+| Run | Requests (inferred: token + AP details) | Result |
+|---|---|---|
+| A busy AP-635, online | 2 | `error: identify: central: AP details: the reply (2520 bytes) is not the documented JSON` |
+| An AP-615, offline since 7 December | 2 | the same, 1825 bytes |
+
+- **PASS:** the GreenLake token request with client credentials is accepted; `GET /network-monitoring/v1/aps/{serial}` on the workspace's API host answers 2xx for an online AP **and for an offline one** (not 404). No 401, 403, 404 or 429.
+- **FAIL:** the reply does not decode into the fields HPE's reference types as numbers or lists (`docs/SOURCES.md` 63). Which field: **not observed** (the probe printed shapes only after a successful identify, so none was printed).
+- **Not observed:** the model, radios, networks, clients, every other request.
+
+Changed because of it (not yet re-run): every scalar the readers take is accepted as a number, a numeric string or null, and anything else leaves that field unavailable instead of failing the reply; the nested parts of the AP details are decoded one by one; a decode error names the key and the two JSON types, never a value; `probe-ap -shapes` prints the shapes whether or not the reader could parse the replies.
