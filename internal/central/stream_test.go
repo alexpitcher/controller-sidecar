@@ -880,3 +880,21 @@ func TestSwitchStreamDownShowsTheRESTReadAtItsAge(t *testing.T) {
 		t.Error("HTTP 403 to the stream held REST")
 	}
 }
+
+// However connections end, one stream is connected to at most a dozen times
+// an hour.
+func TestStreamConnectionAttemptsAreCapped(t *testing.T) {
+	f := &feed{}
+	for i := 0; i < streamAttemptsPerHour; i++ {
+		if w := f.attempt(); w != 0 {
+			t.Fatalf("attempt %d must wait %s", i+1, w)
+		}
+	}
+	if w := f.attempt(); w < 59*time.Minute || w > time.Hour {
+		t.Errorf("the attempt after %d in an hour waits %s", streamAttemptsPerHour, w)
+	}
+	f.attempts[0] = time.Now().Add(-61 * time.Minute)
+	if w := f.attempt(); w != 0 {
+		t.Errorf("an attempt an hour after the first must not wait (%s)", w)
+	}
+}

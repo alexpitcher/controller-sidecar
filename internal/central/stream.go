@@ -103,6 +103,7 @@ type feed struct {
 	seenOrder []string
 	stats     feedStats
 	said      string // the last refusal that was logged
+	attempts  []time.Time
 }
 
 // feedStats counts what a feed has done: numbers only.
@@ -246,6 +247,15 @@ func (f *feed) run(ctx context.Context, done chan struct{}) {
 			backoff = min(backoff*2, streamBackoffMax)
 			continue
 		}
+		// a cap on connection attempts, whatever ends the connections: the
+		// backoff starts again after a connection that lasted a minute
+		if wait := f.attempt(); wait > 0 {
+			f.say(fmt.Sprintf("%d connections were tried in the last hour; the next is tried in %s", streamAttemptsPerHour, wait.Round(time.Second)))
+			if !sleep(wait) {
+				return
+			}
+			continue
+		}
 		hdr := http.Header{}
 		hdr.Set("Authorization", "Bearer "+tok)
 		hdr.Set("Subscriber-Id", f.c.subscriberID)
@@ -301,6 +311,25 @@ func (f *feed) run(ctx context.Context, done chan struct{}) {
 		}
 		backoff = min(backoff*2, streamBackoffMax)
 	}
+}
+
+// streamAttemptsPerHour bounds how often one stream is connected to in an
+// hour (they are not counted in the REST budget).
+const streamAttemptsPerHour = 12
+
+// attempt records a connection attempt, or returns how long to wait first.
+func (f *feed) attempt() time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := time.Now()
+	for len(f.attempts) > 0 && now.Sub(f.attempts[0]) >= time.Hour {
+		f.attempts = f.attempts[1:]
+	}
+	if len(f.attempts) >= streamAttemptsPerHour {
+		return f.attempts[0].Add(time.Hour).Sub(now)
+	}
+	f.attempts = append(f.attempts, now)
+	return 0
 }
 
 // read handles messages until the connection ends, the token nears its end,

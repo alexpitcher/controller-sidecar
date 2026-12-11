@@ -2525,3 +2525,13 @@ The inform itself was not captured. With that log line the code sends `speed` 25
 
 Way back: the previous builds are kept beside the earlier ones, `pre-206b6bf…` (`da8519f`) and `pre-dcdbf8f…` (`206b6bf`).
 
+### 2026-12-11: Aruba Central streaming, first listen (`probe-ap -stream 15m`, `next` dcdbf8f): **PASS** for the connection and the statistics events; state and client events **not observed**
+
+Run by the lab tester on the lab coordinator's word; listening only. Build `controller-sidecar v0.3.0-alpha.3-44-gdcdbf8f`, `go test ./internal/central/...` ok. Command: `probe-ap -config <file> -type central-ap -stream 15m -ack-read-only-access`, 19:15:08Z to 19:30:08Z, exit 0. Target: the online AP-635 of the earlier runs, no wireless client.
+
+- Sent to Central: 1 token request, 2 WebSocket upgrades. No REST read, no reconnect, no refusal, no hold file.
+- **PASS** both streams connected within a second (`stream ap-events: connected`, `stream clients-events: connected`).
+- **PASS** `ap-events`: 128 events, 104 about other devices and not kept, 0 duplicates, 0 malformed; by type `stats.device` x89, `stats.radio` x39. `clients-events`: 16 events, all about other devices, 0 malformed; `state` x10, `stats` x6.
+- **PASS** for this AP: `stats.device` 15 times, 61 s apart, `cpu_utilization` and `memory_utilization` present each time; `stats.radio` 9 times (three radios, about 5 minutes apart), `noise_floor`, `total_utilization`, `tx_utilization`, `rx_utilization`, `tx_bytes`, `rx_bytes` present each time.
+- **Not observed:** a state event of any kind, for any device; a client event for this AP. The probe held 3 radios and no channel, BSSID, network, port or client.
+- Found by the tester's source check and changed afterwards: connection attempts were not capped (now 12 an hour per stream); the probe lost its summary when stopped by a signal (it now prints it).
