@@ -48,6 +48,7 @@ Start with the [project README](../README.md). The numbers are historical filing
 | [35-nokia-beacon](35-nokia-beacon.md) | The Nokia WiFi Beacon connector (local web interface, read-only). Unverified: built from community descriptions and one reported run, never run by the project |
 | [34-device-identity](34-device-identity.md) | A persona using its real device's MAC as its identity (issues #1, #3): the rule, the opt-in, the lab plan. Unverified: not yet run on a controller |
 | [36-hypervisor-topology](36-hypervisor-topology.md) | A hypervisor and its guests in the topology (issue #5): findings, the design, the first version (`personas.hypervisors`, off by default, refused in production) and the lab run with synthetic devices. The service itself has not run against a controller |
+| [37-aruba-central](37-aruba-central.md) | HPE Aruba Networking Central (Classic and new): the two APIs, tokens, rate limits and the request budget, what the readers take from where, what a write may and may not touch. Unverified: built from HPE's documentation, never run against Central |
 
 ## Project record
 
