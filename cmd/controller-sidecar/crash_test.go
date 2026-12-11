@@ -23,6 +23,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910/hp1910test"
+	"github.com/alexpitcher/controller-sidecar/internal/junos/junostest"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/nokia/nokiatest"
@@ -631,6 +632,11 @@ func TestBundleHoldsNoIdentifierOfAnyRegisteredConnectorsFake(t *testing.T) {
 				return p
 			},
 			never: []string{"lab-1910", hp1910test.Community, "a test device"}, expect: "lab-1910",
+		},
+		"junos": {
+			cfg:    func(t *testing.T) string { return junosConfig(t, junostest.New(t)) },
+			never:  []string{junostest.Hostname, junostest.Password, "synthetic-ap", "synthetic-core", "a test access point", "a test core switch", "SYNTHETICXCVR1", "192.0.2.21", "02:00:00:00:aa:01"},
+			expect: junostest.Hostname,
 		},
 		"nokia-beacon": {
 			cfg: func(t *testing.T) string {
