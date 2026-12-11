@@ -3,6 +3,7 @@
 | File | Origin | Real device data? | Scrubbed? |
 |---|---|---|---|
 | `aoscx/synthetic-24sr10.json` | Hand-authored 2026-11-13 from field names in the HPE AOS-CX REST v10.18 reference | **No** | n/a (contains no real identifiers) |
+| `aoscx/synthetic-clients-behind-uplink.json` | Hand-authored 2026-12-11 for the lab run of a hypervisor persona below a gateway port (docs/36 section 8): the MACs `cmd/topoprobe` uses for its gateway, host and guests, learned on the uplink port | **No** | n/a (synthetic `02:` addresses only) |
 
 Scenario coverage: 24 access ports + 4 high-speed ports, an admin-down port,
 PoE `delivering` / `denied` / `searching` / `disabled`, a port with link-up

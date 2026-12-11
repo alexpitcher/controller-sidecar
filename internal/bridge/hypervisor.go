@@ -43,6 +43,15 @@ type Downlink struct {
 	// hypervisor persona's own uplink port, named in the row.
 	SyntheticLLDP bool
 	UplinkPort    int
+	// UpstreamMAC, when set, replaces Native: the hypervisor is on no port of
+	// this switch but on port UpstreamPort of a real UniFi device with that MAC
+	// (the gateway), and the persona names that port as its upstream. Below it
+	// are those of Guests (and HostMAC) that the switch lists behind its own
+	// uplink: which MACs belong to the hypervisor is the operator's statement,
+	// that one is there is observed. The switch persona's rows are not touched.
+	UpstreamMAC  string
+	UpstreamPort int
+	Guests       map[string]bool // canonical MACs
 	// OnChange, if set, is told in words whenever what the persona can show
 	// changes (attached where, or why not). It holds no identifiers.
 	OnChange func(status string)
@@ -171,6 +180,10 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 		for _, e := range pm.Ports {
 			idxOf[e.Native] = e
 		}
+	}
+	if d.UpstreamMAC != "" {
+		st, status = d.behindUplink(rows, snap, idxOf)
+		return
 	}
 	var entries []model.MACEntry
 	var row map[string]any
@@ -318,6 +331,65 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 		list = append(list, prev...)
 	}
 	row["mac_table"] = list
+}
+
+// behindUplink is take for a hypervisor on a real UniFi device's port: the
+// listed MACs the switch has learned on its uplink ports (or on an aggregate
+// with such a member).
+func (d *Downlink) behindUplink(rows []map[string]any, snap model.SwitchSnapshot, idxOf map[string]render.PortMapEntry) (st downlinkState, status string) {
+	uplinks := map[string]bool{}
+	for native, e := range idxOf {
+		if upl, _ := rowOf(rows, e.Idx)["is_uplink"].(bool); upl {
+			uplinks[native] = true
+		}
+	}
+	if !snap.MACsKnown {
+		return st, "unknown: the switch's MAC table was not read"
+	}
+	st.known = true
+	if len(uplinks) == 0 {
+		return st, "not attached: the switch persona has no uplink port, so nothing is known to be behind one"
+	}
+	mine := func(mac string) bool { return d.Guests[mac] || (d.HostMAC != "" && mac == d.HostMAC) }
+	var entries []model.MACEntry
+	for _, m := range snap.MACs {
+		if uplinks[m.Port] && mine(m.MAC) {
+			entries = append(entries, m)
+		}
+	}
+	if snap.AggregateMACsKnown {
+		for _, a := range snap.Aggregates {
+			up := false
+			for _, m := range a.Members {
+				up = up || uplinks[m]
+			}
+			for _, m := range a.MACs {
+				if up && mine(m.MAC) {
+					entries = append(entries, m)
+				}
+			}
+		}
+	}
+	for _, c := range learned(entries) {
+		if d.HostMAC != "" && c["mac"] == d.HostMAC {
+			st.host = true
+			continue
+		}
+		st.clients = append(st.clients, c)
+	}
+	if len(st.clients) == 0 && !st.host {
+		return st, "not attached: the switch has learned none of the listed addresses behind its uplink"
+	}
+	st.port = d.UpstreamPort
+	status = fmt.Sprintf("attached below port %d of the upstream device with %d of %d listed address(es) seen behind the switch's uplink", st.port, len(st.clients), len(d.Guests))
+	if d.HostMAC != "" {
+		if st.host {
+			status += "; the host's own address is there and is declared as the persona's second interface"
+		} else {
+			status += "; the configured host address is not among them"
+		}
+	}
+	return st, status
 }
 
 // HypervisorHold is how long a MAC the switch no longer lists keeps its place
@@ -505,8 +577,12 @@ func (h *Hypervisor) Telemetry(now time.Time) inform.Telemetry {
 		ift = append(ift, eth1)
 	}
 	t.Extra = map[string]any{"if_table": ift}
+	upstream := h.Link.SwitchMAC
+	if h.Link.UpstreamMAC != "" {
+		upstream = h.Link.UpstreamMAC
+	}
 	t.LLDP = []map[string]any{{
-		"chassis_id": h.Link.SwitchMAC, "chassis_id_subtype": "mac",
+		"chassis_id": upstream, "chassis_id_subtype": "mac",
 		"port_id": fmt.Sprintf("Port %d", st.port), "local_port_idx": h.Uplink, "local_port_name": uplinkName, "is_wired": true,
 	}}
 	return t

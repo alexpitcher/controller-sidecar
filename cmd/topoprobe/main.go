@@ -211,13 +211,16 @@ func (p *probe) hvGWPort() int { return p.gwPort + 1 }
 func (p *probe) setUpstream(up string) error {
 	switch up {
 	case "switch":
+		if p.hypervisor == "external" {
+			return errors.New("-hypervisor external needs -hypervisor-upstream gateway")
+		}
 		return nil
 	case "gateway":
 	default:
 		return fmt.Errorf("-hypervisor-upstream %q must be switch or gateway", up)
 	}
-	if p.hypervisor != "vswitch" {
-		return errors.New("-hypervisor-upstream gateway needs -hypervisor vswitch")
+	if p.hypervisor != "vswitch" && p.hypervisor != "external" {
+		return errors.New("-hypervisor-upstream gateway needs -hypervisor vswitch or external")
 	}
 	if p.hvGWPort() > p.gwPorts || p.on("edge") {
 		return fmt.Errorf("-hypervisor-upstream gateway uses gateway port %d: the gateway must have it, and -client-record edge or both uses the same port", p.hvGWPort())
@@ -255,9 +258,18 @@ func (p *probe) setHypervisor(mode string, port, guests int, model, host string,
 	switch mode {
 	case "none":
 		return nil
+	case "external":
+		// The hypervisor persona is another program's (the service under test,
+		// personas.hypervisors with upstream_mac): only the gateway's side of
+		// the scene is sent.
+		if guests < 1 || guests > maxGuests {
+			return fmt.Errorf("-guests %d must be 1 to %d", guests, maxGuests)
+		}
+		p.hypervisor, p.guests = mode, guests
+		return nil
 	case "flat", "vswitch":
 	default:
-		return fmt.Errorf("-hypervisor %q must be none, flat or vswitch", mode)
+		return fmt.Errorf("-hypervisor %q must be none, flat, vswitch or external", mode)
 	}
 	if port < 1 || port > p.swPorts || port == p.swPort || (p.withAP && port == apPort) {
 		return fmt.Errorf("-hypervisor-port %d must be a port of the switch persona that is neither its uplink nor the access point's", port)
@@ -646,7 +658,7 @@ func run(args []string) error {
 	clientRecord := fs.String("client-record", "none", "who reports the real MACs as wired clients with the personas' addresses: none, gateway, edge (a third synthetic switch) or both")
 	ipPrefix := fs.String("ip-prefix", "192.0.2.", "first three octets of the addresses the synthetic devices report (hosts .21 to .25); a /24 of the isolated controller's own network makes the client-record scene closer to a real one. Use addresses nothing else has")
 	hvUpstream := fs.String("hypervisor-upstream", "switch", "what the hypervisor is plugged into, with -hypervisor vswitch: switch (the switch persona's -hypervisor-port) or gateway (the gateway's port after -gateway-port)")
-	hypervisor := fs.String("hypervisor", "none", "a hypervisor on a port of the switch persona: none, flat (the host and its guests are clients of that port) or vswitch (a further switch persona holds them)")
+	hypervisor := fs.String("hypervisor", "none", "a hypervisor on a port of the switch persona: none, flat (the host and its guests are clients of that port), vswitch (a further switch persona holds them) or external (with -hypervisor-upstream gateway: the persona is the service's own, started separately with upstream_mac; only the gateway lists the host and the guests on its port)")
 	hvPort := fs.Int("hypervisor-port", 2, "the switch persona port the hypervisor is on; one the controller names \"Port <n>\"")
 	guests := fs.Int("guests", 3, "how many guests the hypervisor has")
 	vsModel := fs.String("vswitch-model", "USL48B", "model code of the virtual switch persona, with -hypervisor vswitch")

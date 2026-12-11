@@ -150,6 +150,28 @@ type HypervisorPersona struct {
 	// such neighbour: the row exists only inside the inform protocol to the
 	// controller, and no LLDP frame is ever sent (docs/36).
 	SyntheticLLDPRow bool `yaml:"synthetic_lldp_row"`
+	// UpstreamMAC and UpstreamPort, in place of SwitchPort, are for a
+	// hypervisor that is on no port of the switch this service reads but on a
+	// port of a real UniFi device (the gateway): that device's MAC and the
+	// number of that port. The persona then says it hangs below that port.
+	// The MAC is used inside the inform protocol only, as the switch persona
+	// already names its gateway there (docs/36 section 8).
+	UpstreamMAC  string `yaml:"upstream_mac"`
+	UpstreamPort int    `yaml:"upstream_port"`
+	// GuestMACs, required with UpstreamMAC, are the MACs that belong to this
+	// hypervisor. Nothing is read from it, so which MACs are its guests is
+	// the operator's statement; whether one is shown is still an observation:
+	// only while the switch lists it behind its own uplink.
+	GuestMACs []string `yaml:"guest_macs"`
+}
+
+// MaxHypervisorGuests bounds personas.hypervisors[].guest_macs.
+const MaxHypervisorGuests = 512
+
+// BelowUpstream reports whether the entry hangs below a real UniFi device's
+// port instead of a port of the switch persona.
+func (h HypervisorPersona) BelowUpstream() bool {
+	return h.UpstreamMAC != "" || h.UpstreamPort != 0 || len(h.GuestMACs) > 0
 }
 
 // Model is the entry's UniFi model code.
@@ -766,6 +788,7 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 		bad("personas.hypervisors has %d entries; at most %d", len(c.Personas.Hypervisors), MaxHypervisors)
 	}
 	names, ports, hosts := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	guests, upstreams := map[string]bool{}, map[string]bool{}
 	for i, h := range c.Personas.Hypervisors {
 		port, name := strings.TrimSpace(h.SwitchPort), strings.ToLower(h.Name)
 		switch {
@@ -775,8 +798,40 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 			bad("personas.hypervisors[%d].name is used twice", i)
 		}
 		switch {
+		case h.BelowUpstream():
+			up, ok := model.NormalizeMAC(h.UpstreamMAC)
+			at := fmt.Sprintf("%s#%d", up, h.UpstreamPort)
+			switch {
+			case h.SwitchPort != "":
+				bad("personas.hypervisors[%d] has both switch_port and upstream_mac/upstream_port/guest_macs: a hypervisor is on a port of the switch, or below a port of another UniFi device", i)
+			case !ok || !unicast(up):
+				bad("personas.hypervisors[%d].upstream_mac must be the MAC of the UniFi device the hypervisor is cabled to", i)
+			case h.UpstreamPort < 1 || h.UpstreamPort > 255:
+				bad("personas.hypervisors[%d].upstream_port must be the number of that device's port, 1 to 255", i)
+			case upstreams[at]:
+				bad("personas.hypervisors[%d].upstream_port is used twice: one hypervisor per port", i)
+			case h.SyntheticLLDPRow:
+				bad("personas.hypervisors[%d].synthetic_lldp_row has no meaning with upstream_mac: the switch persona is not that device", i)
+			case len(h.GuestMACs) == 0:
+				bad("personas.hypervisors[%d].guest_macs must list the MACs that belong to this hypervisor: nothing is read from it, and the switch cannot tell them from the rest of the network behind its uplink", i)
+			case len(h.GuestMACs) > MaxHypervisorGuests:
+				bad("personas.hypervisors[%d].guest_macs has %d entries; at most %d", i, len(h.GuestMACs), MaxHypervisorGuests)
+			}
+			upstreams[at] = true
+			for _, g := range h.GuestMACs {
+				m, ok := model.NormalizeMAC(g)
+				switch {
+				case !ok || !unicast(m):
+					bad("personas.hypervisors[%d].guest_macs: every entry must be a unicast MAC address", i)
+				case guests[m]:
+					bad("personas.hypervisors[%d].guest_macs: an address is listed twice", i)
+				case m == up:
+					bad("personas.hypervisors[%d].guest_macs: the upstream device is not a guest", i)
+				}
+				guests[m] = true
+			}
 		case port == "" || port != h.SwitchPort:
-			bad("personas.hypervisors[%d].switch_port must be the switch's name for the port the hypervisor is on", i)
+			bad("personas.hypervisors[%d].switch_port must be the switch's name for the port the hypervisor is on (or give upstream_mac, upstream_port and guest_macs)", i)
 		case ports[port]:
 			bad("personas.hypervisors[%d].switch_port is used twice: one hypervisor per port", i)
 		}
@@ -798,7 +853,10 @@ func (c *Config) validateIdentity(bad func(string, ...any)) {
 			}
 			hosts[m] = true
 		}
-		names[name], ports[port] = true, true
+		names[name] = true
+		if port != "" {
+			ports[port] = true
+		}
 	}
 	sw := check("switch", c.Personas.Switch.Identity, c.Personas.Switch.DeviceMAC, c.SwitchDeviceMAC, " (or sources.mist.switch_mac for a switch read through Mist)")
 	ap := check("ap", c.Personas.AP.Identity, c.Personas.AP.DeviceMAC, c.APDeviceMAC, " (or sources.mist.ap_mac)")

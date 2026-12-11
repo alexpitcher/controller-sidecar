@@ -1,6 +1,6 @@
 # A hypervisor and its guests in the topology (issue #5)
 
-Status: **built, off by default, refused in `mode: production` without its flag, and running on the maintainer's home network since 2026-12-11:** on a production controller with a real gateway, a Proxmox host on an aggregate of an AOS-CX switch is one device on a numbered port of the switch, under its own name, with its 30-odd guests below it and the host itself not among them; no alarm, no write (docs/11, 2026-12-11). Also run with the service on virtual AOS-CX switches against an isolated controller: an access port, an aggregate, ageing, more clients than ports. **Not seen: the controller's web page; a failover of the aggregate; the way back; a hypervisor cabled to the gateway itself (section 8, not built).** The maintainer's decisions are D-130. The first sections are the research as it was written; "How to use it" below is the short path.
+Status: **built, off by default, refused in `mode: production` without its flag, and running on the maintainer's home network since 2026-12-11:** on a production controller with a real gateway, a Proxmox host on an aggregate of an AOS-CX switch is one device on a numbered port of the switch, under its own name, with its 30-odd guests below it and the host itself not among them; no alarm, no write (docs/11, 2026-12-11). Also run with the service on virtual AOS-CX switches against an isolated controller: an access port, an aggregate, ageing, more clients than ports. **Not seen: the controller's web page; a failover of the aggregate; the way back.** A hypervisor cabled to the UniFi gateway itself has a first variant too (section 8): built and tested against fakes only, **never run against a controller, and not to be set up on the maintainer's second site by anyone except on his word.** The maintainer's decisions are D-130. The first sections are the research as it was written; "How to use it" below is the short path.
 
 ## How to use it
 
@@ -26,7 +26,19 @@ For a hypervisor (Proxmox, ESXi, Hyper-V, a Linux bridge) whose guests the switc
 
 **The port number on the switch's end** of the line reads 0 unless the switch hears LLDP from the host with `host_mac` as its chassis id. On Proxmox or Debian: `apt install lldpd`, then in `/etc/default/lldpd` set `DAEMON_ARGS="-C <interface>"`, where the interface is a physical one whose MAC is `host_mac`: for a bond its first member, not the bond itself (`lldpd` takes only physical interfaces there, and otherwise sends another card's MAC or the host name). Restart `lldpd`. On an aggregate the controller may show either member's port.
 
-**What it does not do.** It reads nothing from the hypervisor and does not know guests from anything else on that port. Nothing set on the device in UniFi (port profiles, VLANs, restart) has any effect. It does not help when the hypervisor is cabled to the UniFi gateway itself.
+**What it does not do.** It reads nothing from the hypervisor and does not know guests from anything else on that port. Nothing set on the device in UniFi (port profiles, VLANs, restart) has any effect.
+
+**A hypervisor cabled to the UniFi gateway itself** (or to another real UniFi device), not to the switch this service reads: unverified, see "As built" in section 8. In place of `switch_port` the entry names that device and port and lists the hypervisor's MACs:
+
+```yaml
+personas:
+  hypervisors:
+    - name: "pve1"
+      upstream_mac: "<the gateway's MAC>"   # used inside the management protocol only
+      upstream_port: 4                      # the gateway's port number
+      guest_macs: ["<guest 1>", "<guest 2>"]
+      host_mac: "<the host's own MAC>"      # optional
+```
 
 **To undo.** Remove the entry and the flag, restart, and forget the device in UniFi. With `host_mac`, the controller keeps that MAC on the device until it is forgotten.
 
@@ -417,7 +429,7 @@ The runs were:
 
 **What the lab cannot answer:** a real UniFi gateway's competing claim (open question 4), real MAC tables with VLANs and ageing, and a real hypervisor. Those need the service itself against lab hardware on the isolated controller.
 
-## 8. A hypervisor on a real UniFi device's port (design question, nothing built)
+## 8. A hypervisor on a real UniFi device's port (a first variant is built; never run against a controller)
 
 **Why it matters.** Neither of the maintainer's networks has its hypervisor where the first version attaches (read-only looks by the two site testers, 2026-12-11, counts only):
 
@@ -450,7 +462,24 @@ No switch the service reads has the guests on an access port, so "everything lea
 
 **Assessment.** (b) is the only source that is right by construction; it is what the maintainer declined for now. (a) with an explicit list is the smallest honest step: every MAC shown is one the switch really has, and the list is the operator saying "these are that host's". (a) with a prefix is a convenience on top of it for a site with one hypervisor. (c) should not be built as the source of presence, because of the loop; reading the controller once to propose a list for the operator to confirm would be a safer use.
 
-None of this is designed in detail. The configuration would need an upstream given as a device and a port in place of `switch_port`, and a guest source. It should wait for two answers: whether clients stay below a persona against a real gateway (the lab-hardware run), and what the probe below shows.
+When this was written nothing was designed in detail, and it was to wait for two answers: whether clients stay below a persona against a real gateway, and what the probe below shows. Both came the same day; "As built" follows.
+
+### As built (2026-12-11): source (a) with an explicit list
+
+Decided by the coordinating session under the maintainer's delegation, after the home network showed that a real gateway gives up its clients to a persona two levels below it. **Status: tested against the fake controller and a replayed switch only. Nothing of it has been seen by a controller. It is not to be set up on the maintainer's second site, which is production and outside what he handed over, by anyone except on his word.**
+
+An entry gives `upstream_mac`, `upstream_port` and `guest_macs` in place of `switch_port` (the two forms exclude each other; `host_mac` is allowed, `synthetic_lldp_row` is not). Then:
+
+- **The edge.** The persona's own `lldp_table` row names `upstream_mac` and "Port `upstream_port`", as the switch persona's uplink row names the gateway. That MAC appears nowhere else and in no frame. A persona's MAC is refused as `upstream_mac`.
+- **The clients.** Of the listed MACs, those the switch currently has in its MAC table on a port flagged as its uplink (or on an aggregate with such a member). A listed MAC the switch has on an access port stays where it is; one the switch does not have is not shown; a MAC that is not listed is never taken. So the list says whose a MAC is, and the switch says whether it is there. The 24-hour place-keeping of section 6 applies.
+- **`host_mac`** is declared as the persona's second interface once the switch lists it behind its uplink.
+- **The switch persona** reports exactly what it did before: uplink ports carry no MAC table, and nothing is added to its rows.
+- **Not attached** (no edge, nothing below) while none of the listed MACs is behind the uplink, or the switch persona has no uplink port; the log says which. The link's speed is not reported: nothing the service reads has seen that port.
+- **Refusals:** the same production flag as every hypervisor persona; at most 512 MACs; an address listed twice, in one entry or two; two entries on one upstream port.
+
+Limits, all from the design above: the list is kept by hand and a new guest is not shown until it is added; the switch must be in the same layer-2 network as the guests, or it never learns them; with the switch's uplink on the same gateway, "behind the uplink" is everything not on the switch, so a listed MAC that has moved elsewhere in the network is still shown below the persona. The port number on the gateway's end needs the gateway to hear the host's LLDP with `host_mac` as chassis id (the probe result below); without it the edge is drawn without a number.
+
+Not known: whether a real gateway lets go of clients it has on its own port for a persona directly below that port. On the home network the persona was two levels down. The lab request `agent-inbox/open/2026-12-11-hypervisor-below-gateway-service-run.md` runs the service's own persona below a synthetic gateway; it cannot answer this either.
 
 ### What the lab showed with synthetic devices (docs/11, 2026-12-11)
 
@@ -462,6 +491,8 @@ None of this is designed in detail. The configuration would need an upstream giv
 ### The probe scene
 
 `cmd/topoprobe` has the scene: `-hypervisor vswitch -hypervisor-upstream gateway` puts the virtual switch persona below the synthetic gateway's port after `-gateway-port`. The gateway lists the host and the guests on that port, as a real one would. Variants: `vswitch-gw-host-lldp` (the gateway hears the host's LLDP on that port) and `vswitch-gw-control` (a positive control that cannot exist on a real network: the gateway's row names the persona itself).
+
+`-hypervisor external -hypervisor-upstream gateway` sends the gateway's side only (the port with the host and the guests, and the host's LLDP with `vswitch-gw-host-lldp`), for a run where the persona is the service's own.
 
 It cannot answer the competition with a real gateway.
 

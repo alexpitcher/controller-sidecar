@@ -474,6 +474,22 @@ func TestHypervisorOnTheGateway(t *testing.T) {
 			t.Errorf("%s must be refused", name)
 		}
 	}
+	// external: the service supplies the persona; the gateway's side is the
+	// same and no persona of the probe's own is involved.
+	writeFile(file, "vswitch-gw-host-lldp")
+	x := &probe{file: file, gwPort: 2, swPort: 25, gwPorts: 4, swPorts: 28, swPortName: "QSFP28 1"}
+	if err := x.setHypervisor("external", 0, 3, "", "", 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if x.setUpstream("switch") == nil {
+		t.Error("external needs the gateway as upstream")
+	}
+	if err := x.setUpstream("gateway"); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(gw(x), gw(p)) || !reflect.DeepEqual(sw(x), sw(plain)) {
+		t.Error("external: the gateway as with the probe's own persona, the switch persona plain")
+	}
 	if (&probe{}).setUpstream("router") == nil || (&probe{}).setUpstream("switch") != nil {
 		t.Error("only switch and gateway")
 	}
