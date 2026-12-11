@@ -498,7 +498,7 @@ func TestRecordedVJunosSwitchIsReadAsItsConsoleShowedIt(t *testing.T) {
 	if v, _ := snap.UptimeSec.Get(); v != 385 {
 		t.Errorf("uptime %d", v)
 	}
-	if v, _ := snap.CPUPct.Get(); v != 23 {
+	if v, _ := snap.CPUPct.Get(); v != 22 { // 100 minus the 1 minute idle figure, 78
 		t.Errorf("cpu %v", v)
 	}
 	if v, _ := snap.MemPct.Get(); v != 33 {
@@ -659,5 +659,41 @@ func TestValueForms(t *testing.T) {
 	e, _ = parseXML([]byte("<i><interface-status>Overload</interface-status></i>"))
 	if st, _ := poeOf(e).Status.Get(); st != "overload" {
 		t.Errorf("an unknown status is kept verbatim: %q", st)
+	}
+}
+
+func TestCPUIsTheOneMinuteFigureWhereTheDeviceGivesIt(t *testing.T) {
+	f := junostest.New(t)
+	_, snap := fetch(t, readerFor(t, f))
+	if v, _ := snap.CPUPct.Get(); v != 7 { // 1 minute idle 93, although the 5 second idle is 40
+		t.Fatalf("cpu %v", v)
+	}
+	f.Set(func(s *junostest.State) { s.NoCPUAverages = true })
+	_, snap = fetch(t, readerFor(t, f))
+	if v, _ := snap.CPUPct.Get(); v != 60 {
+		t.Fatalf("cpu without the averages %v", v)
+	}
+}
+
+func TestASwitchWithoutPoEIsAskedAboutItOnce(t *testing.T) {
+	f := junostest.New(t)
+	f.Set(virtualSwitch)
+	r := readerFor(t, f)
+	if _, err := r.Identify(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := r.Fetch(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := 0
+	for _, req := range f.Requests() {
+		if req == "get-poe-interface-information" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the PoE request was sent %d times", n)
 	}
 }

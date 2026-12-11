@@ -100,7 +100,7 @@ func (f *Fake) write(c *conn, name string, req el) (string, bool) {
 			return rpcError("configuration database locked by: " + WriteUser), true
 		}
 		w.lockedBy, w.cand = c, f.st.Cfg.clone()
-		return "<ok/>", true
+		return "", true // a granted lock is an empty reply, as the vJunos-switch 24.4R2 gave it
 	case "unlock-configuration":
 		if !mine {
 			return rpcError("configuration database is not locked by this session"), true

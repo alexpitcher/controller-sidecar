@@ -504,3 +504,46 @@ func TestRecordedPortConfigurationIsParsed(t *testing.T) {
 		t.Fatalf("%+v %v", st, err)
 	}
 }
+
+// The write path's replies as a vJunos-switch 24.4R2.23 gave them in a
+// hand-driven session (lab, 2026-12-11, testdata/junos): the comparison the
+// write path depends on, a granted lock, an aggregate member, the VLAN table.
+func TestRecordedWritePathReplies(t *testing.T) {
+	read := func(name string) *node {
+		t.Helper()
+		b, err := os.ReadFile("../../testdata/junos/vjunos-switch-24.4R2/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame, _, _ := strings.Cut(string(b), frameEnd)
+		n, err := parseXML([]byte(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if diff, err := compareOf(read("netconf-compare-nothing-pending.xml")); err != nil || diff != "" {
+		t.Fatalf("nothing pending: %q %v", diff, err)
+	}
+	if diff, err := compareOf(read("netconf-compare-load-pending.xml")); err != nil || !strings.Contains(diff, "[edit interfaces ge-0/0/7]") || !strings.Contains(diff, `+   description "by hand";`) {
+		t.Fatalf("load pending: %q %v", diff, err)
+	}
+	// a reply of another form is never "no difference"
+	other, _ := parseXML([]byte("<rpc-reply><ok/></rpc-reply>"))
+	if _, err := compareOf(other); err == nil {
+		t.Fatal("an unknown reply was taken for an empty comparison")
+	}
+	// a granted lock is an empty reply, with no <ok/>
+	lock := read("netconf-lock-granted.xml")
+	if err := replyError(lock, "lock-configuration"); err != nil || lock.Name != "rpc-reply" {
+		t.Fatalf("lock: %v", err)
+	}
+	if c := ifaceOf(read("netconf-configuration.interface.ge-0-0-3.xml").first("configuration").at("interfaces", "interface")); c.Bundle != "ae0" || c.Family {
+		t.Fatalf("aggregate member: %+v", c)
+	}
+	vl := read("netconf-configuration.vlans.xml").first("configuration")
+	tab, err := readVLANs(context.Background(), func(context.Context, string) (*node, error) { return vl, nil })
+	if err != nil || tab.ids["users"] != 20 || tab.ids["voice"] != 30 || tab.names[30] != "voice" {
+		t.Fatalf("VLAN table %+v %v", tab, err)
+	}
+}

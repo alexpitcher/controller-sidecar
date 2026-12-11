@@ -9,7 +9,9 @@ package junostest
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/xml"
 	"fmt"
@@ -174,8 +176,12 @@ type State struct {
 	Members   []Member
 	ChassisID string
 	UptimeSec int64
+	// CPUIdle is the 1 minute idle figure; the 5 second one is CPUIdle5s.
 	CPUIdle   int
-	MemUtil   int
+	CPUIdle5s int
+	// NoCPUAverages leaves out the 1, 5 and 15 minute figures (older releases).
+	NoCPUAverages bool
+	MemUtil       int
 	// Replies, when set, replaces the modelled device for reads: a request is
 	// answered with the recorded reply under its name (or "name:argument" for
 	// a request about one interface), and a request with no recording is
@@ -191,6 +197,8 @@ type State struct {
 type Fake struct {
 	ln  net.Listener
 	key ssh.Signer
+	// ecdsa is the device's second host key: a Junos device has one per algorithm.
+	ecdsa ssh.Signer
 
 	mu       sync.Mutex
 	st       State
@@ -213,7 +221,15 @@ func New(t testing.TB) *Fake {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &Fake{key: signer, st: defaultState()}
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecSigner, err := ssh.NewSignerFromKey(ecKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &Fake{key: signer, ecdsa: ecSigner, st: defaultState()}
 	conf := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, pw []byte) (*ssh.Permissions, error) {
 		f.mu.Lock()
 		refuse := f.w.refuseLogins
@@ -223,6 +239,7 @@ func New(t testing.TB) *Fake {
 		}
 		return nil, fmt.Errorf("login refused")
 	}}
+	conf.AddHostKey(ecSigner)
 	conf.AddHostKey(signer)
 	if f.ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 		t.Fatal(err)
@@ -242,7 +259,7 @@ func New(t testing.TB) *Fake {
 
 func defaultState() State {
 	st := State{Model: "EX2300-24P", Version: "23.2R1.14", ELS: true, PoEBudget: "370.00W", ChassisID: "02:00:00:00:10:00",
-		UptimeSec: 86400, CPUIdle: 93, MemUtil: 41, LACP: map[string][]string{"ae0": {"ge-0/0/22"}}, Refuse: map[string]string{},
+		UptimeSec: 86400, CPUIdle: 93, CPUIdle5s: 40, MemUtil: 41, LACP: map[string][]string{"ae0": {"ge-0/0/22"}}, Refuse: map[string]string{},
 		Cfg: Config{Ifaces: map[string]*IfCfg{}, VLANs: map[string]int{"default": 1, "users": 20, "voice": 30}, VLANDesc: map[string]string{}, PoE: map[string]bool{"all": false}}}
 	for i := 0; i < 24; i++ {
 		name := fmt.Sprintf("ge-0/0/%d", i)
@@ -298,6 +315,10 @@ func (f *Fake) Addr() string { return f.ln.Addr().String() }
 
 // HostKey is the server's host key fingerprint ("SHA256:...").
 func (f *Fake) HostKey() string { return ssh.FingerprintSHA256(f.key.PublicKey()) }
+
+// ECDSAHostKey is the fingerprint of the server's ECDSA host key, the one a
+// client that states no preference is offered.
+func (f *Fake) ECDSAHostKey() string { return ssh.FingerprintSHA256(f.ecdsa.PublicKey()) }
 
 // Set changes the device's state.
 func (f *Fake) Set(fn func(*State)) {
@@ -585,7 +606,12 @@ func (f *Fake) read(name string, req el) (string, bool) {
 		b.WriteString("</member-list>\n</virtual-chassis-information>")
 	case "get-route-engine-information":
 		b.WriteString(`<route-engine-information xmlns="http://xml.juniper.net/junos/23.2R1.14/junos-chassis">` + "\n<route-engine>\n" + t("slot", "0") + t("mastership-state", "master") + t("status", "OK") +
-			`<temperature junos:celsius="38">38 degrees C / 100 degrees F</temperature>` + "\n" + t("memory-buffer-utilization", strconv.Itoa(st.MemUtil)) + t("cpu-user", "4") + t("cpu-idle", strconv.Itoa(st.CPUIdle)) +
+			`<temperature junos:celsius="38">38 degrees C / 100 degrees F</temperature>` + "\n" + t("memory-buffer-utilization", strconv.Itoa(st.MemUtil)) + t("cpu-user", "4") + t("cpu-idle", strconv.Itoa(st.CPUIdle5s)) + func() string {
+			if st.NoCPUAverages {
+				return ""
+			}
+			return t("cpu-user1", "4") + t("cpu-idle1", strconv.Itoa(st.CPUIdle)) + t("cpu-idle2", "95") + t("cpu-idle3", "96")
+		}() +
 			fmt.Sprintf(`<up-time junos:seconds="%d">1 day</up-time>`, st.UptimeSec) + "\n</route-engine>\n</route-engine-information>")
 	case "get-lacp-interface-information":
 		// as a vJunos-switch 24.4R2 answers: member names without a unit

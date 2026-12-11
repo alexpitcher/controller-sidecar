@@ -180,10 +180,19 @@ func (s *session) compare(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !reply.has("configuration-information") && reply.first("configuration-output") == nil {
+	return compareOf(reply)
+}
+
+// compareOf reads the comparison reply: a <configuration-information> whose
+// <configuration-output> holds the difference as text, or only a line break
+// when there is none (the form a vJunos-switch 24.4R2 gave, lab 2026-12-11).
+// Any other reply is not taken for "no difference".
+func compareOf(reply *node) (string, error) {
+	out := reply.at("configuration-information", "configuration-output")
+	if out == nil {
 		return "", errors.New("junos: the device's answer to the configuration comparison is not understood")
 	}
-	return strings.TrimSpace(reply.first("configuration-output").text()), nil
+	return strings.TrimSpace(out.Text), nil
 }
 
 // Configure applies one change: the statements, in one confirmed commit,

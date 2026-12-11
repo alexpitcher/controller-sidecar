@@ -1,6 +1,6 @@
 # Junos switches (Juniper EX, vJunos-switch): the `junos` connector
 
-**Status: the reader and the port and VLAN writers are built and registered as `junos`. The connector itself has not yet been run against a device.** On 2026-12-11 the lab tester read a virtual Junos switch (vJunos-switch 24.4R2.23, EVE-NG) by hand and sent the replies; they are fixtures now (`testdata/junos`), the reader reads them in a test, and what they corrected is in "What the first real replies showed" below. Everything else rests on the documented shapes and on `internal/junos/junostest`, a fake this project wrote from them. Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
+**Status: the reader has run against one device, a virtual one; the writers have not.** On 2026-12-11, in the work lab's EVE-NG, a vJunos-switch 24.4R2.23 was first read by hand (the replies are fixtures in `testdata/junos` and corrected three faults, below), then read by the connector itself as a `read-only` login: `probe-switch` agreed with the switch's own output field by field, and the persona was adopted on the isolated controller and held connected for 29 minutes (docs/11). The write path's requests were then sent by hand and answered as the writers expect; the writers themselves have not been run. No physical Junos device has been read: copper ports, PoE, transceivers, a virtual chassis and real link speeds rest on the documented shapes and on `internal/junos/junostest`, a fake this project wrote from them. Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
 
 Juniper EX switches managed by Mist are already read through the Mist cloud (`mist-switch`). This connector is for a Junos switch read **directly**, with no cloud: an EX that is not in Mist, or a virtual switch in a lab.
 
@@ -60,7 +60,21 @@ Taken by the lab tester with `show ... | display xml` and one hand-driven NETCON
 | The extensive VLAN list says tagged or untagged and the mode | It does (`untagged`/`access`, `untagged`/`trunk` for the native VLAN) | As built |
 | The stored configuration of a trunk as XML | `native-vlan-id` at the interface, `unit`/`family`/`ethernet-switching` with `interface-mode` and `vlan`/`members` | As the writers parse it |
 
-Still not seen: any of this through the connector's own session; a `read-only` login for every request (the dumps were taken with the writer login; three requests were sent as `read-only` and answered); copper ports, PoE, transceivers, a virtual chassis, real speeds; the comparison reply the write path depends on.
+Then seen through the connector's own session (build `d7cbc40`, as the `read-only` login, the same day): every request granted, no warning or refusal in 30 minutes; one SSH connection for the whole run; the last request at the stop was `close-session`. Changed because of that run: the connection is made with the pinned host key whichever algorithm it is (the switch has an ECDSA, an ED25519 and an RSA key and offered the ECDSA one; an ED25519 pin was refused); CPU is the one-minute figure where the device gives it (the five-second one read 89 % idle at one moment and 20 % five seconds later); a switch that answers the PoE request with no port is asked once, not on every poll.
+
+The write path's requests, sent by hand as a login of a class with `configure`, `view`, `view-configuration` and `interface-control` (no permission had to be added for an `interfaces` statement):
+
+| Assumption | What the switch did |
+|---|---|
+| A granted lock answers `<ok/>` | An empty `<rpc-reply>`, no `<ok/>`: no refusal is what counts, as built |
+| The comparison with nothing pending is a `<configuration-information>` with an empty `<configuration-output>` | Exactly that (the output holds one line break) |
+| The comparison with a statement loaded | `[edit interfaces ge-0/0/7]` and `+   description "by hand";` |
+| A confirmed commit, then the session ends without the confirmation | The commit stays active; **the switch rolls back by itself at the deadline** (65 s after a one-minute confirmed commit), as a new commit "by root via other"; the session's end releases the lock and undoes nothing by itself |
+| An aggregate member's stored configuration | `<ether-options><ieee-802.3ad><bundle>ae0</bundle>` |
+| The VLAN table's stored configuration | `<vlans><vlan><name>`, `<vlan-id>` |
+| The PoE stanza on a switch without PoE | An empty `<configuration>` |
+
+Still not seen: the writers themselves; which permission `[edit vlans]` needs (the hand session loaded only an `interfaces` statement); copper ports, PoE, transceivers, a virtual chassis, real speeds and duplex.
 
 ## What is read, and with which RPC
 

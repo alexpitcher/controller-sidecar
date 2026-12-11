@@ -1,0 +1,16 @@
+
+<rpc-reply xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:junos="http://xml.juniper.net/junos/24.4R2.23/junos" message-id="3">
+<configuration xmlns="http://xml.juniper.net/xnm/1.1/xnm" junos:commit-seconds="1796992812" junos:commit-localtime="2026-12-11 12:40:12 UTC" junos:commit-user="root">
+    <vlans>
+        <vlan>
+            <name>users</name>
+            <vlan-id>20</vlan-id>
+        </vlan>
+        <vlan>
+            <name>voice</name>
+            <vlan-id>30</vlan-id>
+        </vlan>
+    </vlans>
+</configuration>
+</rpc-reply>
+]]>]]>
