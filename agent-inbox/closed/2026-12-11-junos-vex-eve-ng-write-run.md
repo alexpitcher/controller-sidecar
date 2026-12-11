@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Junos connector write run on the virtual switch of lab sidecar-junos: a pass without applying, then each change
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-junos-vex-eve-ng-read-run
 refs: docs/38-junos.md

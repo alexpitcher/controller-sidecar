@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Junos connector on a virtual Junos switch in EVE-NG (lab sidecar-junos): reply dumps, then the read-only run
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/38-junos.md
 ---
