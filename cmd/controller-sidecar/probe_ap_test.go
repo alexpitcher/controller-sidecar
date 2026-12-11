@@ -186,3 +186,25 @@ func TestCentralSubscriberIDIsKept(t *testing.T) {
 		t.Errorf("the id file: %v", err)
 	}
 }
+
+func TestCentralSwitchStreamSetting(t *testing.T) {
+	ctx := context.Background()
+	f := centraltest.New(t, "new")
+	s := centralSettings(t, f, centraltest.SwitchSerial)
+	s["stream"] = "true"
+	r, err := connector.NewSwitch(ctx, central.VendorSwitch, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close(ctx)
+	if got := streamInterval(central.VendorSwitch, r, 30*time.Minute); got != streamRead {
+		t.Errorf("a streaming switch reader is read every %s, want %s", got, streamRead)
+	}
+	var out bytes.Buffer
+	if err := probeStream(ctx, r, 300*time.Millisecond, &out); err != nil || !strings.Contains(out.String(), "stream switch-events: connected now: true") {
+		t.Errorf("probe-switch -stream: %v\n%s", err, out.String())
+	}
+	if n := f.Count("/switches"); n != 0 {
+		t.Errorf("probe-switch -stream made %d REST read(s)", n)
+	}
+}

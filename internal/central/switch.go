@@ -41,6 +41,11 @@ type SwitchReader struct {
 	Serial string
 	Source string // "central-switch-live" when empty
 	Now    func() time.Time
+	// Stream makes Central's streaming API the source of telemetry (new
+	// Central only, docs/39): REST is then read at start and every RESTEvery
+	// (30 minutes when zero), and the stream changes the picture in between.
+	Stream    bool
+	RESTEvery time.Duration
 	// NeighborsEvery is how long the LLDP list of a Classic Central CX switch
 	// is reused (five minutes when zero): every call counts against the
 	// account's daily quota and neighbours change rarely.
@@ -54,6 +59,15 @@ type SwitchReader struct {
 	warned      string
 	neighbors   []model.Neighbor
 	neighborsAt time.Time
+
+	// streaming (stream_switch.go)
+	st       *switchStream
+	feed     *feed
+	fetching sync.Mutex // guards the fields below
+	rest     model.SwitchSnapshot
+	baseAt   time.Time
+	hasBase  bool
+	baseErr  string
 }
 
 func (r *SwitchReader) Vendor() string { return VendorSwitch }
@@ -86,7 +100,12 @@ func (r *SwitchReader) ready(ctx context.Context) error {
 func (r *SwitchReader) Close(context.Context) error {
 	r.mu.Lock()
 	r.closed = true
+	f, st := r.feed, r.st
+	r.feed, r.st = nil, nil
 	r.mu.Unlock()
+	if f != nil {
+		f.unsubscribe(st)
+	}
 	return nil
 }
 
@@ -145,6 +164,13 @@ func (r *SwitchReader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) 
 	if err := r.ready(ctx); err != nil {
 		return model.SwitchSnapshot{}, err
 	}
+	if r.Streaming() {
+		return r.fetchStreaming(ctx, r.fetchREST)
+	}
+	return r.fetchREST(ctx)
+}
+
+func (r *SwitchReader) fetchREST(ctx context.Context) (model.SwitchSnapshot, error) {
 	rd, err := r.read(ctx)
 	if err != nil {
 		return model.SwitchSnapshot{}, err

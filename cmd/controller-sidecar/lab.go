@@ -838,6 +838,9 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			interval = o.pollInterval
 		}
 		swMaxAge = effectiveMaxAge(o.MaxAge, interval)
+		if o.pollInterval <= 0 {
+			interval = streamInterval(o.LiveSwitch, plan.reader, interval)
+		}
 		name := plan.reader.Vendor()
 		var poll *poller.Poller[model.SwitchSnapshot]
 		var stopPoll func()

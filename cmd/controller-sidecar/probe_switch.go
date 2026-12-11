@@ -28,6 +28,8 @@ func probeSwitchMain(args []string) error {
 	fs.BoolVar(&shapes, "shapes", false, "also print the key names and value types of the connector's raw replies (never a value)")
 	fs.StringVar(&cfgPath, "config", "", "config file")
 	fs.StringVar(&typ, "type", "", "the sources.devices type to read (a registered switch connector)")
+	var stream time.Duration
+	fs.DurationVar(&stream, "stream", 0, "listen to the connector's event stream for this long and print what arrived (counts, intervals, field names; never a value) instead of reading the device")
 	fs.BoolVar(&ack, ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -46,7 +48,7 @@ func probeSwitchMain(args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute+stream)
 	defer cancel()
 	r, err := connector.NewSwitch(ctx, dev.Type, settings)
 	if err != nil {
@@ -59,6 +61,9 @@ func probeSwitchMain(args []string) error {
 			fmt.Fprintf(os.Stderr, "logout: %v\n", err)
 		}
 	}()
+	if stream > 0 {
+		return probeStream(ctx, r, stream, os.Stdout)
+	}
 	if err := probeSwitchAs(ctx, r, dev.Type, cfg.Personas.Switch, os.Stdout); err != nil {
 		return err
 	}
