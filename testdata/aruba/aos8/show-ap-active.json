@@ -24,5 +24,8 @@
   "Cluster Role",
   "Radio 0 Band Ch/EIRP/MaxEIRP/Clients",
   "Radio 1 Band Ch/EIRP/MaxEIRP/Clients"
+ ],
+ "_data": [
+  "(text lines of the command that are not table rows; content not observed)"
  ]
 }

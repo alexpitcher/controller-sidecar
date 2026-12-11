@@ -72,5 +72,8 @@
   "Flags",
   "Band steer moves (T/S)",
   "phy_cap"
+ ],
+ "_data": [
+  "(text lines of the command that are not table rows; content not observed)"
  ]
 }

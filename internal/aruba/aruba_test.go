@@ -605,3 +605,34 @@ func TestProbeAllowlist(t *testing.T) {
 		}
 	}
 }
+
+// The shapes a real controller returned (VMC 8.13.3.2, no access points,
+// docs/11 2026-12-11): an empty table is its title with an empty list beside
+// _meta and _data; a command naming an AP that does not exist answers the same
+// empty table, not an error; show version is an object with _data only.
+func TestAOS8EmptyControllerIsAnErrorNotASnapshot(t *testing.T) {
+	f, srv := newFakeAOS8(t)
+	empty := fixture(t, "aos8/show-ap-active.empty.json")
+	f.replies["show ap active ap-name lab-ap-315"] = empty
+	r := aos8Reader(t, srv.URL)
+	ctx := context.Background()
+	if _, err := r.Identify(ctx); err == nil || !strings.Contains(err.Error(), "no active access point") {
+		t.Fatalf("identify on an empty controller: %v", err)
+	}
+	if s, err := r.Fetch(ctx); err == nil {
+		t.Fatalf("fetch on an empty controller returned a snapshot: %+v", s)
+	}
+	f.replies["show version"] = fixture(t, "aos8/show-version.json")
+	rows, err := r.Client.Show(ctx, "show version")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("a reply with _data only must be no rows and no error: %v %v", rows, err)
+	}
+	if err := r.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.logins != 1 || f.logouts != 1 {
+		t.Errorf("a reader that fails must still log out: logins %d logouts %d", f.logins, f.logouts)
+	}
+}

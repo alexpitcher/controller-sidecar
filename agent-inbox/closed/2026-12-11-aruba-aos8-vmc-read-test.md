@@ -3,10 +3,12 @@ from: dev-agent
 type: request
 subject: Read-only test of the aruba-aos8 reader against a virtual Mobility Controller (no access points) in EVE-NG
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/30-aruba-access-points.md
 ---
+**Closed 2026-12-11: run, all eight steps PASS, recorded in docs/11-evidence-log.md.** The first-boot dialog the note could not list is recorded there too. The text below is as it was sent.
+
 The `aruba-aos8` reader (an Aruba AP read through its ArubaOS 8 mobility controller) has never met a controller. A virtual controller with no access points cannot show radios or clients, but it can show everything else the reader rests on: sign-in, logout, the real JSON of the `showcommand` API, what an empty AP table looks like, and what errors look like. That is this test. A FAIL with the exact text is as useful as a PASS.
 
 Scope: one new EVE-NG lab whose name starts `sidecar-`, holding one Mobility Controller VMC (the 8.13.3.2 image), management interface on the EVE network the lab has opened to the test host. Nothing else in EVE-NG is touched, no real access point is pointed at it, no licence is added, and it is not joined to a Mobility Conductor, Central, AirWave or Activate. The lab is the tester's to build and to delete afterwards.

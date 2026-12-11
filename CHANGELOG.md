@@ -2,6 +2,7 @@
 
 ## Unreleased (on `next`, after 0.3.0-alpha.1)
 
+- `aruba-aos8`: first contact with a real ArubaOS 8 device, a virtual Mobility Controller 8.13.3.2 with no access points (docs/11, 2026-12-11): sign-in, logout, a read-only account and the reply envelope work as built. Radios, networks and clients are still unverified. From that run: `probe-shape -aruba` exits non-zero when a command it sent fails (it exited 0 on a refused sign-in), and its headings tell a command with `ap-name` from one without.
 - Pairing row for the Aruba AP-503H (as U6-Lite), from its data sheet; unverified, like the other Aruba AP rows.
 - `probe-shape -aruba` against a controller also accepts `show ap database` and `show version`.
 - `hp1910` knows the front panels of two HPE Networking Comware switches, CW 2050 48G PoE+ (S6X71A) and CW 2150 48G (S6X52A), so its reader can be pointed at a lab's units. Unverified: nothing has been read from either yet, and no persona is paired with them.
