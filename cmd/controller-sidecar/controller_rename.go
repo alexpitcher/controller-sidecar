@@ -32,6 +32,15 @@ import (
 // show it, so it stays recognised.
 var sidecarPlaceholders = []string{"controller-sidecar-switch", "controller-sidecar-ap", "hpen-lab", "hpen-lab-ap"}
 
+// controllerProductNames are the names a controller gives an adopted device of
+// a model nobody named, where they differ from the profile's display string.
+// Observed on UniFi Network 11.1.61 (docs/11, 2026-12-11). A model not listed
+// here is renamed only if the controller shows its code or display string.
+var controllerProductNames = map[string][]string{
+	"USL48B": {"USW-48-G2"},
+	"USMINI": {"USW Flex Mini"},
+}
+
 func renameTargets(plan *labPlan, sw func() model.SwitchSnapshot, ap func() (model.APSnapshot, bool)) []unifictl.Target {
 	var ts []unifictl.Target
 	add := func(role, mac, modelID, personaName string, want func() string) {
@@ -67,6 +76,15 @@ func renameTargets(plan *labPlan, sw func() model.SwitchSnapshot, ap func() (mod
 	for _, hp := range plan.hv {
 		name := hp.name
 		add(hp.role, hp.mac, hp.modelID, name, func() string { return name })
+		t := &ts[len(ts)-1]
+		// The configured name is what is wanted, never a default; the product
+		// names are the controller's own for these models.
+		t.DefaultNames = append([]string{hp.modelID}, sidecarPlaceholders...)
+		if p, ok := emu.Profile(hp.modelID); ok {
+			t.DefaultNames = append(t.DefaultNames, p.ModelDisplay)
+		}
+		t.DefaultNames = append(t.DefaultNames, controllerProductNames[hp.modelID]...)
+		t.Recheck = true
 	}
 	return ts
 }

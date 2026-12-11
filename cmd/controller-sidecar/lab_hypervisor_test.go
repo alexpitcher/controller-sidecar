@@ -421,3 +421,22 @@ func TestHypervisorPersonasRefusedInProduction(t *testing.T) {
 		t.Fatalf("mode production with the flag: %v", err)
 	}
 }
+
+func TestHypervisorRenameTargets(t *testing.T) {
+	plan := &labPlan{mac: "02:00:00:aa:00:01", modelID: "USWF001", hv: []*hvPlan{{name: "pve1", role: "hypervisor-1", mac: "02:00:00:aa:00:03", modelID: "USL48B"}}}
+	ts := renameTargets(plan, nil, nil)
+	hv := ts[len(ts)-1]
+	if hv.Role != "hypervisor-1" || !hv.Recheck || hv.WantName() != "pve1" {
+		t.Fatalf("%+v", hv)
+	}
+	def := map[string]bool{}
+	for _, n := range hv.DefaultNames {
+		def[n] = true
+	}
+	if !def["USW-48-G2"] || !def["USL48B"] || def["pve1"] {
+		t.Fatalf("default names: %v", hv.DefaultNames)
+	}
+	if ts[0].Recheck {
+		t.Fatal("the switch persona's owner decision is not looked at again")
+	}
+}
