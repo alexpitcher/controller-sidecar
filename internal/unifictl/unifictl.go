@@ -240,6 +240,11 @@ type Target struct {
 	// model code, the profile's display string and the persona's marketing name in
 	// both hyphenated and spaced form ("USWF001", "EAV-XG-24-PoE", "EAV XG 24 PoE").
 	DefaultNames []string
+	// Recheck makes an earlier "someone else named it" decision be looked at
+	// once more per start: for a device whose controller default name was not
+	// known to an earlier version, so that it was taken for an owner's name.
+	// A name that is still not a known default is kept as before.
+	Recheck bool
 	// WantName returns the real device's own hostname from the live source (the
 	// switch's system info, the AP's name in Mist), "" until the first read has
 	// finished. It is NEVER read back from the controller: the controller latches
@@ -278,6 +283,8 @@ type Renamer struct {
 	mu   sync.Mutex
 	done map[string]string
 	Save func(map[string]string) // persists done (nil = memory only)
+	// rechecked: MACs whose "owner" decision was looked at again in this run.
+	rechecked map[string]bool
 }
 
 // NewRenamer starts from the persisted set of decided MACs.
@@ -301,6 +308,22 @@ func (r *Renamer) mark(mac, why string) {
 	}
 }
 
+// again is true once per run for a target that asks for a recheck and was
+// decided as named by its owner.
+func (r *Renamer) again(t Target) bool {
+	mac := strings.ToLower(t.MAC)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !t.Recheck || r.done[mac] != "owner" || r.rechecked[mac] {
+		return false
+	}
+	if r.rechecked == nil {
+		r.rechecked = map[string]bool{}
+	}
+	r.rechecked[mac] = true
+	return true
+}
+
 // Decided reports whether this MAC needs no further checks.
 func (r *Renamer) Decided(mac string) bool {
 	r.mu.Lock()
@@ -319,7 +342,7 @@ func (r *Renamer) audit(m map[string]any) {
 // Check renames one persona device when, and only when, the controller still
 // shows its default model name. apply=false only reports what it would do.
 func (r *Renamer) Check(ctx context.Context, t Target, apply bool) (Result, error) {
-	if r.Decided(t.MAC) {
+	if r.Decided(t.MAC) && !r.again(t) {
 		return AlreadyNow, nil
 	}
 	d, err := r.C.Get(ctx, t.MAC)

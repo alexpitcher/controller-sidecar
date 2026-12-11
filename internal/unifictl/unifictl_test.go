@@ -253,3 +253,31 @@ func TestVersionReadsSysinfoAndFailsQuietly(t *testing.T) {
 		t.Fatal("an empty sysinfo must be an error")
 	}
 }
+
+// A device taken for owner-named by an earlier version, whose name is now a
+// known default, is renamed at the next start; a real owner's name is kept.
+func TestRecheckOfAnEarlierOwnerDecision(t *testing.T) {
+	liveName = "ap-real"
+	mac := "aa:bb:cc:00:00:01"
+	f := &fake{devs: map[string]*Device{mac: {ID: "u", MAC: mac, Name: "E7", Hostname: "ap-real"}}}
+	c := setup(t, f)
+	plain := tgt()
+	if r := NewRenamer(c, nil, map[string]string{mac: "owner"}, nil); true {
+		if res, _ := r.Check(context.Background(), plain, true); res != AlreadyNow || len(f.puts) != 0 {
+			t.Fatalf("without Recheck an owner decision stands: %v %v", res, f.puts)
+		}
+	}
+	again := tgt()
+	again.Recheck = true
+	r := NewRenamer(c, nil, map[string]string{mac: "owner"}, nil)
+	if res, err := r.Check(context.Background(), again, true); err != nil || res != Renamed || f.devs[mac].Name != "ap-real" {
+		t.Fatalf("res=%v err=%v name=%q", res, err, f.devs[mac].Name)
+	}
+	f.devs[mac].Name = "Mine"
+	r = NewRenamer(c, nil, map[string]string{mac: "owner"}, nil)
+	for i := 0; i < 2; i++ {
+		if res, _ := r.Check(context.Background(), again, true); (i == 0 && res != OwnerNamed) || (i == 1 && res != AlreadyNow) || f.devs[mac].Name != "Mine" {
+			t.Fatalf("an owner's name is kept, and looked at once: %d %v", i, res)
+		}
+	}
+}
