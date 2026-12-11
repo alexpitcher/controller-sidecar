@@ -44,6 +44,9 @@ type Client struct {
 
 	mu sync.Mutex
 	s  *session // the read session, kept between polls
+	// keyAlgos are the host key algorithms the pinned key was found under
+	// (nil: the library's own order, or not yet known).
+	keyAlgos []string
 	// sessions counts the sessions opened, for tests and logs.
 	sessions int
 }
@@ -117,7 +120,62 @@ type session struct {
 	dead    bool
 }
 
+// errHostKey: the device proved a host key that is not the pinned one.
+var errHostKey = errors.New("junos: host key mismatch")
+
+// hostKeyError carries the fingerprint the device offered (a public value),
+// so that the operator can compare it with the device's own.
+type hostKeyError struct{ got string }
+
+func (e *hostKeyError) Error() string {
+	return "junos: the device's SSH host key is " + e.got + ", not the pinned one: refusing to connect"
+}
+func (e *hostKeyError) Is(target error) bool { return target == errHostKey }
+
+// hostKeyFamilies are tried in turn when the key the device offers first is
+// not the pinned one: a device has one host key per algorithm and offers the
+// one the client asks for first, so the pinned fingerprint may be another
+// algorithm's (seen in the lab: an ED25519 fingerprint was pinned and the
+// ECDSA key was offered). Whatever the algorithm, the connection goes on only
+// when the device proves the key with the pinned fingerprint, and the
+// password is sent only after that.
+var hostKeyFamilies = [][]string{
+	{ssh.KeyAlgoED25519},
+	{ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521},
+	{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA},
+}
+
 func (c *Client) dial(ctx context.Context) (*session, error) {
+	c.mu.Lock()
+	algos := c.keyAlgos
+	c.mu.Unlock()
+	s, err := c.dialWith(ctx, algos)
+	if !errors.Is(err, errHostKey) {
+		return s, err
+	}
+	first := err
+	for _, fam := range hostKeyFamilies {
+		s, err := c.dialWith(ctx, fam)
+		if err == nil {
+			c.mu.Lock()
+			c.keyAlgos = fam
+			c.mu.Unlock()
+			return s, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		// another mismatch, or the device has no key of this algorithm: try
+		// the next. Anything else (a refused login, a broken connection) is
+		// the answer: the pinned key was found.
+		if !errors.Is(err, errHostKey) && !strings.Contains(err.Error(), "no common algorithm") {
+			return nil, err
+		}
+	}
+	return nil, first
+}
+
+func (c *Client) dialWith(ctx context.Context, algos []string) (*session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -136,11 +194,12 @@ func (c *Client) dial(ctx context.Context) (*session, error) {
 		},
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			if got := ssh.FingerprintSHA256(key); got != want {
-				return fmt.Errorf("junos: the device's SSH host key is %s, not the pinned one: refusing to connect", got)
+				return &hostKeyError{got: got}
 			}
 			return nil
 		},
-		Timeout: c.o.Timeout,
+		HostKeyAlgorithms: algos,
+		Timeout:           c.o.Timeout,
 	}
 	d := net.Dialer{Timeout: c.o.Timeout}
 	conn, err := d.DialContext(ctx, "tcp", c.o.Address)
@@ -153,6 +212,10 @@ func (c *Client) dial(ctx context.Context) (*session, error) {
 		conn.Close()
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			return nil, &authError{err: errors.New("ssh: no authentication method was accepted")}
+		}
+		var hk *hostKeyError
+		if errors.As(err, &hk) {
+			return nil, hk
 		}
 		return nil, fmt.Errorf("junos: ssh: %w", err)
 	}

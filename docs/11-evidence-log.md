@@ -2210,3 +2210,36 @@ What this shows: a real UniFi gateway, which itself sees every one of those clie
 
 **Not shown:** the page; more than an hour; a failover of the aggregate; `host_mac` and LLDP from the host (running); the way back.
 
+### 2026-12-11: `junos` read-only against a vJunos-switch 24.4R2.23 (EVE-NG, build `0.3.0-alpha.1+d7cbc40`): probe and 30 minutes on the isolated controller **PASS**; three items not determined or not observed. The write path's requests by hand: as the writers expect
+
+Reported by the lab tester at 13:40Z; nobody in the developer session saw the switch or the controller. Part 3 of `agent-inbox/open/2026-12-11-junos-vex-eve-ng-read-run.md` and part W1 of the write-run note. The service ran as a login of the predefined `read-only` class, NETCONF as the SSH subsystem on port 22.
+
+Commands: `controller-sidecar probe-switch -config <file> -type junos -ack-read-only-access`; `controller-sidecar lab -config <file> -live-switch junos -ack-read-only-access -ack-isolated-controller -device-ip <address> -seed-file <seed> -state-dir <dir> -report <file> -duration 30m`.
+
+| Step | Result |
+|---|---|
+| 1. Host key confirmed from two paths | PASS. The switch has three host keys; the connector was offered the ECDSA one and refused the ED25519 fingerprint first pinned, printing the fingerprint it was offered |
+| 2. `probe-switch` | PASS: `junos: part number EX9214, 0 access + 10 cage ports, PoE no`; UniFi Switch XG by capability; ten port lines; MAC table 3 addresses on 3 ports; one neighbour; no `junos:` log line. A wrong password: "the device refused the login", without the password |
+| 3. Field by field against the switch's own output, taken within 10 s | PASS for the port list and order, admin and link, speed (1000; the switch prints no duplex), bytes and errors, VLAN membership on every port, the aggregate and its LACP mode, the MAC table (the bonded host's address on no physical port), LLDP, uptime, memory, PoE and transceivers (none) |
+| 3. CPU | **not determined**: the probe read 11 %; five seconds later the switch showed 80 % busy over 5 s and 22 % over a minute |
+| 3. Port description | **not observed in the probe** (it prints none); the controller names the port `SFP+ 2`, not the configured description |
+| 4. Adopted on the isolated controller, 30 minutes | PASS: adopted 13:03:20Z, connected 13:03:32Z, continuously connected for 29 min 19 s to the stop. **No `junos:`, warning, error or "not read" line: the `read-only` class was granted every request.** Persona ports 2 to 7 up at 1000 with no duplex claimed, port 8 disabled; three clients on the ports of the three single-homed hosts and none on the aggregate's members; the neighbour on the uplink. One SSH connection from the test host for the whole run |
+| 5. A host's link taken down | **not observed**: EVE-NG keeps the switch's end of a link up when the host's interface is down; the port's counters stood still, and so did the persona's |
+| 6. After the stop | PASS: the last request in the switch's log is `close-session`, then a logout; no connection left |
+
+Seen in the switch's command log during step 4: `get-poe-interface-information` sent on every poll although the switch only ever answers it with a warning. Seen in the service's log: the start says the source does not report the device's own MAC, while the probe says the chassis MAC is read (the identity choice at start asks only the built-in AOS-CX source; a service matter, not this connector's).
+
+**The write path's requests by hand** (one NETCONF session as a login whose class has `configure`, `view`, `view-configuration`, `interface-control`; 13:35:40 to 13:35:43Z; the replies are fixtures):
+
+| Request | Reply |
+|---|---|
+| `get-configuration` of an aggregate member, a trunk, the VLAN table | as the writers parse them |
+| `lock-configuration` | granted: an empty reply, no `<ok/>` |
+| comparison with nothing pending | `<configuration-information>` with a `<configuration-output>` holding one line break |
+| a one-statement load, then the comparison | `<ok/>`; `[edit interfaces ge-0/0/7]` and the added line |
+| confirmed commit, one minute | `<ok/>`; `show system commit`: "via netconf commit confirmed, rollback in 1mins", the log comment, "rollback pending" |
+| the session ended without confirming | the statement was still there at once; 65 s after the commit the switch had rolled back by itself (a new commit "by root via other"); `show configuration \| display set` before and after identical, 50 lines |
+
+Changed because of this run (not re-run on the switch): the pinned host key is found under any algorithm; CPU is the one-minute figure; a switch without PoE is asked about PoE once.
+
+Not observed: the writers themselves (W2); copper ports, PoE, transceivers, a virtual chassis, real speeds and duplex; a physical Junos device.

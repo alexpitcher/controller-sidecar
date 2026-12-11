@@ -152,7 +152,7 @@ func TestProbeSwitchOnARecordedVJunosSwitch(t *testing.T) {
 		"junos: part number EX9214, 0 access + 10 cage ports, PoE no",
 		"not in the pairing table; matched by capability",
 		"MAC table: read, 3 address(es) on 3 port(s); LLDP: read, 1 neighbour(s)",
-		"uptime: 385 s; CPU: 23 %; memory: 33 %",
+		"uptime: 385 s; CPU: 22 %; memory: 33 %",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q", want)

@@ -57,6 +57,9 @@ type Reader struct {
 	// lldpDetail is the per-port neighbour request that worked ("" = not yet
 	// known, "-" = neither).
 	lldpDetail string
+	// noPoE: the PoE request was answered with no port at all (a switch
+	// without PoE answers a warning and no data): it is not asked again.
+	noPoE bool
 	// optics identity is read from the inventory at most every opticsEvery.
 	xcvr   map[string]xcvr
 	xcvrAt time.Time
@@ -234,10 +237,14 @@ func (r *Reader) Identify(ctx context.Context) (connector.Identity, error) {
 			inLayout[p.NativeID] = true
 		}
 		yes := false
-		for _, e := range reply.find("interface-information") {
+		rows := reply.find("interface-information")
+		for _, e := range rows {
 			yes = yes || inLayout[e.text("interface-name")]
 		}
 		id.PoE = &yes
+		r.mu.Lock()
+		r.noPoE = len(rows) == 0
+		r.mu.Unlock()
 	} else if !tolerable(err) {
 		return connector.Identity{}, err
 	}
@@ -522,13 +529,26 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 		notes = append(notes, n...)
 	}
 
-	poe, err := r.optional(ctx, "get-poe-interface-information")
+	r.mu.Lock()
+	noPoE := r.noPoE
+	r.mu.Unlock()
+	var poe *node
+	err = errSkipped
+	if !noPoE {
+		poe, err = r.optional(ctx, "get-poe-interface-information")
+	}
 	if failed(err, "PoE") {
 		return none, err
 	}
 	if err == nil {
 		found := false
-		for _, e := range poe.find("interface-information") {
+		rows := poe.find("interface-information")
+		if len(rows) == 0 {
+			r.mu.Lock()
+			r.noPoE = true
+			r.mu.Unlock()
+		}
+		for _, e := range rows {
 			if i, ok := inLayout[e.text("interface-name")]; ok {
 				snap.Ports[i].PoE = poeOf(e)
 				found = true
@@ -615,8 +635,15 @@ func routeEngine(reply *node, snap *model.SwitchSnapshot) {
 			snap.UptimeSec = model.Some(v)
 		}
 	}
-	if v, err := strconv.ParseFloat(re.text("cpu-idle"), 64); err == nil && v >= 0 && v <= 100 {
-		snap.CPUPct = model.Some(100 - v)
+	// Junos prints four idle figures: over 5 seconds (cpu-idle), 1 minute
+	// (cpu-idle1), 5 and 15 minutes. The 1 minute one is used where the
+	// device gives it: the 5 second one swings with every poll (lab,
+	// 2026-12-11: 89 % idle at one moment, 20 % five seconds later).
+	for _, name := range []string{"cpu-idle1", "cpu-idle"} {
+		if v, err := strconv.ParseFloat(re.text(name), 64); err == nil && v >= 0 && v <= 100 {
+			snap.CPUPct = model.Some(100 - v)
+			break
+		}
 	}
 	if v, err := strconv.ParseFloat(re.text("memory-buffer-utilization"), 64); err == nil && v >= 0 && v <= 100 {
 		snap.MemPct = model.Some(v)

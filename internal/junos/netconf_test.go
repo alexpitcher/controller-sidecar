@@ -204,3 +204,31 @@ func TestRecordedNETCONFMessages(t *testing.T) {
 		t.Fatalf("lock refused: %v", err)
 	}
 }
+
+// A device has one host key per algorithm. Whichever one is pinned, the
+// connection is made with that key and with no other.
+func TestThePinnedHostKeyIsFoundUnderAnyAlgorithm(t *testing.T) {
+	f := junostest.New(t)
+	if f.HostKey() == f.ECDSAHostKey() {
+		t.Fatal("the fake needs two host keys")
+	}
+	for name, pin := range map[string]string{"ed25519": f.HostKey(), "ecdsa": f.ECDSAHostKey()} {
+		c, err := NewClient(Options{Address: f.Addr(), Username: junostest.User, Password: junostest.Password, HostKeySHA256: pin, Timeout: 5 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ { // the second time through the remembered algorithm
+			if _, err := c.Get(context.Background(), "get-software-information"); err != nil {
+				t.Fatalf("%s pinned: %v", name, err)
+			}
+			c.Close(context.Background())
+		}
+	}
+	before := f.Sessions()
+	other := junostest.New(t)
+	c, _ := NewClient(Options{Address: f.Addr(), Username: junostest.User, Password: junostest.Password, HostKeySHA256: other.HostKey(), Timeout: 5 * time.Second})
+	_, err := c.Get(context.Background(), "get-software-information")
+	if !errors.Is(err, errHostKey) || !strings.Contains(err.Error(), "not the pinned one") || f.Sessions() != before {
+		t.Fatalf("a key of no algorithm matches: %v (%d new sessions)", err, f.Sessions()-before)
+	}
+}
