@@ -835,7 +835,7 @@ func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 			registerSource(reg, srcName, ah.status, func() (time.Time, bool) {
 				v, ok := ah.latest()
 				return v.ObservedAt, ok
-			}, o.MaxAge)
+			}, ah.sourceMaxAge(o.MaxAge))
 		}
 		src := "official Mist example payloads replayed (SYNTHETIC)"
 		if plan.ap.client != nil {

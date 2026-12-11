@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/emu"
+	"github.com/alexpitcher/controller-sidecar/internal/obs"
+	"github.com/alexpitcher/controller-sidecar/internal/poller"
 )
 
 const mistDir = "../../testdata/mist"
@@ -304,5 +307,33 @@ func TestStartAddressWithTheDefaultsIsNeverTheRealOne(t *testing.T) {
 	cfg.Telemetry.RealAddress = "always"
 	if got := startAddress(newAddressGate(cfg, e, "switch", "02:00:00:aa:00:07", "10.0.0.9", "", false), "10.0.0.9"); got != "10.0.0.9" {
 		t.Errorf("always: %q", got)
+	}
+}
+
+// The access point's source is judged stale by the limit its telemetry uses,
+// not by the configured minute: a 60 s poll with jitter is up to 66 s apart.
+func TestAPSourceIsJudgedByItsEffectiveMaxAge(t *testing.T) {
+	h := &apHandles{maxAge: effectiveMaxAge(time.Minute, 60*time.Second)}
+	limit := h.sourceMaxAge(time.Minute)
+	if limit != 3*time.Minute {
+		t.Fatalf("limit %s", limit)
+	}
+	if got := (&apHandles{maxAge: time.Minute}).sourceMaxAge(5 * time.Minute); got != 5*time.Minute {
+		t.Fatalf("a longer configured limit stands: %s", got)
+	}
+	stale := func(maxAge time.Duration) bool {
+		reg := &obs.Registry{}
+		registerSource(reg, "mist", func() poller.Status { return poller.Status{} }, func() (time.Time, bool) {
+			return time.Now().Add(-65 * time.Second), true
+		}, maxAge)
+		rec := httptest.NewRecorder()
+		reg.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/healthz", nil))
+		return rec.Code != 200
+	}
+	if !stale(time.Minute) {
+		t.Fatal("the check must be able to fail: 65 s old against one minute is stale")
+	}
+	if stale(limit) {
+		t.Fatal("a snapshot 65 s old must not make the service unhealthy when polls are 60 s apart")
 	}
 }

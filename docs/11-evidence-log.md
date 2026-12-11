@@ -1886,3 +1886,24 @@ What this shows, for synthetic devices on 11.1.61 with a synthetic gateway:
 
 **Not shown:** anything with a real UniFi gateway, which also sees every guest; the web page; real MAC tables with VLANs and ageing; more than 10 minutes; why the depths do not change; why H4 and H5 drew no edge for the host; `vswitch-shared-port` from a fresh adoption.
 
+### 2026-12-11: issue #3 on the home bed, way A soak (`0.3.0-alpha.1+4a78704`): **PASS** after 12 hours on the real addresses
+
+Reported by the homelab test session at 11:25Z; nobody in this session saw the install. The service had run without a restart since 22:59Z on 2026-12-10 (12 h 26 min) and both personas had reported their real addresses since 23:14Z (12 h 11 min). Nothing was changed for the read.
+
+| Read | Observed |
+|---|---|
+| Devices | One switch and one access point device, each with its real device's MAC, adopted and connected. None with a virtual MAC. |
+| Client records | None for either real device, by MAC or by address, in the active client list, the known-client list and the 24-hour client history. |
+| Alarms since 23:14Z | None: no `CLIENT_IP_CONFLICT`, no other critical entry, no device alert. |
+| Personas | Each shows its device's real address; one `ethernet_table` row each; every inform answered since the start (about 2,600 in a row each). |
+| Topology | The gateway-to-switch edge carries the gateway's port number; the switch-to-AP edge both numbers. |
+| Gateway and the other adopted device | Unchanged. |
+| Service | 0 restarts; `doctor` 11/11 OK; 0 poll failures; **audit log line counts unchanged, 0 applied writes**. |
+| Switch and Mist, read directly | Identical to the reference of 2026-12-10 (the two overridden ports, the VLAN list, the two household networks, radio widths, LED). Mist's own radio management changed one radio's transmit power overnight; not this service. |
+
+**DHCP renewal: inferred, not read.** Neither the controller nor Mist exposes the lease timer. The lease is 24 hours and the access point has been up for four days on DHCP, so at least one half-lease renewal fell inside the 12 hours; its address did not change and no client record or alarm followed. The switch's management address is static.
+
+A finding outside the test: `/healthz` answered 503 for a few seconds before many Mist polls, with no poll failure. The tester traced it to the health page judging the access point's source by the configured one-minute limit while the poll is 60 s with jitter. Confirmed in the code and fixed in the commit that adds this entry.
+
+Not shown: a controller restart; a restart of the service under the fixed hold clock (`3bdebba`); way A with a connector other than AOS-CX and Mist. The install then moves to a newer build for another test, so this is the end of the soak on `4a78704`.
+

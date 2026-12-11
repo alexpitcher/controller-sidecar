@@ -1,6 +1,6 @@
 # One controller record per real device (issues #1 and #3)
 
-Status: **both ways have run on a production controller that sees the real devices** (home bed, `docs/11-evidence-log.md`). Way B on 2026-12-09: 10 minutes per persona on the real address without `CLIENT_IP_CONFLICT`, and its effect still in place a day later. **Way A on 2026-12-10, with managed mode applying: each persona is the controller's only record of its device, shows the device's real address, and raised no alarm in 30 minutes; nothing was written to the devices.** Way A is the maintainer's choice (D-127) and is what that install now runs. Not observed yet: more than 30 minutes, a DHCP renewal, a controller restart (the soak); and both settings are still opt-in experiments.
+Status: **both ways have run on a production controller that sees the real devices** (home bed, `docs/11-evidence-log.md`). Way B on 2026-12-09: 10 minutes per persona on the real address without `CLIENT_IP_CONFLICT`, and its effect still in place a day later. **Way A on 2026-12-10, with managed mode applying: each persona is the controller's only record of its device, shows the device's real address, and raised no alarm in 12 hours; nothing was written to the devices.** Way A is the maintainer's choice (D-127) and is what that install runs. Not observed: a controller restart, and another connector. Both settings are still opt-in experiments; what the default should be is proposed at the end of this document.
 
 ## The problem
 
@@ -228,3 +228,38 @@ What rollback does not undo:
 Stop conditions: `CLIENT_IP_CONFLICT` or any other new alarm (roll the step back at once and stop; no further step); a persona leaving the connected state; a burst of 4xx/5xx; any write in the audit logs; any change to a device other than the two personas.
 
 Not part of this test: way A; any write to the switch, the access point or Mist; any change to the controller's configuration.
+
+## Proposal: the default, the migration, the hold (2026-12-11, for the maintainer's decision)
+
+**What is known.** Both ways give one record per device, the real address without `CLIENT_IP_CONFLICT`, and the upstream port number, on one production 11.1.61 controller with an Aruba CX and a Mist access point. Way A: 12 hours, managed mode applying, no write. Way B: 10 minutes per persona, and its effect a day later.
+
+| | A: the real MAC is the identity | B: the real MAC as a second interface |
+|---|---|---|
+| Existing install | Forget and re-adopt each persona; its name, port overrides and radio settings are put back by hand | One config line; no re-adoption |
+| Undo | Change the setting back, forget, re-adopt | Not by a setting: the controller keeps the MAC until the persona is forgotten and re-adopted |
+| What the controller holds | One device whose MAC is the real one, as for a UniFi device | A device with a virtual MAC and a second interface; a shape no real device has been seen to report |
+| Needs the device's MAC | Switch: configured today (`device_mac`). AP: known | Switch: read from AOS-CX (one switch, one version); other connectors do not read it. AP: known |
+| Evidence | 12 h, two devices | 10 min, two devices; the effect held a day |
+
+**1. Default.** Recommended:
+- **Existing installs: nothing changes by itself.** A persona keeps its virtual identity and, since the address hold, a placeholder address. Changing identity forgets a device on the operator's controller; that is never done for him.
+- **New installs: way A, where the connector knows the device's MAC** (Mist access points today; AOS-CX switches once the base MAC that way B already reads is used for it). A new install has nothing to migrate, and it then shows real addresses and the port number from the start. Where the MAC is not known (the SNMP and ArubaOS-Switch readers today): virtual identity and a placeholder, as now.
+- **Way B stays as an opt-in** for an existing install whose operator does not want to re-adopt. It is not the recommended path: it cannot be undone by a setting and rests on less evidence.
+
+To build for that: the switch's identity taken from the read base MAC at first start and then kept (it must not change if a later read fails); `setup` and the container variables; lifting the production refusal (the maintainer's to lift); the `doctor` line. The alternative, one way only: drop B before 0.3.0 and have every existing install that wants real addresses migrate; simpler to maintain, harder on existing installs.
+
+**2. Migration of an existing install to way A** (what worked on the home bed, managed mode on):
+1. Copy the binary, config, unit and state directory. Record the persona's settings in the controller. Compare any handed-over Wi-Fi network in UniFi and in the AP's cloud: they must agree.
+2. Forget the persona **with the service running.** The real device may show as a client for a while; the persona it replaces is on a placeholder, so nothing conflicts.
+3. Stop. Set `personas.<role>.identity: device` (switch: `device_mac`). Remove that persona's apply flag; in a `lab` unit give `-seed-file` in place of `-mac`. Start; the banner must say `DRY RUN`.
+4. Adopt the new device. Nothing is written: the first configuration is a baseline.
+5. Put the settings back in the controller. Read the audit rows: each must be `verified: true, applied: false`.
+6. Stop, restore the apply flag, start. One persona at a time. The real address follows after the hold.
+Going back means forgetting again and re-adopting under the virtual identity. A `migrate` command that does steps 1, 3 and 5's check is possible; steps 2 and 4 stay the operator's.
+
+**3. The 15-minute hold for way A.** Seen once each: the real access point back in the client list 4 seconds after its persona was forgotten, and gone by the first read 2 minutes after the real-MAC device was adopted; the real switch never back. For way B the record took 315 s and 375 s to go. So for way A the hold was about seven times longer than needed, on one observation. Recommended: **keep 15 minutes for both for now.** It costs a placeholder address for 15 minutes once per adoption (with the fixed clock, not per restart); being too short costs a high-severity alarm on a production controller. Revisit when more installs have reported; the setting already allows less.
+
+**4. What closing the issues needs.**
+- **Issue #3:** done: the defaults can no longer raise the alarm (the hold; unit-tested, and seen on the home bed as placeholders), and both ways are shown to give the real address without it. Open: the decision in 1; the fixed hold clock seen on a controller (the home install's next restart shows it); the README and container page saying how to get real addresses; way A leaving "experiment" status if it becomes a default.
+- **Issue #1:** the port number is shown with either way (seen on the home bed, both). It can close when the way that is chosen is no longer an experiment and the README's known limit says "shown once the persona carries the real MAC". Not known: a real UniFi device other than a gateway upstream.
+

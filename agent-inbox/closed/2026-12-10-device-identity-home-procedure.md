@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Home network, managed mode on: move to the 0.3.0 alpha, then give each persona the real device's MAC (issue #3)
 date: 2026-12-10
-status: open
+status: closed
 to: homelab-tester
 in-reply-to: 2026-12-10-device-identity-home-test
 refs: docs/34-device-identity.md

@@ -260,6 +260,18 @@ type apHandles struct {
 	addressStatus func() string
 }
 
+// sourceMaxAge is the freshness limit the health page judges the access
+// point's source by: the same effective limit its telemetry uses (at least
+// three poll intervals), not the configured one. With the configured minute
+// and a 60 s poll with jitter, /healthz read the source as stale for a few
+// seconds before most polls while the telemetry never was (home bed, 2026-12-11).
+func (h *apHandles) sourceMaxAge(configured time.Duration) time.Duration {
+	if h != nil && h.maxAge > configured {
+		return h.maxAge
+	}
+	return configured
+}
+
 // attach adds the E7 to e and wires its telemetry.
 func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o labOpts) (*apHandles, error) {
 	_, apDevice := cfg.APDeviceMAC()
