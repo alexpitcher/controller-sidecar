@@ -1930,3 +1930,18 @@ What this shows, for synthetic devices and a synthetic gateway:
 
 **Not shown:** anything with a real gateway, which attributes the guests to its own port; the page.
 
+### 2026-12-11: Aruba access points in the work lab, inventory without sign-in: no Instant AP can be tested as things stand
+
+Reported by the lab test session (step 0 of `agent-inbox/open/2026-12-09-aruba-instant-ap305-read-test.md`). Nothing was sent to any access point and nothing was signed in to. Sources: the lab's own records, the test host's routing table and neighbour cache, and one LLDP read on the tester's own lab switch. Versions and modes are the records' or LLDP's, not read from the devices.
+
+| | Model | Mode | Software | Serves | Sign-in available | Reachable from the test host |
+|---|---|---|---|---|---|---|
+| A | AP-305 | Instant, alone | AOS 8 Instant, build not known | not known | no: the unit of 2026-12-09 that refused three passwords | same VLAN; not seen up since 2026-12-10 |
+| B | AP-325 | Instant image | AOS 8 Instant, build not known | not known (a PoE load for a wired demo) | none recorded | no |
+| C | AP-305 | campus AOS 8 image, no controller, no address | not known | nothing expected | none | no |
+| D | AP-305 | Central-managed, AOS 10 | 10.8.1.1 | a demo network others use | Central only | no |
+| E | about 16 APs, 5xx/6xx/7xx series | Central-managed, AOS 10 | mostly 10.8.1.1 | lab and office Wi-Fi in daily use | Central only | no |
+| F | 5 x AP-503H | Instant, not assigned to Central | not known | not known | none | no |
+
+Result: the Instant read test **did not start**. It needs the lab to recover A to a known password, to give a sign-in and a path for B or one of F, or to put another Instant AP on the test host's network. D and E are not for the `aruba-instant` or `aruba-aos8` readers at all (AOS 10 under Central). docs/19 V19 to V21 unchanged: not run.
+
