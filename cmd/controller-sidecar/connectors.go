@@ -44,6 +44,7 @@ func init() {
 	connector.RegisterAP("nokia-beacon", newNokiaBeaconReader)
 	connector.RegisterAP(central.VendorAP, newCentralAPReader)
 	connector.RegisterSwitch(central.VendorSwitch, newCentralSwitchReader)
+	connector.RegisterAPWriters(central.VendorAP, newCentralAPWriters)
 }
 
 // centralClients holds one client per Central account of this process, so the
@@ -65,13 +66,14 @@ var (
 //     token of a token made in Central's API Gateway), settings.token_state_file
 //     (where each renewed token is kept, 0600, in the state directory);
 //     optional settings.daily_budget and settings.daily_reserve.
-func centralClient(s connector.Settings) (*central.Client, error) {
+func centralOptions(s connector.Settings) (central.Options, error) {
+	var none central.Options
 	if err := need(s, "base_url", "api", "client_id"); err != nil {
-		return nil, err
+		return none, err
 	}
 	sec := strings.TrimSpace(s["secret"])
 	if sec == "" {
-		return nil, errors.New("missing the client secret: set credential_ref to a file holding it")
+		return none, errors.New("missing the client secret: set credential_ref to a file holding it")
 	}
 	o := central.Options{API: central.API(strings.TrimSpace(s["api"])), BaseURL: s["base_url"], ClientID: strings.TrimSpace(s["client_id"]), ClientSecret: sec,
 		GLPWorkspaceID: strings.TrimSpace(s["glp_workspace_id"]), TokenStateFile: strings.TrimSpace(s["token_state_file"]), TokenURL: s["token_url"]}
@@ -79,23 +81,32 @@ func centralClient(s connector.Settings) (*central.Client, error) {
 		if v := strings.TrimSpace(s[key]); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n <= 0 {
-				return nil, errors.New("settings." + key + " must be a positive number")
+				return none, errors.New("settings." + key + " must be a positive number")
 			}
 			*dst = n
 		}
 	}
 	if o.API == central.APIClassic {
 		if err := need(s, "refresh_token_ref", "token_state_file"); err != nil {
-			return nil, err
+			return none, err
 		}
 		if !strings.HasPrefix(s["refresh_token_ref"], "file:") {
-			return nil, errors.New("settings.refresh_token_ref must be a file: reference")
+			return none, errors.New("settings.refresh_token_ref must be a file: reference")
 		}
 		rt, err := secret.Read(s["refresh_token_ref"])
 		if err != nil {
-			return nil, err
+			return none, err
 		}
 		o.RefreshToken = strings.TrimSpace(rt)
+	}
+	return o, nil
+}
+
+// centralClient is the process's one read-only client of an account.
+func centralClient(s connector.Settings) (*central.Client, error) {
+	o, err := centralOptions(s)
+	if err != nil {
+		return nil, err
 	}
 	// one client per account; the key holds no secret
 	key := string(o.API) + "|" + o.BaseURL + "|" + o.ClientID + "|" + o.TokenStateFile
@@ -129,6 +140,78 @@ func newCentralAPReader(_ context.Context, s connector.Settings) (connector.APRe
 		return nil, err
 	}
 	return &central.APReader{Client: c, Serial: serial, Names: s["include_names"] == "true"}, nil
+}
+
+// centralTestSSIDPrefix is the only kind of Wi-Fi network a Central writer can
+// name: the project's test prefix (the same one the guard enforces).
+const centralTestSSIDPrefix = "hpen-test-"
+
+// newCentralAPWriters: the write transports of ONE access point in new
+// Central (docs/37, "Writes"): its LED, a static channel or transmit power,
+// and Wi-Fi networks whose name has the test prefix, each as a profile of
+// this project's own at the access point's own (device) scope, removed again
+// on restore. The reader's settings plus:
+//
+//   - settings.write_serial: the serial number of the access point that may be
+//     written. It must be given and must equal settings.serial: an entry that
+//     only reads an access point (one that serves people) names no
+//     write_serial and can never be written, whatever flag is passed.
+//   - allow: led, radio, wlan (set by the command, not by the config).
+//
+// The device's scope id is read from Central's inventory; the client then
+// built can send, besides GET and the token request, only POST and DELETE of
+// those profiles at that scope (central.WriteScope). Classic Central has no
+// writers. Built from HPE's documentation; never run against Central.
+func newCentralAPWriters(ctx context.Context, s connector.Settings) (connector.APWriters, error) {
+	none := connector.APWriters{}
+	if err := need(s, "serial", "write_serial", "allow"); err != nil {
+		return none, err
+	}
+	serial := strings.TrimSpace(s["serial"])
+	if strings.TrimSpace(s["write_serial"]) != serial {
+		return none, errors.New("settings.write_serial must name the same access point as settings.serial: nothing is written to any other")
+	}
+	if central.API(strings.TrimSpace(s["api"])) != central.APINew {
+		return none, errors.New("Aruba Central writes are built for new Central only (settings.api: new); see docs/37")
+	}
+	read, err := centralClient(s)
+	if err != nil {
+		return none, err
+	}
+	rctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	scopeID, err := central.DeviceScopeID(rctx, read, serial)
+	if err != nil {
+		return none, err
+	}
+	ws := &central.WriteScope{ScopeID: scopeID}
+	if s.Allowed("wlan") {
+		ws.WLANPrefix = centralTestSSIDPrefix
+	}
+	o, err := centralOptions(s)
+	if err != nil {
+		return none, err
+	}
+	o.Write = ws
+	wc, err := central.NewClient(o)
+	if err != nil {
+		return none, err
+	}
+	w, err := central.NewWriters(wc, serial)
+	if err != nil {
+		return none, err
+	}
+	out := connector.APWriters{DeviceID: serial}
+	if s.Allowed("led") {
+		out.LED = central.LEDWriter{W: w}
+	}
+	if s.Allowed("radio") {
+		out.Radio = central.RadioWriter{W: w}
+	}
+	if s.Allowed("wlan") {
+		out.WLAN = central.WLANWriter{W: w}
+	}
+	return out, nil
 }
 
 // newCentralSwitchReader: a switch managed by Aruba Central, read through

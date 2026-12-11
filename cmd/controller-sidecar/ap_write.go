@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
 
@@ -28,6 +29,43 @@ type apWriteOpts struct {
 	AuditLog            string
 	BackupDir           string
 	Wait                time.Duration
+	// Type is a registered access point connector with writers (a
+	// sources.devices entry); empty means the built-in Mist AP.
+	Type string
+}
+
+// apWritersOf builds the writers of the built-in Mist AP (typ "") or of a
+// registered access point type's sources.devices entry, with only the
+// capabilities named in allow.
+func apWritersOf(ctx context.Context, cfg *config.Config, typ, allow string) (connector.APWriters, error) {
+	if typ == "" {
+		if !cfg.Sources.Mist.Enabled {
+			return connector.APWriters{}, errors.New("sources.mist.enabled is false (for another access point connector, name it with -type)")
+		}
+		return apWritersFor(ctx, cfg, allow)
+	}
+	if !connector.HasAPWriters(typ) {
+		return connector.APWriters{}, fmt.Errorf("the %s connector has no writers: it is read-only", typ)
+	}
+	settings, err := registeredAPSettings(cfg, typ)
+	if err != nil {
+		return connector.APWriters{}, err
+	}
+	settings["allow"] = allow
+	return connector.NewAPWriters(ctx, typ, settings)
+}
+
+// printPlan prints, for a transport that can say so, each request a dry run
+// would have sent: method and path, the object, before, after, and how it is
+// put back. This is the line a lab coordinator is given before a write.
+func printPlan(out io.Writer, lines []string, err error) {
+	if err != nil {
+		fmt.Fprintf(out, "PLAN: not available: %v\n", err)
+		return
+	}
+	for _, l := range lines {
+		fmt.Fprintf(out, "PLAN: %s\n", l)
+	}
 }
 
 func apWriteMain(args []string, out io.Writer) error {
@@ -42,6 +80,7 @@ func apWriteMain(args []string, out io.Writer) error {
 	fs.DurationVar(&o.RevertAfter, "revert-after", 0, "after a verified write, wait this long then restore the previous state")
 	fs.StringVar(&o.AuditLog, "audit-log", "ap-write-audit.jsonl", "append-only audit log (0600)")
 	fs.StringVar(&o.BackupDir, "backup-dir", "ap-write-backup", "directory (0700) for the full pre-write device backup (0600; holds identifiers: never commit it)")
+	fs.StringVar(&o.Type, "type", "", "a registered access point connector with writers (its sources.devices entry); empty: the built-in Mist AP")
 	fs.DurationVar(&o.Wait, "wait", 90*time.Second, "how long to watch the AP's live stats for the new state (informational)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -101,13 +140,12 @@ func runAPWrite(ctx context.Context, cfg *config.Config, o apWriteOpts, out io.W
 	if err := writeguard.ValidateAP(op); err != nil { // refuse before any network contact
 		return err
 	}
-	s := cfg.Sources.Mist
-	if !s.Enabled {
-		return errors.New("sources.mist.enabled is false")
-	}
-	aw, err := apWritersFor(ctx, cfg, "led")
+	aw, err := apWritersOf(ctx, cfg, o.Type, "led")
 	if err != nil {
 		return err
+	}
+	if aw.LED == nil {
+		return fmt.Errorf("the %s connector cannot write the LED", o.Type)
 	}
 	w := &writeguard.APWriter{L: aw.LED, Audit: o.AuditLog, Backup: o.BackupDir, Wait: o.Wait}
 	if !o.Apply {
@@ -121,6 +159,13 @@ func runAPWrite(ctx context.Context, cfg *config.Config, o apWriteOpts, out io.W
 		return res.Err
 	case res.DryRun:
 		fmt.Fprintf(out, "DRY RUN: would set the AP LED %s. Nothing was written. Add -apply to write.\n", op.Value)
+		if p, ok := aw.LED.(interface {
+			PlanLED(context.Context, bool) ([]string, error)
+		}); ok {
+			lines, err := p.PlanLED(ctx, op.Value == "on")
+			printPlan(out, lines, err)
+			return nil
+		}
 		if !res.HadOverride {
 			fmt.Fprintln(out, "NOTE: this AP has no device-level LED setting. Mist cannot delete one once it exists, so an apply (and its revert) leaves an explicit LED setting equal to the inherited one on the device; remove it in the Mist UI if you want the AP to inherit again.")
 		}
@@ -146,6 +191,9 @@ func runAPWrite(ctx context.Context, cfg *config.Config, o apWriteOpts, out io.W
 		} else {
 			fmt.Fprintln(out, "restored the AP's previous device-level LED setting exactly (verified)")
 		}
+		if back, err := aw.LED.ReadLED(context.Background()); err == nil {
+			fmt.Fprintf(out, "PUT BACK, read back: before the write: %s; now: %s\n", res.Before, back.Describe)
+		}
 	}
 	return nil
 }
@@ -154,13 +202,12 @@ func runAPRadioWrite(ctx context.Context, cfg *config.Config, o apWriteOpts, op 
 	if err := writeguard.ValidateRadio(op); err != nil { // refuse before any network contact
 		return err
 	}
-	s := cfg.Sources.Mist
-	if !s.Enabled {
-		return errors.New("sources.mist.enabled is false")
-	}
-	aw, err := apWritersFor(ctx, cfg, "radio")
+	aw, err := apWritersOf(ctx, cfg, o.Type, "radio")
 	if err != nil {
 		return err
+	}
+	if aw.Radio == nil {
+		return fmt.Errorf("the %s connector cannot write radio settings", o.Type)
 	}
 	w := &writeguard.RadioWriter{R: aw.Radio, Audit: o.AuditLog, Backup: o.BackupDir, AcceptOverrideLeft: o.AcceptRadioOverride}
 	res := w.Do(ctx, op, !o.Apply)
@@ -173,6 +220,14 @@ func runAPRadioWrite(ctx context.Context, cfg *config.Config, o apWriteOpts, op 
 		fmt.Fprintln(out, "already set: nothing to do")
 		return nil
 	case res.DryRun:
+		if p, ok := aw.Radio.(interface {
+			PlanRadioLines(context.Context, string, string, string) ([]string, error)
+		}); ok {
+			fmt.Fprintf(out, "DRY RUN: would set band %s %s to %s. Nothing was written. Add -apply to write. Changing a channel or power drops Wi-Fi clients on this AP.\n", op.Band, op.Setting, op.Value)
+			lines, err := p.PlanRadioLines(ctx, op.Band, op.Setting, op.Value)
+			printPlan(out, lines, err)
+			return nil
+		}
 		fmt.Fprintf(out, "DRY RUN: would set band %s %s to %s by writing the whole radio_config with that one value changed. Nothing was written. Add -apply to write. Changing a channel or power drops Wi-Fi clients on this AP.\n", op.Band, op.Setting, op.Value)
 		return nil
 	}
@@ -192,6 +247,13 @@ func runAPRadioWrite(ctx context.Context, cfg *config.Config, o apWriteOpts, op 
 			fmt.Fprintln(out, "restored and verified; the AP keeps a device-level radio_config with a neutral value for this setting (the Mist API cannot delete it)")
 		} else {
 			fmt.Fprintln(out, "restored the AP's previous radio_config exactly (verified)")
+		}
+		if back, err := aw.Radio.ReadRadio(context.Background(), op.Band, op.Setting); err == nil {
+			now := "(none)"
+			if back.HasValue {
+				now = back.Value
+			}
+			fmt.Fprintf(out, "PUT BACK, read back: band %s %s before the write: %s; now: %s\n", op.Band, op.Setting, res.Before, now)
 		}
 	}
 	return nil

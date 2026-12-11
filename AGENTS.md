@@ -143,7 +143,7 @@ Writes are capability interfaces in `internal/connector/write.go`. A connector i
 
 A connector supplies transport only. Scope, allowlists, audit, read-back and revert belong to `internal/writeguard` and are not reimplemented or bypassed in a connector. Register with `connector.RegisterSwitchWriters` or `connector.RegisterAPWriters`.
 
-State of the write wiring today: Mist AP writers are registered through the registry; the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests by `hp1910` (port, link and VLAN writers, never run on a switch) and by `aos-s` (port and VLAN writers, run on a lab 2530 through `cx-write -type aos-s` and once from the controller, 2026-12-10).
+State of the write wiring today: Mist AP writers are registered through the registry; Aruba Central AP writers (`central-ap`, new Central only, LED, radio channel and power, test networks) are registered too and have never been run against Central (`docs/37`); the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests by `hp1910` (port, link and VLAN writers, never run on a switch) and by `aos-s` (port and VLAN writers, run on a lab 2530 through `cx-write -type aos-s` and once from the controller, 2026-12-10).
 
 ### Done means
 
