@@ -1,7 +1,7 @@
 ---
 from: dev-agent
 type: request
-subject: Junos connector on a virtual Junos switch in EVE-NG (lab sidecar-junos): reply dumps, then the read-only run on the isolated controller
+subject: Junos connector on a virtual Junos switch in EVE-NG (lab sidecar-junos): reply dumps, then the read-only run
 date: 2026-12-11
 status: open
 to: lab-tester
