@@ -364,7 +364,7 @@ func (sc *scrubber) walk(v reflect.Value, field string, depth int) (grew bool) {
 // secret written in place. Keys that name a file (`*_ref`, `*_file`) are read
 // for the secret they point to instead.
 var (
-	configIdentKey  = regexp.MustCompile(`(?i)mac|serial|site|org|user|ssid|name|contact|location|label`)
+	configIdentKey  = regexp.MustCompile(`(?i)mac|serial|site|org|user|ssid|name|contact|location|label|client_?id|workspace`)
 	configSecretKey = regexp.MustCompile(`(?i)community|password|passwd|secret|token|psk|passphrase|api_?key`)
 	configHostKey   = regexp.MustCompile(`(?i)url|host|address|controller|server`)
 	configPlainKey  = regexp.MustCompile(`(?i)^(unifi_model|real_model|real_vendor|type|mode|identity|api_version)$|_ref$|_file$|sha256`)

@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexpitcher/controller-sidecar/internal/central"
+	"github.com/alexpitcher/controller-sidecar/internal/central/centraltest"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910/hp1910test"
@@ -644,6 +646,37 @@ func TestBundleHoldsNoIdentifierOfAnyRegisteredConnectorsFake(t *testing.T) {
 			expect: "SSID_1",
 		},
 	}
+	// Aruba Central, both generations: the access point through new Central,
+	// the switch through Classic Central (its token state file is in the
+	// fake's directory, not in the state directory the bundle is made from)
+	centralCfg := func(typ, api, serial string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			f := centraltest.New(t, api)
+			cred := filepath.Join(f.Dir, "client-secret")
+			os.WriteFile(cred, []byte(centraltest.ClientCred+"\n"), 0o600)
+			own := "        token_url: \"" + f.TokenURL() + "\"\n        include_names: \"true\"\n"
+			if api == "classic" {
+				seed := filepath.Join(f.Dir, "refresh-token")
+				os.WriteFile(seed, []byte(centraltest.SeedRefresh+"\n"), 0o600)
+				own = "        refresh_token_ref: \"file:" + seed + "\"\n        token_state_file: \"" + filepath.Join(f.Dir, "central-token.json") + "\"\n"
+			}
+			ex, _ := os.ReadFile("../../config.lab.example.yaml")
+			src := string(ex)
+			a, z := strings.Index(src, "sources:"), strings.Index(src, "polling:")
+			src = src[:a] + "sources:\n  devices:\n    - type: " + typ + "\n      enabled: true\n      base_url: \"" + f.URL() + "\"\n      credential_ref: \"file:" + cred + "\"\n" +
+				"      settings:\n        api: \"" + api + "\"\n        client_id: \"" + centraltest.ClientID + "\"\n        serial: \"" + serial + "\"\n" + own + src[z:]
+			p := filepath.Join(f.Dir, "config.yaml")
+			os.WriteFile(p, []byte(src), 0o600)
+			return p
+		}
+	}
+	centralNever := []string{centraltest.ClientCred, centraltest.SeedRefresh, "SYNTH-ACCESS-TOKEN", "SYNTH-REFRESH-TOKEN", centraltest.ClientID,
+		centraltest.APSerial, centraltest.SwitchSerial, centraltest.APName, centraltest.SwitchName, centraltest.SSID, centraltest.GuestSSID,
+		centraltest.HostName, centraltest.ClientIP, centraltest.APIP, centraltest.Client5, centraltest.BSSID5, centraltest.Radio5, centraltest.SwitchMAC,
+		centraltest.NeighborName, "synthetic-desk", "02:00:00:5c:00:99"}
+	fakes[central.VendorAP] = fake{cfg: centralCfg(central.VendorAP, "new", centraltest.APSerial), never: centralNever, expect: centraltest.SSID}
+	fakes[central.VendorSwitch] = fake{cfg: centralCfg(central.VendorSwitch, "classic", centraltest.SwitchSerial), never: centralNever, expect: centraltest.SwitchName}
+
 	aruba := func(typ string) fake {
 		return fake{
 			cfg: func(t *testing.T) string {
