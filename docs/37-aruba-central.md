@@ -197,6 +197,10 @@ sources:
 
 Least privilege: for reads, a credential whose user has a **read-only (view-only) role** on the Central application in GreenLake (new Central: the token has the user's role); for Classic Central a token made by a read-only user, or the OAuth scope `read` ("Setting Scope as read provides read-only access"). Whether the lab's workspace has such a role assigned to anyone is for the lab to say.
 
+## First contact: `probe-ap`
+
+`controller-sidecar probe-ap -config <file> -type central-ap -ack-read-only-access [-shapes]` reads the access point once through the connector, with no controller involved, and prints a summary that names nothing: the model and bands, the persona the pairing table gives, each radio's settings, counts of networks, BSSIDs and clients, and how many clients came with a signal, a rate or counters. With `-shapes` the reader repeats its documented reads with small pages and the command prints each reply's key names and value types (a string only as empty, a whole number, a number, a number with a unit, or text; a key that could be an identifier as `*`). That output is what corrects the fake. `probe-switch -type central-switch -shapes` does the same for a switch. The lab request is `agent-inbox/open/2026-12-11-aruba-central-read-run.md`.
+
 ## What is unverified
 
 Everything. In particular: every field name and value format above (they are HPE's reference, which has been wrong for other products); the unit and sign assumptions marked above; that `wlanName` is the SSID; which interface rows are physical ports; the behaviour of the rate-limit headers; that a refresh token rotates on every refresh (documented) and that the old one dies at once (the cautious reading, on which the design rests).

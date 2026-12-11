@@ -50,7 +50,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: controller-sidecar setup|doctor|healthcheck|bundle|validate-config|render-fixture|check-command|lab|preflight|acceptance|run|switch-config|probe-shape|clients|wlan-plan|cx-write|ap-write|wlan-write|capture-check|capture-commands|inbox|scan-identifiers|probe-aoscx|probe-mist|probe-switch ...")
+		return fmt.Errorf("usage: controller-sidecar setup|doctor|healthcheck|bundle|validate-config|render-fixture|check-command|lab|preflight|acceptance|run|switch-config|probe-shape|clients|wlan-plan|cx-write|ap-write|wlan-write|capture-check|capture-commands|inbox|scan-identifiers|probe-aoscx|probe-mist|probe-switch|probe-ap ...")
 	}
 	switch args[0] {
 	case "validate-config":
@@ -155,6 +155,8 @@ func run(args []string) error {
 		return probeMistMain(args[1:])
 	case "probe-switch":
 		return probeSwitchMain(args[1:])
+	case "probe-ap":
+		return probeAPMain(args[1:])
 	case "check-command":
 		if len(args) != 2 {
 			return fmt.Errorf("usage: check-command <name>")

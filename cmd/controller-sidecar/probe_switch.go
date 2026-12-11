@@ -24,7 +24,8 @@ import (
 func probeSwitchMain(args []string) error {
 	fs := flag.NewFlagSet("probe-switch", flag.ContinueOnError)
 	var cfgPath, typ string
-	var ack bool
+	var ack, shapes bool
+	fs.BoolVar(&shapes, "shapes", false, "also print the key names and value types of the connector's raw replies (never a value)")
 	fs.StringVar(&cfgPath, "config", "", "config file")
 	fs.StringVar(&typ, "type", "", "the sources.devices type to read (a registered switch connector)")
 	fs.BoolVar(&ack, ackReadOnlyAccess, false, "confirm the maintainer approved this exact read-only test")
@@ -58,7 +59,13 @@ func probeSwitchMain(args []string) error {
 			fmt.Fprintf(os.Stderr, "logout: %v\n", err)
 		}
 	}()
-	return probeSwitchAs(ctx, r, dev.Type, cfg.Personas.Switch, os.Stdout)
+	if err := probeSwitchAs(ctx, r, dev.Type, cfg.Personas.Switch, os.Stdout); err != nil {
+		return err
+	}
+	if shapes {
+		printShapes(ctx, r, os.Stdout)
+	}
+	return nil
 }
 
 func probeSwitch(ctx context.Context, r connector.SwitchReader, realModel string, w io.Writer) error {
