@@ -179,7 +179,7 @@
     "UAPA6A4": {
       "eth": {
         "count": 1,
-        "media": "10GbE"
+        "media": "10GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Pro-XGS)"
     },
@@ -193,7 +193,7 @@
     "UAPA6A9": {
       "eth": {
         "count": 1,
-        "media": "10GbE"
+        "media": "10GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Pro-XG)"
     },
@@ -207,14 +207,14 @@
     "UAPA6BA": {
       "eth": {
         "count": 1,
-        "media": "10GbE"
+        "media": "10GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku U7-Pro-XG-Wall)"
     },
     "UCXG": {
       "eth": {
         "count": 1,
-        "media": "10GbE"
+        "media": "10GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku UAP-XG)"
     },
@@ -259,7 +259,7 @@
     "UXSDM": {
       "eth": {
         "count": 1,
-        "media": "10GbE"
+        "media": "10GE"
       },
       "source": "techspecs.ui.com networking-interface (fingerprint sku UWB-XG)"
     }

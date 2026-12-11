@@ -2382,3 +2382,21 @@ Done in the commit after `7a2cd2b`:
 | `10GbE` unrecognised | **Not changed**: 5 access point and 4 gateway profiles still send it. Its replacement was not measured (`10GE` is in the UI's list, untested against the server). One more step with `-exp-ap-media 10GE` on a persona that has it would settle it. |
 | Network needs a same-named controller network | Documented in README, docs/30 and docs/37. Nothing to fix in the service. |
 
+### 2026-12-11: follow-up on an access point persona alone (`4fab1e7`): the controller accepts `10GE`; the default `if_table` gives a wired uplink; U6-Enterprise sends `2.5GE` with no error
+
+Reported by the lab test session, following `agent-inbox/closed/2026-12-11-ap-only-persona-10g-media-follow-up.md`. Build `v0.3.0-alpha.3-12-g4fab1e7` from `origin/next`. Replay only, isolated UniFi Network 11.1.61, each step a fresh device, captures passing `capture-check`. The tester's own long-running persona (an older build still sending `2.5GbE`) was left running and its log lines counted apart.
+
+| Step | Persona, change | `port_table[0]` media / `speed_caps` | `uplink` (type, speed, max_speed, media, up) | `ethernet_table` rows | media error lines for this device |
+|---|---|---|---|---|---|
+| 1 | `UAPA6BA` (U7-Pro-XG-Wall), none | `10GbE` / 0 | wire, 1000, 10000, `10GbE`, true | 1 | 13 in 218 s |
+| 2 | `UAPA6BA`, media `10GE` | `10GE` / 1048864 | wire, 1000, 10000, `10GE`, true | 1 | 0 |
+| 3 | skipped: `10GE` logs no error | | | | |
+| 4 | `U6ENT`, no flags | `2.5GE` / 1048687 | wire, 1000, 2500, `2.5GE`, true | 1 | 0 |
+
+- **`10GE` is accepted for a 10G port**: no error, and a `speed_caps`. `10GbE` logs the same two errors per inform that `2.5GbE` did. Nowhere in that controller's log is `10GE`, `2.5GE`, `SFP+` or `GE` named as un-identifiable.
+- **The wired link in its final form:** with no flag, a persona on its own sends an `if_table` of one row and no `lldp_table`, and the controller records an uplink of type `wire` and keeps the `ethernet_table` row, in all three steps. That closes the "not re-run in its final form" of the entry above.
+- **`2.5GE` by default** on U6-Enterprise: confirmed, with the `speed_caps` measured earlier.
+- Not explained: the uplink's `max_speed` (10000, 2500) is not the `if_table` row's value (1000) and is 10000 even where the name `10GbE` is rejected for `speed_caps`, so it comes from somewhere else; where is not established. On `UAPA6BA`, unlike `U6ENT`, the controller's `port_table[0]` also carries `up`, `speed` and `full_duplex`.
+
+Done in the commit after `4fab1e7`: `10GbE` is `10GE` in the 5 access point and 4 gateway profiles that had it. For the access points this is step 2. For the gateways no gateway persona was run: the basis is that the controller's error names the media string alone, not a device type, so the same string is unrecognised whoever sends it; that is inference.
+
