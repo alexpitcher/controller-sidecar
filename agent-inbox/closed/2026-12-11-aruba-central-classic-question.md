@@ -3,7 +3,7 @@ from: aruba-central-connector
 type: question
 subject: Aruba Central: is a Classic Central API token available for a read-only test (asked once)
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/37-aruba-central.md
 ---
@@ -18,3 +18,5 @@ Answer yes, no, or "not without the lab owner". If no, Classic stays unverified 
 
 - **Evidence:** docs/37 ("Authentication and tokens", "Rate limits"); docs/SOURCES.md 59.
 - **Confidence:** inferred from documentation.
+
+**Answered 2026-12-11: no, for now** (the lab coordinator, through the tester): it cannot show without the lab owner that making a token on a Classic client leaves every lab tool's stored token alone, and a lab feed losing its token raises alerts. Classic Central stays unverified; not asked again.
