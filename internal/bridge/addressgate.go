@@ -47,6 +47,9 @@ type AddressGate struct {
 	// this process; resumed is true when the hold had already ended before
 	// this process started.
 	OnRelease func(resumed bool)
+	// OnRestart, if set, is called when a clock that was running or had ended
+	// is started again because the adoption or the attached MAC is another one.
+	OnRestart func()
 
 	mu       sync.Mutex
 	loaded   bool
@@ -101,6 +104,9 @@ func (g *AddressGate) Allow(now time.Time, attached string) bool {
 		if g.Path != "" {
 			os.Remove(g.Path)
 		}
+		if g.OnRestart != nil {
+			g.OnRestart()
+		}
 	}
 	if g.st.Since.IsZero() {
 		if attached == "" {
@@ -120,6 +126,21 @@ func (g *AddressGate) Allow(now time.Time, attached string) bool {
 		}
 	}
 	return g.released
+}
+
+// SavedHoldEnded reports whether the clock kept at Path says the hold had
+// already ended at now. For the start-up log only: whether that clock still
+// applies (the same adoption and MAC) is decided at the first inform.
+func (g *AddressGate) SavedHoldEnded(now time.Time) bool {
+	if g == nil || g.Path == "" {
+		return false
+	}
+	b, err := os.ReadFile(g.Path)
+	if err != nil {
+		return false
+	}
+	var f gateFile
+	return json.Unmarshal(b, &f) == nil && !f.Since.IsZero() && !f.Since.After(now) && now.Sub(f.Since) >= g.Hold
 }
 
 // Status is "real" (the real address is reported), "pending" (held, and the

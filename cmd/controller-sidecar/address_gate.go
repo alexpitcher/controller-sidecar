@@ -4,6 +4,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/bridge"
 	"github.com/alexpitcher/controller-sidecar/internal/config"
@@ -30,6 +31,9 @@ func newAddressGate(cfg *config.Config, e *emu.Emu, role, mac, configured, state
 			log.Printf("address: the %s persona now reports its real address to UniFi (the real MAC has been attached to it for %s)", role, cfg.Telemetry.RealAddressHold())
 		},
 	}
+	g.OnRestart = func() {
+		log.Printf("address: the %s persona reports a placeholder address again for %s: it was adopted anew, or another real MAC is attached, since its real address was last reported (issue #3)", role, g.Hold)
+	}
 	// A configured address that is itself a documentation address is what the
 	// operator chose as a placeholder: keep it instead of deriving another.
 	if config.IsDocumentationIP(configured) {
@@ -43,6 +47,9 @@ func newAddressGate(cfg *config.Config, e *emu.Emu, role, mac, configured, state
 		log.Printf("address: the %s persona reports its real address from the start (telemetry.real_address: always). On a controller that also sees the real device as a client this can raise a \"Device IP Address Conflict\" alarm (issue #3)", role)
 	case g.Never:
 		log.Printf("address: the %s persona reports a placeholder address (telemetry.real_address: never)", role)
+	case attaches && g.SavedHoldEnded(time.Now()):
+		// one line per persona: the gate says which case applies at the first
+		// inform ("the hold had ended before this start", or a new adoption)
 	case attaches:
 		log.Printf("address: the %s persona reports a placeholder address until it has been connected, with the real device's MAC attached, for %s; then its real one (issue #3)", role, g.Hold)
 	default:
