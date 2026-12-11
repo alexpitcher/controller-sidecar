@@ -26,6 +26,7 @@ var vendorPackages = map[string]bool{
 	"aoss":   true,
 	"aruba":  true,
 	"hp1910": true,
+	"junos":  true,
 	"mist":   true,
 	"nokia":  true,
 }
