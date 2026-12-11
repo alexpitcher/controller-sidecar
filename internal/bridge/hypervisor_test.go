@@ -464,7 +464,7 @@ func TestHypervisorLLDPHintInTheLog(t *testing.T) {
 		}
 		return said[0]
 	}
-	if got := run(host, other, "1/1/7", true); !strings.Contains(got, "is not host_mac") || !strings.Contains(got, "lldpd: -C") {
+	if got := run(host, other, "1/1/7", true); !strings.Contains(got, "is not host_mac") || !strings.Contains(got, "lldpd: -C") || !strings.Contains(got, "not the bond itself") {
 		t.Fatalf("another chassis id: %s", got)
 	}
 	if got := run("", other, "1/1/7", true); !strings.Contains(got, "only if host_mac is set") {

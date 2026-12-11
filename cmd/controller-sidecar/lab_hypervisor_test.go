@@ -460,6 +460,9 @@ func TestHypervisorRenameFromThePersistedOwnerDecision(t *testing.T) {
 	names := map[string]string{swMAC: "My switch", hvMAC: "USW-48-G2"}
 	var mu sync.Mutex
 	var puts []string
+	// as UniFi Network 11.1.61 does: for staleFor reads after a write the
+	// device list still shows the name from before it
+	staleFor, staleLeft, staleName := 0, 0, ""
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -469,6 +472,10 @@ func TestHypervisorRenameFromThePersistedOwnerDecision(t *testing.T) {
 			mac := strings.TrimPrefix(r.URL.Path, dev)
 			data := []map[string]any{}
 			if n, ok := names[mac]; ok {
+				if mac == hvMAC && staleLeft > 0 {
+					staleLeft--
+					n = staleName
+				}
 				data = append(data, map[string]any{"_id": "id-" + mac, "mac": mac, "name": n})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"meta": map[string]string{"rc": "ok"}, "data": data})
@@ -476,6 +483,7 @@ func TestHypervisorRenameFromThePersistedOwnerDecision(t *testing.T) {
 			var body map[string]string
 			json.NewDecoder(r.Body).Decode(&body)
 			mac := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, rest), "id-")
+			staleLeft, staleName = staleFor, names[mac]
 			names[mac] = body["name"]
 			puts = append(puts, mac+"="+body["name"])
 			json.NewEncoder(w).Encode(map[string]any{"meta": map[string]string{"rc": "ok"}, "data": []any{}})
@@ -498,25 +506,62 @@ func TestHypervisorRenameFromThePersistedOwnerDecision(t *testing.T) {
 	plan := &labPlan{mac: swMAC, modelID: "USWF001", hv: []*hvPlan{{name: "pve1", role: "hypervisor-1", mac: hvMAC, modelID: "USL48B"}}}
 	ts := renameTargets(plan, func() model.SwitchSnapshot { return model.SwitchSnapshot{Hostname: "sw-real"} }, nil)
 
-	if pending := renamePass(context.Background(), renamerFor(c, dir), ts); pending != 0 {
-		t.Fatalf("pending %d", pending)
+	// First start: the controller lags longer than the read-back waits. The
+	// write is made, not undone, recorded as unconfirmed, and the pass says
+	// there is still something to look at (this is where 4e6c353 wrote the old
+	// name back and stopped).
+	mu.Lock()
+	staleFor = 100
+	mu.Unlock()
+	first := renamerFor(c, dir)
+	first.ReadBackTries, first.ReadBackWait = 3, time.Millisecond
+	if pending := renamePass(context.Background(), first, ts); pending != 1 {
+		t.Fatalf("an unconfirmed rename must be looked at again: pending %d", pending)
 	}
 	mu.Lock()
 	got, sw, hv := append([]string(nil), puts...), names[swMAC], names[hvMAC]
+	staleLeft = 0 // by the next pass the controller has caught up
 	mu.Unlock()
-	if hv != "pve1" || sw != "My switch" || len(got) != 1 {
-		t.Fatalf("the hypervisor device must be renamed and nothing else: hv %q, switch %q, writes %v", hv, sw, got)
+	if hv != "pve1" || sw != "My switch" || !reflect.DeepEqual(got, []string{hvMAC + "=pve1"}) {
+		t.Fatalf("one write of the wanted name, nothing undone, nothing else touched: hv %q, switch %q, writes %v", hv, sw, got)
+	}
+	if b, _ := os.ReadFile(state); strings.Contains(string(b), hvMAC) {
+		t.Fatalf("the wrong owner decision must be gone from the file: %s", b)
+	}
+	if a, _ := os.ReadFile(filepath.Join(dir, "controller-audit.jsonl")); !strings.Contains(string(a), `"action":"unconfirmed"`) || strings.Contains(string(a), "reverted") {
+		t.Fatalf("audit after the first pass: %s", a)
+	}
+	// The next pass of the same run finds the name in place and settles it.
+	if pending := renamePass(context.Background(), first, ts); pending != 0 {
+		t.Fatalf("pending %d", pending)
 	}
 	b, _ := os.ReadFile(state)
 	var done map[string]string
 	json.Unmarshal(b, &done)
-	if done[hvMAC] != "renamed" || done[swMAC] != "owner" {
+	if done[hvMAC] != "already" || done[swMAC] != "owner" {
 		t.Fatalf("state file: %s", b)
 	}
-	audit, _ := os.ReadFile(filepath.Join(dir, "controller-audit.jsonl"))
-	if !strings.Contains(string(audit), `"action":"renamed"`) || !strings.Contains(string(audit), `"role":"hypervisor-1"`) {
-		t.Fatalf("audit: %s", audit)
+	if strings.Count(func() string { b, _ := os.ReadFile(filepath.Join(dir, "controller-audit.jsonl")); return string(b) }(), "\n") != 1 {
+		t.Fatal("exactly one audit row: the unconfirmed write")
 	}
+
+	// A controller that answers at once (or within the read-back): one row, renamed.
+	dir2 := t.TempDir()
+	os.WriteFile(filepath.Join(dir2, "controller-rename.json"), []byte(`{"`+hvMAC+`":"owner"}`), 0o600)
+	mu.Lock()
+	names[hvMAC], puts, staleFor, staleLeft = "USW-48-G2", nil, 2, 0
+	mu.Unlock()
+	quick := renamerFor(c, dir2)
+	quick.ReadBackTries, quick.ReadBackWait = 5, time.Millisecond
+	if pending := renamePass(context.Background(), quick, ts[len(ts)-1:]); pending != 0 {
+		t.Fatalf("pending %d", pending)
+	}
+	if a, _ := os.ReadFile(filepath.Join(dir2, "controller-audit.jsonl")); !strings.Contains(string(a), `"action":"renamed"`) || !strings.Contains(string(a), `"role":"hypervisor-1"`) || strings.Count(string(a), "\n") != 1 {
+		t.Fatalf("audit: %s", a)
+	}
+	mu.Lock()
+	staleFor = 0
+	mu.Unlock()
 	// the next start, and a second pass in the same run: nothing more is written
 	r := renamerFor(c, dir)
 	renamePass(context.Background(), r, ts)

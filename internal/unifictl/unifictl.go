@@ -270,8 +270,13 @@ const (
 	AlreadyNow Result = "already-set"
 	NoHostname Result = "no-hostname-yet"
 	NotListed  Result = "not-listed-yet"
-	Reverted   Result = "reverted-after-mismatch"
-	DryRun     Result = "dry-run"
+	// Unconfirmed: the name was written and the controller did not show it
+	// within the read-back; nothing was undone, and the next pass looks again.
+	Unconfirmed Result = "written-not-confirmed-yet"
+	// GaveUp: MaxWrites writes in this run were never confirmed; no more are
+	// made until the next start.
+	GaveUp Result = "gave-up-for-this-run"
+	DryRun Result = "dry-run"
 )
 
 // Renamer applies the rule. Audit receives one JSON object per decision.
@@ -283,6 +288,13 @@ type Renamer struct {
 	mu   sync.Mutex
 	done map[string]string
 	Save func(map[string]string) // persists done (nil = memory only)
+	// ReadBackTries reads, ReadBackWait apart, are made for the new name after
+	// a write before it counts as unconfirmed. Zero values: 7 reads 5 s apart,
+	// so up to 30 s. MaxWrites bounds the writes per device and run (zero: 3).
+	ReadBackTries int
+	ReadBackWait  time.Duration
+	MaxWrites     int
+	writes        map[string]int
 	// rechecked: MACs whose "owner" decision was looked at again in this run.
 	rechecked map[string]bool
 }
@@ -340,10 +352,31 @@ func (r *Renamer) audit(m map[string]any) {
 }
 
 // Check renames one persona device when, and only when, the controller still
-// shows its default model name. apply=false only reports what it would do.
+// shows a default model name. apply=false only reports what it would do.
+//
+// What is remembered for a device, and how it changes (the persisted decision
+// in brackets; none = looked at again at every pass):
+//
+//	[none]    name is a default, the write is confirmed      -> [renamed]
+//	[none]    name is a default, the write is not confirmed  -> [none], Unconfirmed
+//	[none]    name is the wanted one                         -> [already]
+//	[none]    name is anything else                          -> [owner]
+//	[owner]   with Target.Recheck, once per run:
+//	          name is a default                              -> [none], then as above
+//	          name is anything else                          -> [owner], kept
+//	[renamed], [already], and [owner] without a recheck      -> nothing is read
+//
+// A write is never undone here. A read-back that still shows the old default
+// says the controller has not caught up (its device list lags a write: seen
+// on 11.1.61), not that the write failed; writing the old name back then
+// undid a rename that had worked (home, 2026-12-10 and 2026-12-11). A
+// read-back that shows a third name is somebody's own, and is left alone.
 func (r *Renamer) Check(ctx context.Context, t Target, apply bool) (Result, error) {
 	if r.Decided(t.MAC) && !r.again(t) {
 		return AlreadyNow, nil
+	}
+	if r.gaveUp(t.MAC) {
+		return GaveUp, nil
 	}
 	d, err := r.C.Get(ctx, t.MAC)
 	if errors.Is(err, ErrNotListed) {
@@ -360,32 +393,119 @@ func (r *Renamer) Check(ctx context.Context, t Target, apply bool) (Result, erro
 	isDefault := cur == "" || t.isDefault(cur)
 	switch {
 	case !isDefault && cur == want:
+		// also how a write that was not confirmed at once is confirmed later
 		r.mark(t.MAC, "already")
 		return AlreadyNow, nil
 	case !isDefault:
 		r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "keep", "reason": "the name was set by someone else", "name": cur})
 		r.mark(t.MAC, "owner")
 		return OwnerNamed, nil
-	case !ValidName(want) || t.isDefault(want):
+	}
+	// The name is a default. An earlier "owner" decision about it was wrong
+	// and is withdrawn, so that whatever happens next is looked at again.
+	r.unmark(t.MAC)
+	if !ValidName(want) || t.isDefault(want) {
 		return NoHostname, nil
 	}
 	if !apply {
 		r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "dry-run", "from": cur, "to": want})
 		return DryRun, nil
 	}
+	if n := r.attempt(t.MAC); n > r.maxWrites() {
+		r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "gave-up", "reason": "the controller did not show the new name after repeated writes; tried again at the next start", "writes": n - 1})
+		return GaveUp, nil
+	}
 	if err := r.C.SetName(ctx, d.ID, want); err != nil {
 		r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "write-failed", "error": err.Error()})
 		return "", err
 	}
-	back, err := r.C.Get(ctx, t.MAC)
-	if err == nil && strings.TrimSpace(back.Name) == want {
+	switch seen, ok := r.readBack(ctx, t.MAC, want, cur); {
+	case ok:
 		r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "renamed", "from": cur, "to": want, "verified": true})
 		r.mark(t.MAC, "renamed")
 		return Renamed, nil
+	case seen != "" && seen != cur:
+		r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "keep", "reason": "another name appeared after the write; it is left alone", "name": seen})
+		r.mark(t.MAC, "owner")
+		return OwnerNamed, nil
+	default:
+		r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "unconfirmed", "from": cur, "to": want, "reason": "the controller did not show the new name yet; nothing was undone; looked at again at the next pass"})
+		return Unconfirmed, nil
 	}
-	rb := r.C.SetName(ctx, d.ID, cur)
-	r.audit(map[string]any{"role": t.Role, "mac": t.MAC, "action": "reverted", "from": cur, "attempted": want, "revert_error": fmt.Sprint(rb)})
-	return Reverted, errors.New("controller did not show the new name after the write; the previous name was restored")
+}
+
+// readBack asks the controller for the device's name until it is want, or a
+// name that is neither want nor old (somebody else's), or the tries are used
+// up. It returns the last name read and whether it was want.
+func (r *Renamer) readBack(ctx context.Context, mac, want, old string) (string, bool) {
+	tries, wait := r.ReadBackTries, r.ReadBackWait
+	if tries <= 0 {
+		tries = 7
+	}
+	if wait <= 0 {
+		wait = 5 * time.Second
+	}
+	last := ""
+	for i := 0; i < tries; i++ {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return last, false
+			case <-time.After(wait):
+			}
+		}
+		back, err := r.C.Get(ctx, mac)
+		if err != nil {
+			continue
+		}
+		last = strings.TrimSpace(back.Name)
+		if last == want {
+			return last, true
+		}
+		if last != old {
+			return last, false
+		}
+	}
+	return last, false
+}
+
+func (r *Renamer) unmark(mac string) {
+	mac = strings.ToLower(mac)
+	r.mu.Lock()
+	_, had := r.done[mac]
+	delete(r.done, mac)
+	cp := map[string]string{}
+	for k, v := range r.done {
+		cp[k] = v
+	}
+	r.mu.Unlock()
+	if had && r.Save != nil {
+		r.Save(cp)
+	}
+}
+
+func (r *Renamer) maxWrites() int {
+	if r.MaxWrites > 0 {
+		return r.MaxWrites
+	}
+	return 3
+}
+
+// attempt counts the writes tried for a device in this run.
+func (r *Renamer) attempt(mac string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.writes == nil {
+		r.writes = map[string]int{}
+	}
+	r.writes[strings.ToLower(mac)]++
+	return r.writes[strings.ToLower(mac)]
+}
+
+func (r *Renamer) gaveUp(mac string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.writes[strings.ToLower(mac)] > r.maxWrites()
 }
 
 // WLANIDs reads the site's Wi-Fi network ids (GET .../rest/wlanconf, read-only):
