@@ -898,3 +898,24 @@ func TestStreamConnectionAttemptsAreCapped(t *testing.T) {
 		t.Errorf("an attempt an hour after the first must not wait (%s)", w)
 	}
 }
+
+// At its end a stream's counts are logged: numbers and event types only.
+func TestStreamCountsAreLoggedAtTheEnd(t *testing.T) {
+	f := centraltest.New(t, "new")
+	r := started(t, f)
+	emit(f, apS, "stats.device", centraltest.APStat(time.Now(), centraltest.APSerial).Float(5, 21).Float(6, 22))
+	until(t, r, "the event", func(s model.APSnapshot) bool { v, _ := s.CPUPct.Get(); return v == 21 })
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	r.Close(context.Background())
+	log.SetOutput(os.Stderr)
+	out := buf.String()
+	if !strings.Contains(out, "central: stream ap-events: connected now: false; connections made: 1; events: 1 (") || !strings.Contains(out, "stats.device x1") || !strings.Contains(out, "central: stream clients-events:") {
+		t.Errorf("log at the end:\n%s", out)
+	}
+	for _, never := range []string{centraltest.APSerial, "SYNTH-", "02:00:00"} {
+		if strings.Contains(out, never) {
+			t.Errorf("%q in the log:\n%s", never, out)
+		}
+	}
+}

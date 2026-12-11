@@ -1,6 +1,6 @@
 # Aruba Central streaming: research, design and what is built
 
-**Status: the access point streams have been listened to once on Central (2026-12-11, below); the service has not yet run with streaming on. Built for the access point reader and the switch reader from HPE's public documentation (read on 2026-12-11) and tested against a synthetic stream; apart from what the listening run showed, everything here is unverified. It is off unless `settings.stream: "true"` is set.** Sources are entries 77 to 79 of [SOURCES.md](SOURCES.md). The REST side is [docs/37](37-aruba-central.md).
+**Status: on Central (2026-12-11, below) the access point streams have been listened to once and the service has run once for 60 minutes with streaming on, on an access point with no client. Seen: the connection, statistics events, CPU, memory and airtime reaching UniFi between REST reads. Not seen: any state event, any client event for the access point, a reconnect, a token renewal, a refusal, anything about switches. Off by default. Built for the access point reader and the switch reader from HPE's public documentation (read on 2026-12-11) and tested against a synthetic stream; apart from what the listening run showed, everything here is unverified. It is off unless `settings.stream: "true"` is set.** Sources are entries 77 to 79 of [SOURCES.md](SOURCES.md). The REST side is [docs/37](37-aruba-central.md).
 
 Why: the maintainer's direction of 2026-12-11 (`agent-inbox/open/2026-12-11-maintainer-central-streaming.md`): Central's streaming API is to be the primary source of telemetry, not REST polling. The REST runs showed why (docs/11): Central refuses a path that is read at short intervals, so REST can be read only about every 30 minutes, and its client list has no counters, rates or signal.
 
@@ -110,6 +110,17 @@ None is added. The project has three direct dependencies and this work does not 
 - **Cadence:** `stats.device` (CPU, memory) for the AP every 61 seconds; `stats.radio` for each of its three radios together about every 5 minutes, with noise floor, the three airtime figures and both byte counters present every time.
 - **No state event of any kind arrived in 15 minutes, for any device of the account**, although five state types were asked for. The likely reading, not shown by this run, is that a state event is sent only when something changes. It means the stream alone gives no channel, width, power, network, BSSID or port: the REST read at start is what supplies them, as designed, and a stream-only reader would not work.
 - **Not observed:** any state event; any client event for the AP (it had no client), so the client fields, a client's serial matching, counters and roaming; Central's close at token expiry; a refusal.
+
+## Observed on Central (2026-12-11, the service for 60 minutes with `stream: "true"`, docs/11)
+
+`run` in lab mode on an isolated controller, the same AP-635 (no client), persona U6-Enterprise with a virtual MAC, defaults otherwise:
+
+- **REST stayed at the REST-only figure:** 9 requests in the hour (the access point's paths read twice, 30 minutes apart), no refusal. The two stream connections were made once at start and never dropped in 60 minutes.
+- **The stream reached UniFi between REST reads:** memory and CPU on the controller changed several times before the second REST read and again after it (memory changed seven times in the first 25 minutes of the capture); 5 GHz channel utilisation moved after about three minutes. With REST alone these change once per 30 minutes.
+- **What did not come from the stream:** uptime moved only at the REST read (the reader takes uptime from REST). Channel, width and power did not change during the run, so the stream's effect on them is not observed.
+- Adopted and connected for 58 minutes 49 seconds without a break; no failed poll; the data never went stale after start.
+- The service printed no event counts (only the probe did); it now logs each stream's counts when it stops.
+- **Not observed:** state events, client events for the access point, a reconnect, Central's close at token expiry (the run was shorter than the token), a refusal on a stream.
 
 ## What is not known, and only a permitted live run can say
 
