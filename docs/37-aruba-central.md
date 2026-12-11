@@ -1,6 +1,6 @@
 # HPE Aruba Networking Central: research and the connector design
 
-**Status: built from HPE's public developer documentation. Nothing here has been run against Aruba Central: no request has been sent to any Central account by this project.** Every statement about a response is a statement about HPE's published API reference (the OpenAPI definitions on its developer site, read on 2026-12-11), not about what a Central account returns. Sources are entries 59 to 66 of [SOURCES.md](SOURCES.md). Where a statement is this project's inference rather than HPE's text, it says "inference" or "assumption".
+**Status: built from HPE's public developer documentation. One read-only first contact has happened (2026-12-11, the lab tester, new Central): the token and the first GET were accepted and the reader could not parse the reply (see "First contact"). Nothing else has been run against Aruba Central, and no write has been sent.** Every statement about a response is a statement about HPE's published API reference (the OpenAPI definitions on its developer site, read on 2026-12-11), not about what a Central account returns. Sources are entries 59 to 66 of [SOURCES.md](SOURCES.md). Where a statement is this project's inference rather than HPE's text, it says "inference" or "assumption".
 
 Why: the maintainer asked for it on 2026-12-11 ("maybe we can build central integration too? plenty of sites and playground available for that"). Reads first; writes to one named access point were allowed by him the same day, inside the repository's write rules (see "Writes").
 
@@ -236,6 +236,10 @@ Least privilege: for reads, a credential whose user has a **read-only (view-only
 ## First contact: `probe-ap`
 
 `controller-sidecar probe-ap -config <file> -type central-ap -ack-read-only-access [-shapes]` reads the access point once through the connector, with no controller involved, and prints a summary that names nothing: the model and bands, the persona the pairing table gives, each radio's settings, counts of networks, BSSIDs and clients, and how many clients came with a signal, a rate or counters. With `-shapes` the reader repeats its documented reads with small pages and the command prints each reply's key names and value types (a string only as empty, a whole number, a number, a number with a unit, or text; a key that could be an identifier as `*`). That output is what corrects the fake. `probe-switch -type central-switch -shapes` does the same for a switch. The lab request is `agent-inbox/open/2026-12-11-aruba-central-read-run.md`.
+
+## First contact, 2026-12-11
+
+The lab tester ran `probe-ap` against new Central for one online and one offline access point (docs/11). The token request and `GET /network-monitoring/v1/aps/{serial}` were accepted (2xx for both; an offline AP is answered, not 404), and **the AP details reply did not decode**: HPE's reference (`getAccessPointDetailsV1`) types some of its fields as numbers or lists and Central sent something else. Which field is not known yet: the probe at that commit printed shapes only after a successful read. Since then the readers accept a number, a numeric string or null for every scalar, decode the nested parts of the AP details separately, name the key in a decode error, and the probe prints shapes regardless. The next run's shape output decides what is corrected in the reader and in the fake; until it is in, the table above for new Central is HPE's reference with one known error in it.
 
 ## What is unverified
 

@@ -1103,3 +1103,74 @@ func TestParsers(t *testing.T) {
 		t.Error("E")
 	}
 }
+
+// First contact (2026-12-11): Central's AP details did not decode into the
+// number fields HPE documents. A scalar's JSON type is never a reason to lose
+// a reply, a nested part in another shape costs that part and a warning, and
+// an error names the key and the two types, never a value.
+func TestScalarsOfAnotherJSONTypeDoNotLoseTheReply(t *testing.T) {
+	ctx := context.Background()
+	f := centraltest.New(t, "new")
+	f.AP["uptimeInMillis"] = "1702794777"
+	f.AP["apStats"] = map[string]any{"cpuUtilization": "25.5", "memoryUtilization": "n/a", "clientCount": "3"}
+	f.AP["model"] = 635 // a number where a string is documented
+	f.Radios[0]["clientCount"] = "1"
+	f.Radios[1]["clientCount"] = "many"
+	f.Clients[0]["snr"] = "31"
+	f.Clients[1]["snr"] = map[string]any{"value": 42}
+	s, err := apReader(t, f).Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	some(t, "uptime as a string", s.UptimeSec, int64(1702794))
+	some(t, "cpu as a string", s.CPUPct, 25.5)
+	if s.MemPct.Known() {
+		t.Error("an unreadable memory value must stay unavailable")
+	}
+	some(t, "client count as a string", radio(t, s, "2.4").NumClients, 1)
+	if radio(t, s, "5").NumClients.Known() {
+		t.Error("an unreadable client count must stay unavailable")
+	}
+	some(t, "snr as a string", apClient(t, s, centraltest.Client24).SNR, 31.0)
+	if apClient(t, s, centraltest.Client5).SNR.Known() {
+		t.Error("an SNR that is an object must stay unavailable")
+	}
+
+	// a nested part in another shape: that part is lost and said so
+	f = centraltest.New(t, "new")
+	f.AP["wlans"] = map[string]any{"count": 2}
+	f.AP["ports"] = "eth0"
+	s, err = apReader(t, f).Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warn := strings.Join(s.Warnings, " | ")
+	if len(s.Radios) != 3 || len(s.Ports) != 0 || !strings.Contains(warn, "wlans are not in the shape") || !strings.Contains(warn, "ports are not in the shape") {
+		t.Errorf("radios %d ports %d warnings %s", len(s.Radios), len(s.Ports), warn)
+	}
+
+	// a list where an object is documented: the error says which key and which types
+	f = centraltest.New(t, "new")
+	f.Radios = nil
+	f.Fail = map[string]int{}
+	f.Switch["switchTrends"] = []any{1, 2}
+	_, err = swReader(t, f).Fetch(ctx)
+	if err == nil || !strings.Contains(err.Error(), `"switchTrends" is a JSON array where the documentation gives a struct`) {
+		t.Errorf("%v", err)
+	}
+	for _, classic := range []func(*centraltest.Fake){
+		func(f *centraltest.Fake) { f.ClassicAP["cpu_utilization"] = "56"; f.ClassicAP["uptime"] = "3600" },
+		func(f *centraltest.Fake) { f.ClassicAP["radios"].([]map[string]any)[0]["index"] = "0" },
+		func(f *centraltest.Fake) {
+			f.ClassicClients[1]["vlan"] = "20"
+			f.ClassicClients[1]["signal_db"] = "-52"
+		},
+	} {
+		f := centraltest.New(t, "classic")
+		classic(f)
+		s, err := apReader(t, f).Fetch(ctx)
+		if err != nil || len(s.Radios) != 3 || len(s.Clients) != 3 {
+			t.Errorf("classic: %v %d %d", err, len(s.Radios), len(s.Clients))
+		}
+	}
+}

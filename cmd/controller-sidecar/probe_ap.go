@@ -9,6 +9,7 @@ package main
 // real device or cloud for a new access point connector.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
@@ -68,8 +69,14 @@ func probeAPMain(args []string) error {
 }
 
 func probeAP(ctx context.Context, r connector.APReader, shapes bool, w io.Writer) error {
+	// the shapes are printed whatever the reader makes of the replies: a reply
+	// the reader cannot parse is the one whose shape is wanted
+	if shapes {
+		defer printShapes(ctx, r, w)
+	}
 	id, err := r.Identify(ctx)
 	if err != nil {
+		fmt.Fprintf(w, "identify failed: %v\n", err)
 		return fmt.Errorf("identify: %w", err)
 	}
 	fmt.Fprintf(w, "%s: model %s, bands %s\n", r.Vendor(), id.Model, strings.Join(id.Bands, " + "))
@@ -80,6 +87,7 @@ func probeAP(ctx context.Context, r connector.APReader, shapes bool, w io.Writer
 	}
 	snap, err := r.Fetch(ctx)
 	if err != nil {
+		fmt.Fprintf(w, "fetch failed: %v\n", err)
 		return fmt.Errorf("fetch: %w", err)
 	}
 	known := func(b bool) string { return map[bool]string{true: "read", false: "not read"}[b] }
@@ -142,9 +150,6 @@ func probeAP(ctx context.Context, r connector.APReader, shapes bool, w io.Writer
 		fmt.Fprintf(w, "warning: %s\n", warn)
 	}
 	fmt.Fprintf(w, "('?' = not reported; unavailable is not zero. Nothing was written.)\n")
-	if shapes {
-		printShapes(ctx, r, w)
-	}
 	return nil
 }
 
@@ -166,7 +171,7 @@ func printShapes(ctx context.Context, r any, w io.Writer) {
 		}
 		var v any
 		if err := json.Unmarshal(rep.JSON, &v); err != nil {
-			fmt.Fprintf(w, "    the reply (%d bytes) is not JSON\n", len(rep.JSON))
+			fmt.Fprintf(w, "    the reply (%d bytes) is not JSON; it begins with %s\n", len(rep.JSON), firstBytesClass(rep.JSON))
 			continue
 		}
 		for _, l := range typedShapeLines(v) {
@@ -212,6 +217,26 @@ func typedShapeLines(v any) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// firstBytesClass says what kind of characters a body that is not JSON begins
+// with, and never the characters: enough to tell an HTML page, a JSON-looking
+// body that is cut off, text, or binary apart.
+func firstBytesClass(b []byte) string {
+	b = bytes.TrimLeft(b, " \t\r\n")
+	switch {
+	case len(b) == 0:
+		return "nothing (an empty body)"
+	case b[0] == '<':
+		return "'<' (markup: an HTML or XML page)"
+	case b[0] == '{' || b[0] == '[':
+		return "a JSON bracket (JSON that is cut off or malformed)"
+	case b[0] >= '0' && b[0] <= '9', b[0] >= 'a' && b[0] <= 'z', b[0] >= 'A' && b[0] <= 'Z', b[0] == '"':
+		return "a letter, digit or quote (plain text)"
+	case b[0] < 0x20 || b[0] > 0x7e:
+		return "a non-printing byte (binary or compressed)"
+	}
+	return "punctuation"
 }
 
 // shapeKey is a key that is a field name; a key that could be an identifier
