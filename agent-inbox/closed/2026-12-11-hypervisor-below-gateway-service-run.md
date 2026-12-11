@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: The service's hypervisor persona below a synthetic gateway's port, isolated controller, no real device (issue #5)
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-hypervisor-gateway-port-probe
 refs: docs/36-hypervisor-topology.md
@@ -74,3 +74,5 @@ Record at every read: the edge between the gateway and `pve-gw` (both port numbe
 Each read as PASS, FAIL or not observed against the table, with the values seen and no identifiers other than the synthetic ones. Then stop both programs, forget every device and synthetic client, and read back that none is left.
 
 This run cannot show how a real gateway behaves, and it is not a step towards any production site: the variant is not to be set up on the maintainer's second site except on his word.
+
+**Closed 2026-12-11:** run on `next` at `e17c542`; the result is in `docs/11-evidence-log.md` (2026-12-11, the service's hypervisor persona below a synthetic gateway's port).

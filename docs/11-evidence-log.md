@@ -2382,3 +2382,33 @@ Done in the commit after `7a2cd2b`:
 | `10GbE` unrecognised | **Not changed**: 5 access point and 4 gateway profiles still send it. Its replacement was not measured (`10GE` is in the UI's list, untested against the server). One more step with `-exp-ap-media 10GE` on a persona that has it would settle it. |
 | Network needs a same-named controller network | Documented in README, docs/30 and docs/37. Nothing to fix in the service. |
 
+### 2026-12-11: the service's hypervisor persona below a synthetic gateway's port (`upstream_mac`), isolated controller, runs S1 to S4 (`next` at `e17c542`): **PASS**; the gateway's port number, once given, stays
+
+Reported by the lab tester, 15:53Z to 17:08Z, from the request `agent-inbox/closed/2026-12-11-hypervisor-below-gateway-service-run.md`. Isolated controller (UniFi Network 11.1.61), reads through its API; **the topology page was not observed.** No real device: `topoprobe -hypervisor external -hypervisor-upstream gateway` supplied a synthetic gateway (and its own switch persona), `controller-sidecar lab` replayed a synthetic switch from fixtures and added the persona `pve-gw` (USL48B) from `upstream_mac`, `upstream_port: 3` and four `guest_macs`. Every MAC synthetic. Two runs: the first stopped itself 12 minutes into S3 when the tester's own other test took its usual device pair offline; the second, on a fresh adoption, repeated S1 and S2 with one read each and ran S3 and S4 to the end. Both agree where they overlap. All four devices connected at every read.
+
+The service's log in both runs, never `not attached`: `attached below port 3 of the upstream device with 3 of 4 listed address(es) seen behind the switch's uplink`, and from S3 on the same with `the host's own address is there and is declared as the persona's second interface`.
+
+| Run | Reads | Gateway to `pve-gw` edge | Verdict |
+|---|---|---|---|
+| S1, as set up | 4 (3.5, 5 and 15 min; once more in the rerun) | 0 to 48; the persona's uplink names the gateway, no remote port | **PASS** |
+| S2, the gateway hears the host's LLDP on port 3 | 3 | 0 to 48, unchanged; only the gateway's own neighbour table gained the row | **PASS** (no change expected) |
+| S3, `host_mac` added, same adoption | 5, to 15 min | **3 to 48**, from 67 s and 78 s after the restart; `uplink_remote_port` 3. The persona gained its second interface after 32 s and 44 s | **PASS** |
+| S4, the gateway stops hearing the host | 1, after six informs | Still 3 to 48; the second interface stays; the gateway's row is gone | No expectation; **the number is sticky**, as in earlier runs |
+
+At every read:
+
+- The three listed MACs that the switch has behind its uplink are clients of `pve-gw`, on its ports 1, 2 and 3.
+- The listed MAC the switch does not have appears nowhere.
+- The MAC that is behind the uplink but not listed is no client of anything: it was not taken.
+- The host's MAC was never a client record in either run, so S3 could not show one going.
+- The replayed switch's own clients stay on its ports 5 and 6; its own edge to the gateway has no port number on the gateway's end, which the note said to expect (the synthetic gateway does not list it).
+- `has_unknown_switch` true, as on that controller without the probe.
+
+Warnings: `Wired Client '<mac>' connected, but no port provided` in `server.log` at adoption, 3 times in the first run and 5 in the second, each client placed about 35 s later; the gateway's usual "UDAPI feature" warnings; no ERROR. One critical entry, `MULTIPLE_DEVICES_UNREACHABLE`, names no synthetic MAC and falls in the five minutes the tester's own pair was stopped.
+
+Deviations: the "2 minute" reads waited for six informs of every device and fell at 3.2 to 3.9 minutes; another fixture test of the tester's adopted and removed access point personas on the same controller during S3's last ten minutes, without touching these devices. Afterwards: no synthetic device or client left, read back.
+
+What this shows: the service's own payload for a hypervisor below another device's port is accepted and drawn as the probe's was in G1 and G2, the list is applied as written, and the port number on the gateway's end comes with `host_mac` plus the host's LLDP at the gateway.
+
+**Not shown:** a real gateway, which holds those clients on its own port; the page; the replayed switch stands for no switch that was read.
+
