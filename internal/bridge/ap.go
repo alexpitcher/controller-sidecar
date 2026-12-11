@@ -37,6 +37,13 @@ type AP struct {
 	// Peer, when set, lets the AP report its wired uplink (if_table and
 	// lldp_table) toward the switch persona once the switch side has seen it.
 	Peer *Peer
+	// ExpOwnIfTable is an EXPERIMENT for an isolated lab controller: with no
+	// Peer (no switch persona), report an if_table holding only the access
+	// point's own eth0 as the source observed it, under the MAC given. It asks
+	// one question: does the controller need an if_table row to show the wired
+	// link of an access point that stands alone. No lldp_table is sent: there
+	// is no switch to name.
+	ExpOwnIfTable string
 	// FollowAddress makes the persona report the address the source has for the
 	// access point instead of IP. Off: IP is reported whatever the source says
 	// (issue #3: the source's address raised an alarm on a production controller).
@@ -248,8 +255,11 @@ func (a *AP) Address() (ip string, fromSource bool) {
 // (the switch persona's chassis and "Port N"). Nothing is reported unless the switch
 // side has seen the AP on a port and Mist reports the AP's eth0 up.
 func (a *AP) uplinkTables(snap model.APSnapshot, stale bool) map[string]any {
-	if a.Peer == nil || stale {
+	if stale {
 		return nil
+	}
+	if a.Peer == nil {
+		return a.expOwnIfTable(snap)
 	}
 	port := a.Peer.Port()
 	if port <= 0 {
@@ -291,6 +301,31 @@ func (a *AP) uplinkTables(snap model.APSnapshot, stale bool) map[string]any {
 			"port_id": fmt.Sprintf("Port %d", port), "local_port_idx": 1, "local_port_name": "eth0", "is_wired": true,
 		}},
 	}
+}
+
+// expOwnIfTable is the ExpOwnIfTable experiment: the access point's own eth0,
+// only what the source observed, and only while it reports the port up.
+func (a *AP) expOwnIfTable(snap model.APSnapshot) map[string]any {
+	if a.ExpOwnIfTable == "" {
+		return nil
+	}
+	for _, p := range snap.Ports {
+		if p.Name != "eth0" {
+			continue
+		}
+		if up, ok := p.Up.Get(); !ok || !up {
+			return nil
+		}
+		row := map[string]any{"name": "eth0", "mac": a.ExpOwnIfTable, "ip": a.address(), "up": true, "num_port": 1}
+		if v, ok := p.SpeedMbps.Get(); ok {
+			row["speed"], row["max_speed"] = v, v
+		}
+		if v, ok := p.FullDuplex.Get(); ok {
+			row["full_duplex"] = v
+		}
+		return map[string]any{"if_table": []map[string]any{row}}
+	}
+	return nil
 }
 
 const (
