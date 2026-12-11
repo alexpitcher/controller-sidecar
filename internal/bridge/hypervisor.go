@@ -160,6 +160,21 @@ func learned(entries []model.MACEntry) []map[string]any {
 	return out
 }
 
+// mbps reads a rendered row's speed. The render layer gives it as the model
+// holds it (int64); a row built elsewhere may hold an int, and one that went
+// through JSON a float64. Nothing else is a speed.
+func mbps(v any) (int, bool) {
+	switch sp := v.(type) {
+	case int64:
+		return int(sp), sp > 0
+	case int:
+		return sp, sp > 0
+	case float64:
+		return int(sp), sp > 0 && sp == float64(int(sp))
+	}
+	return 0, false
+}
+
 func rowOf(rows []map[string]any, idx int) map[string]any {
 	for _, r := range rows {
 		if i, _ := r["port_idx"].(int); i == idx {
@@ -238,7 +253,7 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 				seen = true
 				if u {
 					linked++
-					if sp, ok := r["speed"].(int); ok && sp > 0 {
+					if sp, ok := mbps(r["speed"]); ok {
 						speedOf[e.Idx] = sp
 					}
 				}
@@ -346,7 +361,9 @@ func (d *Downlink) take(rows []map[string]any, snap model.SwitchSnapshot, pm *re
 	st.port, _ = row["port_idx"].(int)
 	st.clients, st.duplex = clients, row["full_duplex"]
 	if st.speed == nil {
-		st.speed = row["speed"]
+		if sp, ok := mbps(row["speed"]); ok {
+			st.speed = sp
+		}
 	}
 	status = fmt.Sprintf("attached to switch persona port %d with %d address(es) below", st.port, len(clients)) + aggNote
 	if d.HostMAC != "" {
