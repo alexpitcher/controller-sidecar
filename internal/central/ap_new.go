@@ -402,9 +402,8 @@ func pct(t text) model.Optional[int] {
 
 // speedMbps reads a port speed as new Central writes it. HPE's reference
 // gives "10 Mbps", "100 Mbps", "1 Gbps", "2.5 Gbps", "5 Gbps"; Central sends a
-// bare whole number (observed 2026-12-11, docs/11), which is read as Mb/s:
-// the reference's own text says the speed "is measured in Mbps". That reading
-// of the bare number is an inference; the value itself was not seen.
+// bare whole number, in Mb/s (observed 2026-12-11, docs/11: 2500 on a link
+// the lab records as 2.5G).
 func speedMbps(s string) (int, bool) {
 	v, ok := text(s).num()
 	if !ok || v <= 0 {
