@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (on `next`, after 0.3.0-rc.1)
+
+- `aruba-aos8`: an access point that the controller lists in its database but not as active (joining, upgrading, down or unlicensed) is read from the database row and reported as not connected with no radios, instead of the start being refused. From the first real row seen: an AP-305 joining a virtual Mobility Controller 8.13.3.2 (docs/11, issue #12).
+
 ## 0.3.0-rc.1
 
 A release candidate from the `next` branch, published under its own tag only: `:latest` and `main` stay on 0.2.1. It gathers everything since 0.2.1 (the three 0.3.0 alphas below) and what was added and corrected since 0.3.0-alpha.3. The changed default for new installs (a Mist access point or Aruba CX switch persona presents its device's own MAC; D-131) is still the maintainer's to confirm before a stable 0.3.0.
