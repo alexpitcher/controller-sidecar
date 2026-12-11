@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: Hypervisor persona from the service itself on the lab pair, read-only, isolated controller (issue #5)
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 refs: docs/36-hypervisor-topology.md
 ---
@@ -67,3 +67,5 @@ The controller is not the isolated one; any write in an audit log or any PATCH t
 Each read of each step as PASS, FAIL or not observed against the table, with counts and port numbers only: no real MACs, names or addresses. "Unknown" rows have no PASS or FAIL: report what was seen. Leave the controller without `lab-hv` and the config without the block, and read that back.
 
 This note is closed by the development agent once the result is recorded in `docs/11-evidence-log.md`.
+
+**Closed 2026-12-11, not run:** the lab pair has no access port with two or more MACs behind it and nobody could cable one. Replaced by `2026-12-11-hypervisor-persona-eve-ng-run.md`, the same run on a virtual switch.
