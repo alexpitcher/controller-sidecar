@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/central"
 	"github.com/alexpitcher/controller-sidecar/internal/central/centraltest"
@@ -117,5 +118,71 @@ func TestProbeAPPrintsShapesWhenTheReaderCannotParse(t *testing.T) {
 	}
 	if firstBytesClass([]byte("  <html>")) != "'<' (markup: an HTML or XML page)" || firstBytesClass(nil) != "nothing (an empty body)" {
 		t.Error("firstBytesClass")
+	}
+}
+
+// settings.stream turns the Central reader's streaming on (new Central only);
+// the service then reads the reader often and the reader reads Central at the
+// poll interval. Built from documentation: the fake stream is not Central.
+func TestCentralStreamSetting(t *testing.T) {
+	ctx := context.Background()
+	f := centraltest.New(t, "new")
+	s := centralSettings(t, f, centraltest.APSerial)
+	r, err := connector.NewAP(ctx, central.VendorAP, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := streamInterval(central.VendorAP, r, 30*time.Minute); got != 30*time.Minute {
+		t.Errorf("without settings.stream the service reads every %s", got)
+	}
+	s["stream"] = "true"
+	r, err = connector.NewAP(ctx, central.VendorAP, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close(ctx)
+	if got := streamInterval(central.VendorAP, r, 30*time.Minute); got != streamRead {
+		t.Errorf("a streaming reader is read every %s, want %s", got, streamRead)
+	}
+	if cr := r.(*central.APReader); cr.RESTEvery != 30*time.Minute {
+		t.Errorf("the reader reads REST every %s, want the poll interval", cr.RESTEvery)
+	}
+	var out bytes.Buffer
+	if err := probeStream(ctx, r, 300*time.Millisecond, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "stream ap-events: connected now: true") || !strings.Contains(out.String(), "stream clients-events: connected now: true") {
+		t.Errorf("probe-ap -stream printed:\n%s", out.String())
+	}
+	for _, q := range f.Requests() {
+		if strings.Contains(q.Path, "/aps") || strings.Contains(q.Path, "/clients") && !strings.HasSuffix(q.Path, "-events") {
+			t.Errorf("probe-ap -stream read %s", q.Path)
+		}
+	}
+	s["stream"] = "yes"
+	if _, err := connector.NewAP(ctx, central.VendorAP, s); err == nil {
+		t.Error(`settings.stream: "yes" was accepted`)
+	}
+	c := centraltest.New(t, "classic")
+	cs := centralSettings(t, c, centraltest.APSerial)
+	cs["stream"] = "true"
+	if _, err := connector.NewAP(ctx, central.VendorAP, cs); err == nil {
+		t.Error("streaming was accepted for Classic Central")
+	}
+}
+
+// The streaming subscriber id is made once and kept in the state directory.
+func TestCentralSubscriberIDIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", "central-subscriber-id")
+	a, err := centralSubscriberID(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := centralSubscriberID(path)
+	if err != nil || a != b || len(a) != 36 {
+		t.Errorf("subscriber id %q then %q (%v)", a, b, err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the id file: %v", err)
 	}
 }

@@ -13,6 +13,7 @@ package connector
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 )
@@ -66,6 +67,13 @@ type RawReply struct {
 	Name string // what was asked, in words; never an identifier
 	JSON []byte // the reply as received; nil when Err is set
 	Err  error
+}
+
+// StreamProber is optionally implemented by a reader whose vendor pushes
+// events: it listens for d and describes what arrived (counts, intervals,
+// which fields were present), never a value.
+type StreamProber interface {
+	ProbeStream(ctx context.Context, d time.Duration) []string
 }
 
 // ShapeProber is optionally implemented by a reader: it repeats its

@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -86,6 +87,30 @@ func pollIntervalFor(typ string, configured int, fallback time.Duration) time.Du
 	return d
 }
 
+// streamRead is how often the service takes the picture a streaming reader
+// keeps in memory. It costs no request: the reader's REST reads follow the
+// poll interval (pollFloor), and events arrive on their own.
+const streamRead = 30 * time.Second
+
+// streamingReader is a reader whose telemetry arrives as events.
+type streamingReader interface {
+	Streaming() bool
+	SetRESTEvery(time.Duration)
+}
+
+// streamInterval is the service's read interval for r: rest (the vendor
+// poll interval) unless r streams, in which case r reads the vendor every
+// rest and the service reads r every streamRead.
+func streamInterval(typ string, r any, rest time.Duration) time.Duration {
+	s, ok := r.(streamingReader)
+	if !ok || !s.Streaming() {
+		return rest
+	}
+	s.SetRESTEvery(rest)
+	log.Printf("%s: telemetry comes from the vendor's event stream; the poll above is the REST read that reconciles it, and the service reads the stream's picture every %s", typ, streamRead)
+	return streamRead
+}
+
 // centralClients holds one client per Central account of this process, so the
 // access point and the switch of one account share its request budget and,
 // for Classic Central, its token.
@@ -122,6 +147,16 @@ func centralOptions(s connector.Settings) (central.Options, error) {
 	if o.HoldFile == "" && sessionLedgerDir != "" {
 		o.HoldFile = filepath.Join(sessionLedgerDir, "central-hold.json")
 	}
+	// streaming connections need an id of their own, the same across restarts
+	// (docs/39): kept in the state directory
+	o.SubscriberID = strings.TrimSpace(s["subscriber_id"])
+	if o.SubscriberID == "" && sessionLedgerDir != "" {
+		id, err := centralSubscriberID(filepath.Join(sessionLedgerDir, "central-subscriber-id"))
+		if err != nil {
+			return none, err
+		}
+		o.SubscriberID = id
+	}
 	for key, dst := range map[string]*int{"daily_budget": &o.DailyBudget, "daily_reserve": &o.DailyReserve, "hourly_budget": &o.HourlyBudget} {
 		if v := strings.TrimSpace(s[key]); v != "" {
 			n, err := strconv.Atoi(v)
@@ -145,6 +180,24 @@ func centralOptions(s connector.Settings) (central.Options, error) {
 		o.RefreshToken = strings.TrimSpace(rt)
 	}
 	return o, nil
+}
+
+// centralSubscriberID reads the service's streaming subscriber id from path,
+// making it on first use. It is not a secret, but it is this install's own.
+func centralSubscriberID(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		if id := strings.TrimSpace(string(b)); id != "" {
+			return id, nil // NewClient refuses one that is not a UUID
+		}
+	}
+	id := central.NewSubscriberID()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", fmt.Errorf("central: cannot keep the streaming subscriber id: %w", err)
+	}
+	if err := os.WriteFile(path, []byte(id+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("central: cannot keep the streaming subscriber id: %w", err)
+	}
+	return id, nil
 }
 
 // centralClient is the process's one read-only client of an account.
@@ -184,7 +237,20 @@ func newCentralAPReader(_ context.Context, s connector.Settings) (connector.APRe
 	if err != nil {
 		return nil, err
 	}
-	return &central.APReader{Client: c, Serial: serial, Names: s["include_names"] == "true"}, nil
+	r := &central.APReader{Client: c, Serial: serial, Names: s["include_names"] == "true"}
+	switch v := strings.TrimSpace(s["stream"]); v {
+	case "", "false":
+	case "true":
+		// Central's streaming API as the source of telemetry (docs/39): new
+		// Central only, and off unless asked for until it has run on Central
+		if c.API() != central.APINew {
+			return nil, errors.New("settings.stream: streaming is built for new Central only (api: new)")
+		}
+		r.Stream = true
+	default:
+		return nil, errors.New(`settings.stream must be "true" or "false"`)
+	}
+	return r, nil
 }
 
 // centralTestSSIDPrefix is the only kind of Wi-Fi network a Central writer can

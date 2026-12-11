@@ -322,7 +322,12 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		if o.pollInterval > 0 {
 			interval = o.pollInterval
 		}
+		// freshness is judged against the vendor read interval: a streaming
+		// reader whose stream is down shows its last REST read, honestly aged
 		h.maxAge = effectiveMaxAge(o.MaxAge, interval)
+		if o.pollInterval <= 0 {
+			interval = streamInterval(o.LiveAP, p.reader, interval)
+		}
 		name := p.reader.Vendor()
 		poll := &poller.Poller[model.APSnapshot]{
 			Name: name, Interval: interval, Jitter: 0.1,
