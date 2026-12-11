@@ -190,7 +190,7 @@ func TestNewCentralSnapshotIsWhatCentralReported(t *testing.T) {
 	if len(s.Warnings) != 0 {
 		t.Errorf("warnings %v", s.Warnings)
 	}
-	// four GETs for the poll (details, radios, BSSIDs, clients), one for Identify, one token
+	// four GETs for the first poll (details, radios, BSSIDs, clients; later polls reuse the BSSIDs), one for Identify, one token
 	if n := len(f.Requests()); n != 6 {
 		t.Errorf("%d requests", n)
 	}
@@ -1272,12 +1272,154 @@ func TestTokenAndBudgetLogLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := logs.String()
-	for _, want := range []string{"central: access token obtained (valid for 1h59m59s)", "central: access token renewed (valid for 1h59m59s)", "request(s) in the last hour of this connector's hourly budget of 1200"} {
+	for _, want := range []string{"central: access token obtained (valid for 1h59m59s)", "central: access token renewed (valid for 1h59m59s)", "request(s) in the last hour of this connector's hourly budget of 20"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("log lacks %q:\n%s", want, got)
 		}
 	}
 	if strings.Contains(got, "SYNTH") || strings.Contains(got, centraltest.APSerial) {
 		t.Errorf("the log names something:\n%s", got)
+	}
+}
+
+// After a refusal nothing is sent until the time Central named has passed:
+// not by this reader, not by another reader of the same client, not a token
+// request, and not by a new process on the same hold file. The poller is given
+// the time to wait, and the log says once why and until when (first service
+// run, docs/11: the service asked again after 57 s when Central had said 30
+// minutes).
+func TestNothingIsSentUntilRetryAfterHasPassed(t *testing.T) {
+	var logs bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(old)
+	for _, api := range both {
+		logs.Reset()
+		f := centraltest.New(t, api)
+		o := options(t, f)
+		o.HoldFile = filepath.Join(f.Dir, "central-hold.json")
+		now := time.Now()
+		o.Now = func() time.Time { return now }
+		c, err := NewClient(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &APReader{Client: c, Serial: centraltest.APSerial, Now: o.Now}
+		ctx := context.Background()
+		if _, err := r.Fetch(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.Fail["/aps/"] = 429
+		f.RetryAfter = "1800"
+		_, err = r.Fetch(ctx)
+		var rl *RateLimitedError
+		if !errors.As(err, &rl) || rl.RetryAfter != 30*time.Minute || rl.BackoffHint() != 30*time.Minute {
+			t.Fatalf("%s: %v", api, err)
+		}
+		delete(f.Fail, "/aps/")
+		sent := len(f.Requests())
+		for _, step := range []time.Duration{time.Minute, 2 * time.Minute, 26 * time.Minute} {
+			now = now.Add(step)
+			_, err = r.Fetch(ctx)
+			if !errors.As(err, &rl) || !rl.Held || rl.BackoffHint() <= 0 || rl.BackoffHint() > 30*time.Minute {
+				t.Fatalf("%s: during the hold: %v", api, err)
+			}
+			if _, err := (&SwitchReader{Client: c, Serial: centraltest.SwitchSerial}).Fetch(ctx); !errors.As(err, &rl) {
+				t.Errorf("%s: another reader of the client asked during the hold: %v", api, err)
+			}
+			f.ExpireTokens() // even a token that needs renewing is not asked for
+			// a restart: a new process on the same hold file does not ask either
+			forgetStores()
+			c2, err := NewClient(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := (&APReader{Client: c2, Serial: centraltest.APSerial, Now: o.Now}).Fetch(ctx); !errors.As(err, &rl) || !rl.Held {
+				t.Errorf("%s: a restarted service asked during the hold: %v", api, err)
+			}
+		}
+		if got := len(f.Requests()); got != sent {
+			t.Fatalf("%s: %d request(s) were sent during the hold", api, got-sent)
+		}
+		if !strings.Contains(logs.String(), "the reply's headers: ") || !strings.Contains(logs.String(), "Retry-After=1800") || strings.Contains(logs.String(), "SYNTH") {
+			t.Errorf("%s: the refusal's headers are not in the log, or a token is:\n%s", api, logs.String())
+		}
+		if n := strings.Count(logs.String(), "Central refused with HTTP 429. Nothing is sent"); n != 1 {
+			t.Errorf("%s: the refusal was logged %d times, want once:\n%s", api, n, logs.String())
+		}
+		if fi, err := os.Stat(o.HoldFile); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: hold file: %v", api, err)
+		}
+		now = now.Add(2 * time.Minute) // 31 minutes after the refusal
+		if _, err := r.Fetch(ctx); err != nil {
+			t.Fatalf("%s: after the hold: %v", api, err)
+		}
+	}
+}
+
+// Retry-After as a date; a 503 with Retry-After; and a refusal that names no
+// time: 15 minutes, doubling with each refusal in a row, and back to 15 after
+// a success.
+func TestHoldForms(t *testing.T) {
+	f := centraltest.New(t, "new")
+	o := options(t, f)
+	now := time.Now().Truncate(time.Second)
+	o.Now = func() time.Time { return now }
+	c, err := NewClient(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &APReader{Client: c, Serial: centraltest.APSerial, Now: o.Now}
+	ctx := context.Background()
+	hint := func() time.Duration {
+		t.Helper()
+		_, err := r.Fetch(ctx)
+		var rl *RateLimitedError
+		if !errors.As(err, &rl) || rl.Held {
+			t.Fatalf("want a fresh refusal, got %v", err)
+		}
+		return rl.BackoffHint()
+	}
+	if _, err := r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.Fail["/aps/"], f.RetryAfter = 503, now.Add(20*time.Minute).UTC().Format(http.TimeFormat)
+	if d := hint(); d != 20*time.Minute {
+		t.Errorf("503 with a date: %s", d)
+	}
+	f.RetryAfter = ""
+	now = now.Add(21 * time.Minute)
+	var se *StatusError // a 503 without Retry-After is an ordinary failure, not a hold
+	if _, err := r.Fetch(ctx); !errors.As(err, &se) || se.Code != 503 {
+		t.Errorf("%v", err)
+	}
+	f.Fail["/aps/"] = 429
+	for i, want := range []time.Duration{15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 4 * time.Hour, 4 * time.Hour} {
+		if d := hint(); d != want {
+			t.Errorf("refusal %d without Retry-After: %s, want %s", i+1, d, want)
+		}
+		now = now.Add(want + time.Second)
+	}
+	delete(f.Fail, "/aps/")
+	if _, err := r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.Fail["/aps/"] = 429
+	if d := hint(); d != 15*time.Minute {
+		t.Errorf("after a success the wait starts again at 15 minutes: %s", d)
+	}
+}
+
+func TestHeaderSummaryHidesWhatCouldIdentify(t *testing.T) {
+	h := http.Header{}
+	h.Set("Retry-After", "1800")
+	h.Set("X-RateLimit-Remaining", "0")
+	h.Set("Set-Cookie", "session=abc")
+	h.Set("X-Request-Id", "0d6666a3-23fa")
+	h.Set("X-Customer-Id", "12345")
+	h.Set("Content-Type", "application/json")
+	got := headerSummary(h)
+	if got != "Content-Type=application/json; Retry-After=1800; Set-Cookie; X-Customer-Id; X-Ratelimit-Remaining=0; X-Request-Id" {
+		t.Error(got)
 	}
 }

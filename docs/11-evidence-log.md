@@ -2188,3 +2188,15 @@ Relayed by the hypervisor session from the lab tester's final report of the EVE-
 
 Not covered: an access point; a physical switch; a controller that sees the real device as a client.
 
+
+### 2026-12-11: `central-ap` as a service on the isolated controller (build `53cd182`): adopted and connected 20 minutes, then **stopped on HTTP 429**; the service did not honour Retry-After
+
+Reported by the lab tester at 13:28Z; nobody in the developer session saw Central or the controller. Reads only towards Central (the tester checked that `run` cannot build Central writers); persona on a virtual MAC. Command: `run -config <file> -state-dir <dir> -ap-ip 192.0.2.50 -metrics-addr off -ack-isolated-controller -ack-read-only-access`, started 13:05:06Z, stopped by the tester 13:25:55Z.
+
+- **PASS:** token obtained; `AP persona chosen from the hardware (central-ap reports AP-635, bands [2.4 5 6]): U6-Enterprise`, model U6ENT; the persona's MAC is locally administered and not the AP's; adopted and `CONNECTED` within a minute, connected 19 min 57 s; informs stayed 200 throughout; clean stop in about 2 s; persona forgotten afterwards.
+- **PASS, controller against `probe-ap` at 13:07Z:** 5 GHz channel 120, 80 MHz, power 17; 6 GHz channel 69, 160 MHz, power 21; 2.4 GHz shown as not broadcasting; CPU 6, memory 72; clients 0.
+- **FAIL, cause not determined:** the controller's network table for the persona was empty (the probe: 1 network on 5 and 6 GHz), and its wired port showed no link or speed (the probe: up, 2500 Mb/s). Against the fake the same service path puts both in the inform (`TestCentralAccessPointIsReportedThroughItsPersona`: `vap_table` rows with the BSSIDs, `port_table` up at 2500), so either the lab snapshot differed from the fake in a way the probe's summary does not show, or the controller does not display them for this persona (no such network is configured on the isolated controller; an AP persona without a switch persona reports no uplink table). The inform the lab run sent was not captured.
+- **FAIL, a defect, fixed after this run:** at 13:21:25Z Central answered **HTTP 429 with `Retry-After` 30 minutes**; the service asked again after 57 s and after 1 min 51 s (each refused the same way) and had a fourth try scheduled. The 429 came after about 75 requests in 16 minutes (the one count line: 43 in the first ten minutes), far below the documented 10 a second and the connector's 1200 an hour. **Why Central refused is not known**, and the documented limit (10 a second, no other) is a **FAIL** as a description of this cluster. Second-hand from the lab, 13:31Z, from its own tools' records: none of its tools on the same API client was refused in that half hour, and it reads the same access point paths every 1800 s without refusal, so the limit appears to fall on paths read often, not on the client as a whole (the lab's inference).
+- **Not observed:** a token renewal (the long leg was cancelled), any client, the request count beyond the first line.
+
+No further request to Central with that client on that day (the tester's stop rule and the lab's).

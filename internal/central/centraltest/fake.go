@@ -96,6 +96,8 @@ type Fake struct {
 
 	// Fail maps a path fragment to an HTTP status the fake answers with.
 	Fail map[string]int
+	// RetryAfter is the Retry-After header of a reply from Fail (seconds or an HTTP date).
+	RetryAfter string
 	// RefuseClient makes the token endpoint refuse the client credentials.
 	RefuseClient bool
 	// TokenLife is the expires_in of issued tokens, seconds (7199 when zero).
@@ -365,6 +367,9 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 
 	for frag, code := range f.Fail {
 		if strings.Contains(r.URL.Path, frag) {
+			if f.RetryAfter != "" {
+				w.Header().Set("Retry-After", f.RetryAfter)
+			}
 			// a failing reply that quotes the request, as a real API might
 			writeJSON(w, code, map[string]any{"message": "failed", "echo": r.URL.String() + " " + r.Header.Get("Authorization")})
 			return

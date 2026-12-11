@@ -91,6 +91,12 @@ func runDoctor(ctx context.Context, cfgPath, metrics, stateDir string, out io.Wr
 		return fmt.Errorf("%d problem(s) found", fails)
 	}
 	ok("config is valid")
+	for _, d := range cfg.Sources.Other {
+		if d.Enabled && (d.Type == "central-ap" || d.Type == "central-switch") {
+			warn("the "+d.Type+" source reads Aruba Central with an API client whose rate limit is shared with every other tool that uses the same client, and Central's limit is lower than HPE documents: a refusal stops those tools too, for as long as Central says (docs/37)",
+				"give this service an API client of its own, and leave poll_seconds unset (every 30 minutes)")
+		}
+	}
 
 	// controller
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)

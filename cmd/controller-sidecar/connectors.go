@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/alexpitcher/controller-sidecar/internal/secret"
+	"log"
 	"net"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,6 +50,42 @@ func init() {
 	connector.RegisterAPWriters(central.VendorAP, newCentralAPWriters)
 }
 
+// pollFloor is, per connector type, the poll interval used when the device's
+// entry sets none, and the least one accepted. Aruba Central refused the first
+// service run, which read four paths of one access point every 60 seconds,
+// after about sixteen polls (docs/11); the lab reads the same paths every 30
+// minutes without refusal. Until the real limit is known: every 30 minutes,
+// and never more often than every five.
+var pollFloor = map[string]struct {
+	unset, least time.Duration
+	cost         string // what one poll sends
+}{
+	central.VendorAP:     {30 * time.Minute, 5 * time.Minute, "3 requests to Central (AP details, radios, clients), and a fourth (BSSIDs) once an hour"},
+	central.VendorSwitch: {30 * time.Minute, 5 * time.Minute, "3 requests to Central (switch details, interfaces, PoE)"},
+}
+
+// pollIntervalFor applies pollFloor to a device's poll interval: configured is
+// its own poll_seconds (0 when unset), fallback the service's default.
+func pollIntervalFor(typ string, configured int, fallback time.Duration) time.Duration {
+	d := fallback
+	if configured > 0 {
+		d = time.Duration(configured) * time.Second
+	}
+	f, ok := pollFloor[typ]
+	if !ok {
+		return d
+	}
+	switch {
+	case configured <= 0:
+		d = f.unset
+	case d < f.least:
+		log.Printf("%s: poll_seconds %d is below this connector's floor; polling every %s (the vendor's rate limit is shared and low: docs/37)", typ, configured, f.least)
+		d = f.least
+	}
+	log.Printf("%s: polling every %s; one poll is %s", typ, d, f.cost)
+	return d
+}
+
 // centralClients holds one client per Central account of this process, so the
 // access point and the switch of one account share its request budget and,
 // for Classic Central, its token.
@@ -78,6 +116,12 @@ func centralOptions(s connector.Settings) (central.Options, error) {
 	}
 	o := central.Options{API: central.API(strings.TrimSpace(s["api"])), BaseURL: s["base_url"], ClientID: strings.TrimSpace(s["client_id"]), ClientSecret: sec,
 		GLPWorkspaceID: strings.TrimSpace(s["glp_workspace_id"]), TokenStateFile: strings.TrimSpace(s["token_state_file"]), TokenURL: s["token_url"]}
+	// a refusal by Central is remembered across restarts: in the service's
+	// state directory, or where settings.hold_file says (a probe command)
+	o.HoldFile = strings.TrimSpace(s["hold_file"])
+	if o.HoldFile == "" && sessionLedgerDir != "" {
+		o.HoldFile = filepath.Join(sessionLedgerDir, "central-hold.json")
+	}
 	for key, dst := range map[string]*int{"daily_budget": &o.DailyBudget, "daily_reserve": &o.DailyReserve, "hourly_budget": &o.HourlyBudget} {
 		if v := strings.TrimSpace(s[key]); v != "" {
 			n, err := strconv.Atoi(v)

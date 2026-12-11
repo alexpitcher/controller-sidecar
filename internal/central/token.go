@@ -120,7 +120,7 @@ func (s *clientCredentials) Token(ctx context.Context) (string, error) {
 		s.refused = now
 		return "", authRefused{fmt.Sprintf("the client id and secret were refused by HPE GreenLake (HTTP %d)", code)}
 	case code == http.StatusTooManyRequests:
-		return "", &RateLimitedError{}
+		return "", s.c.hold(0, code)
 	case code != http.StatusOK:
 		return "", &StatusError{Op: "token request", Code: code}
 	}
@@ -340,7 +340,7 @@ func (r *refreshing) Token(ctx context.Context) (string, error) {
 		s.refused = now
 		return "", authRefused{refusedText + fmt.Sprintf(" (HTTP %d)", code)}
 	case code == http.StatusTooManyRequests:
-		return "", &RateLimitedError{}
+		return "", r.c.hold(0, code)
 	case code != http.StatusOK:
 		return "", &StatusError{Op: "token refresh", Code: code}
 	}

@@ -31,8 +31,9 @@ type APReader struct {
 	// Now is the clock (time.Now when nil); tests set it.
 	Now func() time.Time
 	// BSSIDEvery is how long the BSSID list is reused. Zero selects the
-	// default: ten minutes for Classic Central, whose daily quota every call
-	// counts against, and every poll for new Central.
+	// default, one hour: a network's BSSIDs change only when its
+	// configuration does, and Central refuses a path that is read often
+	// (docs/37).
 	BSSIDEvery time.Duration
 
 	mu      sync.Mutex
@@ -137,8 +138,8 @@ func (r *APReader) Close(context.Context) error {
 // BSSIDEvery.
 func (r *APReader) cachedBSSIDs(ctx context.Context, read func(context.Context) ([]bssid, error)) ([]bssid, error) {
 	every := r.BSSIDEvery
-	if every == 0 && r.Client.api == APIClassic {
-		every = 10 * time.Minute
+	if every == 0 {
+		every = time.Hour
 	}
 	r.mu.Lock()
 	have, at := r.bssids, r.bssidAt
