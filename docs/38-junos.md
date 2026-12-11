@@ -1,6 +1,6 @@
 # Junos switches (Juniper EX, vJunos-switch): the `junos` connector
 
-**Status: research and design. Nothing in this document has been run on a device.** Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
+**Status: the reader is built and registered as `junos` (read-only); the writers are designed, not built. Nothing in this document has been run on a device**: the reader passes the connector suite against `internal/junos/junostest`, a fake this project wrote from the documented shapes. Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
 
 Juniper EX switches managed by Mist are already read through the Mist cloud (`mist-switch`). This connector is for a Junos switch read **directly**, with no cloud: an EX that is not in Mist, or a virtual switch in a lab.
 
@@ -84,6 +84,11 @@ A Junos interface is `type-fpc/pic/port`: `ge-0/0/0`. On a fixed EX the FPC numb
 - **Virtual chassis.** With more than one member present the connector refuses to start unless `settings.member` names the one to show (its FPC number), as `aos-s` does with `settings.slots` for a modular chassis. One persona is one member; MAC rows and neighbours on other members are left out and counted.
 - **Model and part number.** `chassis/description` (`EX2300-24P`) is the part number given to the pairing table, whose Juniper EX rows were written for the Mist path and are reused. With `settings.member`, that member's `member-model` is used instead.
 
+### What the catalogue chooses (tested against the fake, 2026-12-11)
+
+- **EX2300-24P** (24 copper, four SFP+): the pairing table's row names USW-Pro-24-PoE, which has 26 ports. A pairing that loses ports is not used, so the model is chosen by capability: EAV-XG-24-PoE (`USWF001`), 24 copper plus four cages. Whether that row should name another model is the maintainer's decision; the row is used as written.
+- **A virtual switch** (an `EX9214` description, ten `ge-` ports, no medium reported, PoE unknown): no pairing row, matched by capability to UniFi Switch Industrial (`USC8P450`), ten copper ports. With another number of interfaces the choice differs; a vEX with more ports than any model has is refused with the usual message.
+
 ## Families and releases
 
 | Family | Expectation | Basis |
@@ -144,7 +149,7 @@ Never, whoever asks: the uplink and the management path (ports named in `uplink_
 - An `<rpc-error>` with severity `error` is an error; `warning` alone is not.
 - Neither the password nor the host key fingerprint is put in an error, a log line or a snapshot.
 
-## Configuration (as designed)
+## Configuration
 
 ```yaml
 sources:

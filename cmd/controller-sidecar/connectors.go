@@ -17,6 +17,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/aruba"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910"
+	"github.com/alexpitcher/controller-sidecar/internal/junos"
 	"github.com/alexpitcher/controller-sidecar/internal/mist"
 	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/nokia"
@@ -33,6 +34,8 @@ func init() {
 	subsetSettings[aoss.VendorName] = "settings.slots, the line cards to show"
 	connector.RegisterSwitch("hp1910", newHP1910Reader)
 	connector.RegisterSwitchWriters("hp1910", newHP1910Writers)
+	connector.RegisterSwitch(junos.VendorName, newJunosReader)
+	subsetSettings[junos.VendorName] = "settings.member, the virtual chassis member (or line card) to show"
 	connector.RegisterAP("mist-ap", newMistAPReader)
 	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
 	connector.RegisterAP("aruba-instant", newArubaInstantReader)
@@ -299,6 +302,41 @@ func newHP1910Writers(ctx context.Context, s connector.Settings) (connector.Swit
 		},
 		Close: func(c context.Context) { r.Close(c) },
 	}, nil
+}
+
+// junosOptions: settings.address (host or host:port; the NETCONF port 830 when
+// omitted), username, the password (the credential secret, or
+// settings.password) and settings.host_key_sha256, the device's SSH host key
+// fingerprint as ssh-keygen -lf prints it ("SHA256:...").
+func junosOptions(s connector.Settings) (junos.Options, error) {
+	pw := s["password"]
+	if pw == "" {
+		pw = strings.TrimSpace(s["secret"])
+	}
+	if pw == "" {
+		return junos.Options{}, errors.New("missing the password: set credential_ref")
+	}
+	if err := need(s, "address", "username", "host_key_sha256"); err != nil {
+		return junos.Options{}, err
+	}
+	return junos.Options{Address: strings.TrimSpace(s["address"]), Username: s["username"], Password: pw, HostKeySHA256: strings.TrimSpace(s["host_key_sha256"])}, nil
+}
+
+// newJunosReader (a Junos switch read directly over NETCONF on SSH, docs/38):
+// the settings of junosOptions, and optionally settings.member (the virtual
+// chassis member, or line card, to show: required when several members are
+// present) and client_insight=false (leave out the MAC table and LLDP). The
+// predefined read-only login class is enough. Not run on a device.
+func newJunosReader(_ context.Context, s connector.Settings) (connector.SwitchReader, error) {
+	o, err := junosOptions(s)
+	if err != nil {
+		return nil, err
+	}
+	c, err := junos.NewClient(o)
+	if err != nil {
+		return nil, err
+	}
+	return &junos.Reader{C: c, Clients: s["client_insight"] != "false", Member: strings.TrimSpace(s["member"])}, nil
 }
 
 func aossOptions(s connector.Settings) aoss.Options {
