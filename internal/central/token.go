@@ -128,7 +128,9 @@ func (s *clientCredentials) Token(ctx context.Context) (string, error) {
 	if s.life <= 0 {
 		s.life = 15 * time.Minute // the shorter of the two documented lifetimes
 	}
+	renewed := s.tok != "" || !s.exp.IsZero()
 	s.tok, s.exp, s.refused = r.AccessToken, now.Add(s.life), time.Time{}
+	log.Printf("central: access token %s (valid for %s)", map[bool]string{true: "renewed", false: "obtained"}[renewed], s.life)
 	return s.tok, nil
 }
 
@@ -353,6 +355,7 @@ func (r *refreshing) Token(ctx context.Context) (string, error) {
 		s.st.RefreshToken = reply.RefreshToken
 	}
 	s.refused = time.Time{}
+	log.Printf("central: access token renewed with the refresh token (valid for %s)", life)
 	if err := s.save(now); err != nil {
 		// keeping the pair in memory is the only way not to lose access now
 		s.unsaved = true
