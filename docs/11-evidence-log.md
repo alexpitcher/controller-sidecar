@@ -2590,3 +2590,14 @@ Reported by the lab test session and the lab's coordinator (issue #12). The cont
 
 docs/19 V20 is unchanged from the morning: sign-in and the reply envelope verified against a controller with no access points; nothing with rows in it.
 
+### 2026-12-11, 23:13Z onward: the AP-305 reached the controller; the first populated row
+
+Reported by the lab test session (issue #12). The lab made the AP reach the virtual Mobility Controller (8.13.3.2); the sidecar's part is reads only, as the read-only account, from a build of `next` at `94374d0`.
+
+- **23:13:03Z, first contact.** The allowlist entry changed by itself from `approved-ready-for-cert` / `switch-cert` to `certified-factory-cert` / `factory-cert`.
+- **23:18:26Z, a row in `show ap database long`:** AP Type `305`, Status `Up 30s` then `Upgrading`, Flags `UI` (legend: `U = Unprovisioned`, `I = Inactive`), Serial, Port, FQLN and Outer IP `N/A`. The AP arrived with a stored name and a stored AP group that this controller does not have (log: `Group "<group>" does not exist`, `regulatory domain not available`), on 8.13.2.0; the controller began upgrading it to its own 8.13.3.2 (`show ap image version`: Matches `No`, Image Load Status `In Progress`).
+- **`show ap active` at the same moments: 0 access points.** A joining AP is in the database before, and without, being in the active table.
+- **`probe-shape -aruba` at 23:19:09Z, exit 0** (value-free): a row of `show ap database` through the API is an object with exactly eight string keys: `AP Type`, `Flags`, `Group`, `IP Address`, `Name`, `Standby IP`, `Status`, `Switch IP`. No MAC and no serial through this command. The other three tables were empty lists.
+- **Consequence in code (this commit):** the reader used to refuse an AP that is not in the active table. It now falls back to the AP's row of `show ap database`: the model comes from `AP Type`, the AP is reported as not connected with a warning carrying the controller's status and flags, and no radio, network or client is reported. Fixtures `testdata/aruba/aos8/show-ap-database*.json` are in the observed shape.
+- Not yet observed: a row of `show ap active`, `show ap bss-table` or `show ap association`; the persona.
+

@@ -935,7 +935,7 @@ func TestARefusedStartIsNotACrash(t *testing.T) {
 					return strings.Replace(s, "lab-ap-315", "lab-ap-none", 1)
 				})
 			},
-			want: "no active access point with the name",
+			want: "lists no access point, active or not, with the name",
 		},
 		"sign-in refused": {
 			cfg: func(t *testing.T) string {
