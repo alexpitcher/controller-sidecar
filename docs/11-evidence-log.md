@@ -2105,3 +2105,11 @@ Reported by the lab tester at 12:40Z, the probe's whole output for both runs (ke
 - **Not observed:** any client field (no client on either AP); whether utilisation 0 and client count 0 on the two radios were true; the 2.4 GHz radio of the AP-635 (in the identity, no row: its channel, width and power were null); the switch reader; Classic Central; any write.
 
 The fake (`internal/central/centraltest`) now sends `apStats` and `radioStats` as lists, a port speed as a bare number and a channel with a width suffix; docs/37 "First contact" lists each difference from HPE's reference.
+
+### 2026-12-11: `central-ap`, third read of Aruba Central (build `0965660`): **PASS**, CPU, memory and wired port speed are read after the correction; still no client seen
+
+Reported by the lab tester at 12:54Z. One run, the online AP-635, same command, 11 requests by construction, exit 0, no warning, no HTTP error, nothing written.
+
+- **PASS:** `CPU: 6; memory: 72` (from `apStats` as a list of one); `wired port 1: link up, speed 2500 Mb/s`, which agrees with the lab's record of that AP's link, so a bare port speed is Mb/s (observed, no longer only inferred). The five shape blocks are byte-identical to the previous read's.
+- **PASS:** uptime. Two reads 905 s apart gave 4416635 and 4417543 seconds, a rise of 908: `uptimeInMillis` is milliseconds as its name says (the reader divides by 1000).
+- **Not observed:** a wireless client (the list was empty at all three reads today), so no client field; why the 2.4 GHz radio has no channel, width or power; whether utilisation 0 on both radios is true.
