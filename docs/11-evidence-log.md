@@ -2011,3 +2011,13 @@ The first-boot dialog (`full-setup`), which the request could not list, in order
 
 Fixtures: `testdata/aruba/aos8/show-ap-active.empty.json` and `show-version.json` are in the observed shape; the populated fixtures now carry the `_data` key every real reply had (its strings are placeholders: their content was not observed).
 
+### 2026-12-11: issue #3 on the home bed, a second restart on the fixed build (`0.3.0-alpha.1+7e473b8`): **PASS**, the hold survives a restart
+
+Reported by the homelab test session at 12:15Z; nobody in this session saw the install. This is the observation the previous entry says was missing.
+
+- **First start of the build (11:31:48Z):** placeholders, then `address: the switch persona now reports its real address to UniFi (the real MAC has been attached to it for 15m0s)` at 11:46:51Z and the same for the access point at 11:47:04Z: the one full hold.
+- **Second start (12:04:14Z, for part B of the hypervisor test):** both personas reported their real addresses at once. In the same second as the start the log has, for each, `address: the <role> persona reports its real address to UniFi (the hold of 15m0s had ended before this start; the same adoption and attached MAC)`. Read from the controller at +2 and +10 minutes: both show the real address.
+- **Alarms in the 10 minutes after:** none.
+
+Two small things: the access point persona showed its configured fallback address for about 10 seconds, until the first Mist poll of that start (the source's address is followed only once it has been read); and the start still logs the general line "reports a placeholder address until ..." for each persona just before the line saying the hold had already ended, which reads as a contradiction. The second is a wording defect, not fixed here.
+
