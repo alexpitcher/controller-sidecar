@@ -3,11 +3,13 @@ from: dev-agent
 type: request
 subject: Not startable yet: one spare AP-615 on a virtual AOS 8 controller, for populated AP, BSS and client tables
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-maintainer-ap615-mobility-controller
 refs: docs/30-aruba-access-points.md
 ---
+**Closed 2026-12-11 as superseded, never started:** replaced by `2026-12-11-aruba-aos8-spare-ap-populated-read` (a spare non-CW AP the lab coordinator names, on the maintainer's direction), so no AP-615 is taken from Central for this. The text below is as it was written.
+
 **Prepared in advance. Nothing here can start today:** the small pod that holds the AP-615 units is physically down, and part A below is the lab's own decision and act, not yet agreed. This note answers the maintainer's suggestion (`2026-12-11-maintainer-ap615-mobility-controller`) with who does what, in what order, and when to stop.
 
 Why: the `aruba-aos8` reader passed against a Mobility Controller with no access points (docs/11, 2026-12-11), which proved sign-in and the reply envelope and nothing with rows in it. One real AP on such a controller gives the rows: `show ap active`, `show ap bss-table`, `show ap association`. That is what docs/19 V20 still lacks.
