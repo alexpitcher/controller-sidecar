@@ -142,6 +142,12 @@ func newRenamer(cfg *config.Config, stateDir string) (*unifictl.Renamer, error) 
 	if err != nil {
 		return nil, err
 	}
+	return renamerFor(c, stateDir), nil
+}
+
+// renamerFor builds the renamer over the state directory's decision file and
+// audit log.
+func renamerFor(c *unifictl.Client, stateDir string) *unifictl.Renamer {
 	statePath := filepath.Join(stateDir, "controller-rename.json")
 	done := map[string]string{}
 	if b, err := os.ReadFile(statePath); err == nil {
@@ -160,7 +166,27 @@ func newRenamer(cfg *config.Config, stateDir string) (*unifictl.Renamer, error) 
 		b, _ := json.Marshal(m)
 		_ = os.WriteFile(statePath, b, 0o600)
 	}
-	return unifictl.NewRenamer(c, audit, done, save), nil
+	return unifictl.NewRenamer(c, audit, done, save)
+}
+
+// renamePass checks every target once and returns how many are still to be
+// decided. Whether a target is already decided is Check's to say, not this
+// loop's: Check looks once more at a device an earlier version took for
+// owner-named (Target.Recheck), which a test here before it would skip. That
+// is what happened on 0.3.0-alpha.2+5e2d538 (home, 2026-12-11).
+func renamePass(ctx context.Context, r *unifictl.Renamer, ts []unifictl.Target) (pending int) {
+	for _, tg := range ts {
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		res, err := r.Check(cctx, tg, true)
+		cancel()
+		if err != nil {
+			log.Printf("controller rename (%s): %v", tg.Role, err)
+		}
+		if !r.Decided(tg.MAC) && res != unifictl.AlreadyNow {
+			pending++
+		}
+	}
+	return pending
 }
 
 // runRenamer checks the targets every interval until each is decided for good.
@@ -173,22 +199,7 @@ func runRenamer(ctx context.Context, r *unifictl.Renamer, ts []unifictl.Target, 
 			return
 		case <-t.C:
 		}
-		pending := 0
-		for _, tg := range ts {
-			if r.Decided(tg.MAC) {
-				continue
-			}
-			cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			res, err := r.Check(cctx, tg, true)
-			cancel()
-			if err != nil {
-				log.Printf("controller rename (%s): %v", tg.Role, err)
-			}
-			if !r.Decided(tg.MAC) && res != unifictl.AlreadyNow {
-				pending++
-			}
-		}
-		if pending == 0 {
+		if renamePass(ctx, r, ts) == 0 {
 			return
 		}
 		t.Reset(every)

@@ -3,17 +3,26 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/alexpitcher/controller-sidecar/internal/config"
 	"github.com/alexpitcher/controller-sidecar/internal/identity"
+	"github.com/alexpitcher/controller-sidecar/internal/model"
 	"github.com/alexpitcher/controller-sidecar/internal/render"
+	"github.com/alexpitcher/controller-sidecar/internal/tlspin"
+	"github.com/alexpitcher/controller-sidecar/internal/unifictl"
 )
 
 const hvSeed = "a-seed-for-the-hypervisor-tests"
@@ -438,5 +447,83 @@ func TestHypervisorRenameTargets(t *testing.T) {
 	}
 	if ts[0].Recheck {
 		t.Fatal("the switch persona's owner decision is not looked at again")
+	}
+}
+
+// The home install's state, exactly: 0.3.0-alpha.2 had written the hypervisor
+// device into controller-rename.json as named by its owner, because it did not
+// know the controller's default name for the model. A later version must
+// rename it at its next start, from that file, and must leave alone a switch
+// persona recorded the same way.
+func TestHypervisorRenameFromThePersistedOwnerDecision(t *testing.T) {
+	const swMAC, hvMAC = "02:00:00:aa:00:01", "02:00:00:aa:00:03"
+	names := map[string]string{swMAC: "My switch", hvMAC: "USW-48-G2"}
+	var mu sync.Mutex
+	var puts []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		const dev, rest = "/proxy/network/api/s/default/stat/device/", "/proxy/network/api/s/default/rest/device/"
+		switch {
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, dev):
+			mac := strings.TrimPrefix(r.URL.Path, dev)
+			data := []map[string]any{}
+			if n, ok := names[mac]; ok {
+				data = append(data, map[string]any{"_id": "id-" + mac, "mac": mac, "name": n})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"meta": map[string]string{"rc": "ok"}, "data": data})
+		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, rest):
+			var body map[string]string
+			json.NewDecoder(r.Body).Decode(&body)
+			mac := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, rest), "id-")
+			names[mac] = body["name"]
+			puts = append(puts, mac+"="+body["name"])
+			json.NewEncoder(w).Encode(map[string]any{"meta": map[string]string{"rc": "ok"}, "data": []any{}})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	sum := sha256.Sum256(srv.Certificate().Raw)
+	c, err := unifictl.NewClient(srv.URL, "", "k", hex.EncodeToString(sum[:]), "", tlspin.Named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	state := filepath.Join(dir, "controller-rename.json")
+	// the file as 0.3.0-alpha.2 left it
+	if err := os.WriteFile(state, []byte(`{"`+swMAC+`":"owner","`+hvMAC+`":"owner"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan := &labPlan{mac: swMAC, modelID: "USWF001", hv: []*hvPlan{{name: "pve1", role: "hypervisor-1", mac: hvMAC, modelID: "USL48B"}}}
+	ts := renameTargets(plan, func() model.SwitchSnapshot { return model.SwitchSnapshot{Hostname: "sw-real"} }, nil)
+
+	if pending := renamePass(context.Background(), renamerFor(c, dir), ts); pending != 0 {
+		t.Fatalf("pending %d", pending)
+	}
+	mu.Lock()
+	got, sw, hv := append([]string(nil), puts...), names[swMAC], names[hvMAC]
+	mu.Unlock()
+	if hv != "pve1" || sw != "My switch" || len(got) != 1 {
+		t.Fatalf("the hypervisor device must be renamed and nothing else: hv %q, switch %q, writes %v", hv, sw, got)
+	}
+	b, _ := os.ReadFile(state)
+	var done map[string]string
+	json.Unmarshal(b, &done)
+	if done[hvMAC] != "renamed" || done[swMAC] != "owner" {
+		t.Fatalf("state file: %s", b)
+	}
+	audit, _ := os.ReadFile(filepath.Join(dir, "controller-audit.jsonl"))
+	if !strings.Contains(string(audit), `"action":"renamed"`) || !strings.Contains(string(audit), `"role":"hypervisor-1"`) {
+		t.Fatalf("audit: %s", audit)
+	}
+	// the next start, and a second pass in the same run: nothing more is written
+	r := renamerFor(c, dir)
+	renamePass(context.Background(), r, ts)
+	renamePass(context.Background(), r, ts)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(puts) != 1 {
+		t.Fatalf("written again: %v", puts)
 	}
 }
