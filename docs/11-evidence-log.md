@@ -1963,3 +1963,13 @@ Reported by the lab test session (step 0 of `agent-inbox/open/2026-12-09-aruba-i
 
 Result: the Instant read test **did not start**. It needs the lab to recover A to a known password, to give a sign-in and a path for B or one of F, or to put another Instant AP on the test host's network. D and E are not for the `aruba-instant` or `aruba-aos8` readers at all (AOS 10 under Central). The lab's answer the same day: none of those today (recovering A needs a hand on its reset button or console and nobody is in the room; no other Instant AP that serves nobody has both a sign-in and a path). It may say later whether one of the AP-503H could be reached. Corrected by the lab's own read at 11:59Z: row F is out of date. The five AP-503H were converted to AOS 10 on 1 December and their switch ports are down, so they are not Instant APs. The only Instant-mode APs in the lab are A and B. docs/19 V19 to V21 unchanged: not run.
 
+### 2026-12-11: issue #3 on the home bed, a restart on a build with the fixed hold clock (`0.3.0-alpha.1+7e473b8`): PASS as far as one restart can show
+
+Relayed by the coordinating session from the homelab tester and the hypervisor session (part A of the hypervisor test, issue #5); this session saw neither the install nor the report itself. The install moved from `4a78704` to `7e473b8`, which contains the hold-clock fix (`3bdebba`) and not yet the new default identity (`82f5a42`); its config sets `identity: device` for both personas. Nothing else changed.
+
+Observed: both personas connected throughout, 0 restarts, **no "another adoption" notice**; placeholder addresses for 15 minutes, then both real addresses again by the +30 minute read; two `address-hold-*` files saved; 0 applied writes; 0 alarms; `/healthz` 200 at every read; the uplink unchanged.
+
+What this shows: the build with the fix behaves on a production controller, the one full hold the changelog predicts for its first start happened, and returning to the real addresses raised no alarm a second time.
+
+**What it does not show: the fix itself.** The old clock also held for 15 minutes after any restart, so one restart cannot tell the two apart. The fix is seen only at a **second** restart of this build: mid-hold it must keep the time already served, and after the hold it must report the real addresses at once, with the log line saying the hold had ended before the start. Not observed. Also not read: the exact time the hold ended.
+
