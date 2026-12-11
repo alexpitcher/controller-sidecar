@@ -545,3 +545,71 @@ func TestHypervisorBelowAnUpstreamDevice(t *testing.T) {
 		t.Fatalf("with no MAC table read: %v %v", tel.Ports[0], said)
 	}
 }
+
+// The speed of an aggregate (issue #5, the maintainer's 2x25G host shown as
+// 25G): what forwards is the sum over the members the switch reports as
+// forwarding, what is installed is the sum over every member with link, and
+// neither is one member's rate unless that is all that is known. The switch
+// persona's own ports keep their negotiated rates.
+func TestHypervisorAggregateSpeed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		active       []string
+		down         int
+		speed, max   any
+		port1, wants string
+	}{
+		"both forward":            {[]string{"1/1/25", "1/1/26"}, 0, 50000, 50000, "", "2 of 2 member link(s) with link are forwarding: 50000 of 50000 Mbit/s"},
+		"active-backup":           {[]string{"1/1/26"}, 0, 25000, 50000, "", "1 of 2 member link(s) with link are forwarding: 25000 of 50000 Mbit/s"},
+		"one member lost":         {[]string{"1/1/26"}, 25, 25000, 25000, "", "1 of 1 member link(s) with link are forwarding: 25000 of 25000 Mbit/s"},
+		"forwarding not reported": {nil, 0, 25000, 50000, "", "does not say which of the 2 member link(s) with link forward"},
+	} {
+		snap := model.SwitchSnapshot{MACsKnown: true, AggregateMACsKnown: true, Aggregates: []model.Aggregate{{
+			Name: "lag1", Members: []string{"1/1/25", "1/1/26"}, ActiveMembers: tc.active,
+			MACs: []model.MACEntry{{Port: "lag1", MAC: guest("01"), VLAN: 1}},
+		}}}
+		rows := swRows(snap)
+		if tc.down != 0 {
+			r := rowOf(rows, tc.down)
+			r["up"] = false
+			delete(r, "speed")
+		}
+		var said string
+		d := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "lag1", OnChange: func(s string) { said = s }}
+		h := &Hypervisor{Link: d, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+		d.take(rows, snap, testMap())
+		tel := h.Telemetry(time.Unix(1_700_000_000, 0))
+		eth0 := tel.Extra["if_table"].([]map[string]any)[0]
+		if up := rowOf(tel.Ports, 5); up["speed"] != tc.speed || eth0["speed"] != tc.speed || eth0["max_speed"] != tc.max || rowOf(tel.Ports, 1)["speed"] != tc.speed {
+			t.Errorf("%s: uplink port %v, eth0 %v of %v, client port %v; want %v of %v", name, up["speed"], eth0["speed"], eth0["max_speed"], rowOf(tel.Ports, 1)["speed"], tc.speed, tc.max)
+		}
+		if !strings.Contains(said, tc.wants) {
+			t.Errorf("%s: status %q", name, said)
+		}
+		for _, i := range []int{25, 26} {
+			if r := rowOf(rows, i); i != tc.down && r["speed"] != 25000 {
+				t.Errorf("%s: the switch persona's port %d must keep its own rate: %v", name, i, r["speed"])
+			}
+		}
+	}
+	// A member whose speed was not read: no sum is claimed.
+	snap := model.SwitchSnapshot{MACsKnown: true, AggregateMACsKnown: true, Aggregates: []model.Aggregate{{
+		Name: "lag1", Members: []string{"1/1/25", "1/1/26"}, ActiveMembers: []string{"1/1/25", "1/1/26"},
+		MACs: []model.MACEntry{{Port: "lag1", MAC: guest("01"), VLAN: 1}},
+	}}}
+	rows := swRows(snap)
+	delete(rowOf(rows, 26), "speed")
+	d := &Downlink{SwitchMAC: swID, MAC: hvID, Native: "lag1"}
+	h := &Hypervisor{Link: d, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+	d.take(rows, snap, testMap())
+	if eth0 := h.Telemetry(time.Unix(1_700_000_000, 0)).Extra["if_table"].([]map[string]any)[0]; eth0["speed"] != 25000 || eth0["max_speed"] != 25000 {
+		t.Errorf("with one speed unread only the named member's rate is known: %v of %v", eth0["speed"], eth0["max_speed"])
+	}
+	// A single port is its own rate, with no capacity beside it.
+	p := onPort7(guest("01"))
+	d = &Downlink{SwitchMAC: swID, MAC: hvID, Native: "1/1/7"}
+	h = &Hypervisor{Link: d, IP: "203.0.113.9", Ports: hvPorts(5), Uplink: 5}
+	d.take(swRows(p), p, testMap())
+	if eth0 := h.Telemetry(time.Unix(1_700_000_000, 0)).Extra["if_table"].([]map[string]any)[0]; eth0["speed"] != 2500 || eth0["max_speed"] != 2500 {
+		t.Errorf("a port: %v of %v", eth0["speed"], eth0["max_speed"])
+	}
+}
