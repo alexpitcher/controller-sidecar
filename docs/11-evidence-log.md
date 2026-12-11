@@ -2469,3 +2469,13 @@ Step B1a in full, a few minutes later, still with no access point attached: `sho
 
 For whoever provisions an access point on this build: `whitelist-db cpsec add mac-address <mac>` takes only `ap-group`, `ap-name` and `description`; a new entry is `approved-ready-for-cert` with certificate type `switch-cert` by default; `state` exists only on `modify`. `show ap database long` adds the columns Wired MAC Address, Serial #, Port, FQLN, Outer IP and User to the eight of `show ap database`. One allowlist entry for the lab's access point was added and saved; no virtual AP or Wi-Fi network was created.
 
+### 2026-12-11: licences added to the virtual Mobility Controller before any access point joined; the unlicensed case will not be observed on it
+
+Reported by the lab test session, on the coordinating session's instruction. Two subscription keys supplied by the maintainer were added on the rebuilt controller (8.13.3.2) with `license add <key>` in enable mode, `write memory` after each; no reload was asked for and the node was not restarted. No key and no licence table appears in any report: the table prints the key.
+
+- First key: the controller answered `The limit for MC-VA-RW has been constrained to the platform limit [10]`; one entry, service type `MC-VA-RW: 1000`, enabled, subscription. **With that key alone the access point limit was still 0.**
+- Second key: `Limits updated.`; one entry, service type `Access Points: 1`, enabled, subscription.
+- After both: 2 licence entries; `show license limits` says `1 Access Points`, `10 MC-VA-RW`, every other row 0; `show license-usage ap`: AP licences 1, MC-VA licences 10, overall AP licence limit 1, remaining capacity 1.
+
+What this does and does not show: on this platform the reported AP capacity became 1 only with both an `MC-VA-<country group>` licence and an `Access Points` licence. It does **not** show what an access point does when the capacity is 0, because no access point had joined before the licences went in: whether an unlicensed access point joins, or brings its radios up, is now not observable on this controller and remains unobserved. `license add <key>` exists under that name.
+
