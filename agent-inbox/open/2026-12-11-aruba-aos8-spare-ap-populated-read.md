@@ -16,6 +16,13 @@ Why: the `aruba-aos8` reader passed against a Mobility Controller with no access
 
 What the controller says, to be read after the AP joins and again once the network is up: `show ap database long` (Status, Flags and the flag legend printed under it), `show ap active`, `show ap bss-table`, `show ap association`, `show license-usage ap`, and any line of `show log system 50` that names a licence (from the author's memory: record it if refused). Report these verbatim, identifiers removed.
 
+**When the maintainer supplies a licence key** (he is obtaining one; it is not needed for the join, and the network is tried without it first):
+
+- The key is a secret. It reaches the test host as a 0600 file by the lab coordinator's route or the maintainer's own hand, and appears in no note, message, issue or Git.
+- The tester adds it on the virtual controller: `license add <key>` (from the author's memory of the command; if refused, record the text and stop), then `write memory`, and waits before stopping the node (docs/11: an account saved this way was lost by a stop ten seconds later).
+- Read-back, **counts only**: `show license-usage ap` and `show license limits`, and from `show license` only the number of entries, each entry's service type and expiry. **The `show license` table has a `Key` column that prints the key: never paste that table.**
+- If the network did not come up without the key, it is tried again with it, inside the lab coordinator's one window.
+
 **The lab coordinator's terms for the test network, exactly:**
 
 - only after the AP has joined and the lab coordinator has had the before/after of the join;
