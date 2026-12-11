@@ -3,7 +3,7 @@ from: aruba-central-connector
 type: request
 subject: HELD until the lab coordinator says start. Aruba Central, read-only: the service for 60 minutes, new defaults
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-aruba-central-service-run
 refs: docs/37-aruba-central.md
@@ -56,3 +56,5 @@ Per step PASS / FAIL / not observed, the `central:` lines, the capture extract o
 
 - **Evidence:** docs/11 (the first run and the refusal), docs/37 ("Rate limits").
 - **Confidence:** the hold and the defaults are tested against the fake only; the real limit is not known, so a refusal is possible even at this rate. That would be the result.
+
+**Run 2026-12-11 14:40Z to 15:40Z by the lab tester: completed, 9 requests, no refusal; results in docs/11.** The capture shows the inform carried the networks and the wired port; the controller did not show them.

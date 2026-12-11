@@ -2333,3 +2333,14 @@ What this adds: `host_mac` on a production controller; the edge's port number fr
 
 **Not shown:** the page; more than about three hours in all; a failover of the aggregate; the way back.
 
+
+### 2026-12-11: `central-ap` as a service, second run, 60 minutes under the new defaults (`v0.3.0-alpha.2-6-gb34d4cb`): **PASS** towards Central (9 requests, no refusal); the controller still shows no network and no wired link although the inform carries both
+
+Reported by the lab tester at 15:42Z; nobody in the developer session saw Central or the controller. Reads only; persona on a virtual MAC; isolated controller; allowed by the lab coordinator under its ceiling. Command: `run -config <file> -state-dir <dir> -ap-ip 192.0.2.50 -metrics-addr off -capture-dir <dir> -ack-isolated-controller -ack-read-only-access`, 14:40:00Z to 15:40:05Z (stopped before the 60-minute poll).
+
+- **PASS:** `central-ap: polling every 30m0s; one poll is 3 requests ...`; **9 requests in the hour** (token, model, a first poll of 4, a poll of 3 at 30 minutes), every one answered with success; no `poll failed`, no refusal; adopted in under a minute and `CONNECTED 59m3s` without a break; clean stop in about 1 s.
+- **Observed, Central's rate-limit headers** (first reply): `X-Ratelimit-Limit=10, X-Ratelimit-Remaining=9, X-Ratelimit-Reset=1`: the documented 10 a second, and nothing that describes the limit which refused the first run. That limit is still not known.
+- **PASS, controller at 5 and 40 minutes:** 5 GHz channel 120, 80 MHz, 17 dBm; 6 GHz channel 69, 160 MHz, 21 dBm; 2.4 GHz not broadcasting; CPU 6, memory 73; clients 0.
+- **FAIL, located by the capture (share-check passed; values are the capture's pseudonyms):** the controller's record of the persona shows no network and no wired port link or speed. The inform as sent, twice, carried a `vap_table` of two rows (the one network on 5 GHz and on 6 GHz, `up: true`, `state: RUN`, with BSSID, channel, width and power), a `port_table` row `eth0` `up: true`, `speed: 2500`, `media: "2.5GbE"`, and an `ethernet_table` row; no `if_table`, `uplink` or `uplink_table`. So the reader and the render did their part and **the controller did not show what it was sent; why is not established.** Leads from the tester, unproven: that controller's log has long printed `un-identifiable media name: 2.5GbE`, and no uplink table is sent for an access point persona without a switch persona.
+- **Not observed:** a token renewal (the run was under 2 hours), a client, a refusal (so the hold has only met the fake).
+- A wording defect: the request-count line is printed when a request is made, not every ten minutes; with a 30-minute poll it appeared once.
