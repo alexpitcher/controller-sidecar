@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -177,21 +175,7 @@ func (r *APReader) ProbeStream(ctx context.Context, d time.Duration) []string {
 	r.mu.Unlock()
 	var out []string
 	for _, f := range feeds {
-		s, connected, last := f.snapshotStats()
-		line := fmt.Sprintf("stream %s: connected now: %v; connections made: %d; events: %d (about other devices, not kept: %d; duplicates: %d; malformed: %d)",
-			f.path[strings.LastIndex(f.path, "/")+1:], connected, s.Connects, s.Events, s.OtherDevices, s.Duplicates, s.Malformed)
-		if !last.IsZero() {
-			line += fmt.Sprintf("; last event %s ago", r.Client.now().Sub(last).Round(time.Second))
-		}
-		out = append(out, line)
-		var types []string
-		for k, n := range s.ByType {
-			types = append(types, fmt.Sprintf("%s x%d", k, n))
-		}
-		sort.Strings(types)
-		if len(types) > 0 {
-			out = append(out, "  all devices, by event type: "+strings.Join(types, ", "))
-		}
+		out = append(out, feedLines(f)...)
 	}
 	out = append(out, "this access point:")
 	for _, l := range st.probeLines() {

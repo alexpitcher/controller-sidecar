@@ -394,7 +394,7 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid_token", "error_description": "The access token provided is invalid"})
 		return
 	}
-	if f.API == "new" && (r.URL.Path == StreamAP || r.URL.Path == StreamClients) {
+	if f.API == "new" && (r.URL.Path == StreamAP || r.URL.Path == StreamClients || r.URL.Path == StreamSwitch) {
 		f.serveStream(w, r)
 		return
 	}

@@ -1,6 +1,6 @@
 # Aruba Central streaming: research, design and what is built
 
-**Status: built for the access point reader from HPE's public documentation (read on 2026-12-11) and tested against a synthetic stream only. No streaming connection has been opened to Central by this project: everything here is unverified. It is off unless `settings.stream: "true"` is set. The switch stream is not built yet.** Sources are entries 77 to 79 of [SOURCES.md](SOURCES.md). The REST side is [docs/37](37-aruba-central.md).
+**Status: built for the access point reader and the switch reader from HPE's public documentation (read on 2026-12-11) and tested against a synthetic stream only. No streaming connection has been opened to Central by this project: everything here is unverified. It is off unless `settings.stream: "true"` is set.** Sources are entries 77 to 79 of [SOURCES.md](SOURCES.md). The REST side is [docs/37](37-aruba-central.md).
 
 Why: the maintainer's direction of 2026-12-11 (`agent-inbox/open/2026-12-11-maintainer-central-streaming.md`): Central's streaming API is to be the primary source of telemetry, not REST polling. The REST runs showed why (docs/11): Central refuses a path that is read at short intervals, so REST can be read only about every 30 minutes, and its client list has no counters, rates or signal.
 
@@ -81,9 +81,18 @@ Set on the `central-ap` device (new Central only; refused for Classic):
 - **Subscriber id.** A UUID made once and kept in the state directory (`central-subscriber-id`), or `settings.subscriber_id`. Without the service's state directory (a probe) a random one is used for that run.
 - **Nothing can be written over a stream:** the WebSocket client has no way to send a data frame, only ping, pong and close.
 - **Probe.** `probe-ap -config <file> -type central-ap -stream 10m -ack-read-only-access` makes no REST read; it listens and prints, per stream, connections, event counts by type, and for the configured device the count and interval of each kind of event and which fields were present. No value, name or address.
-- **Tests** (`internal/central/stream_test.go`, against the fake stream in `centraltest`, which is itself built from HPE's pages): the connector suite in streaming mode; events change the snapshot with no REST request; other devices' events are not kept; duplicates and out-of-order events; the three places the envelope may carry data; malformed messages; clients leaving, roaming, ageing out and the bound on the cache; networks and BSSIDs; reconcile; a quiet stream against a dead one; reconnect and Central's queue; token renewal; a refused stream holding REST across a restart; no entitlement; nothing but control frames sent; two readers sharing connections; the probe printing no value; secrets in no log or error.
+- **Tests** (`internal/central/stream_test.go`, against the fake stream in `centraltest`, which is itself built from HPE's pages): the connector suite in streaming mode; events change the snapshot with no REST request; other devices' events are not kept; duplicates and out-of-order events; the three places the envelope may carry data; malformed messages; clients leaving, roaming, ageing out and the bound on the cache; networks and BSSIDs; reconcile; a quiet stream against a dead one; reconnect and Central's queue; token renewal; a refused stream holding REST across a restart; no entitlement; nothing but control frames sent; the switch reader's conformance suite in streaming mode and its overlay; two readers sharing connections; the probe printing no value; secrets in no log or error.
 
 Found by those tests and fixed before anything ran: a stream near its token's end reconnected in a tight loop; two refusals at once could leave a half-written hold file.
+
+## What is built (switches; unverified, and no switch to try it on)
+
+`settings.stream: "true"` on a `central-switch` device works the same way: the REST read at start and at the poll interval, `switch-events` in between, the service reading the picture every 30 seconds; the same hold, fallback, token and subscriber id; `probe-switch -stream <duration>` listens and prints counts, intervals and field names.
+
+- **Used from the stream:** the switch's state (name, status, uptime) and statistics (CPU, memory, PoE budget); an interface's state (admin and link state, and on a link that is up its speed and duplex); and an interface's statistics, which REST lacks entirely: **byte, packet, error and discard counters per port**, and port power on a port REST says has PoE.
+- **Not used:** LLDP (the event has no chassis id), VLANs, VSX and stacks stay as REST gave them. An interface outside the port layout read at start is ignored, as in REST.
+- **Assumptions to check on a switch:** the interface `name` and the statistics' `port_name` are the names REST lists ports by; `speed` ("negotiated/configured") is the link's speed on a link that is up; this page's `EventOperation` numbers DELETE as 2 (the access point page numbers it 3), and each is followed as its own page gives it.
+- The lab's Central workspace has no switch on record (docs/11), so this cannot be tried there.
 
 ## Dependencies
 

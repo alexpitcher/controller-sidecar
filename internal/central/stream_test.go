@@ -706,3 +706,177 @@ func TestSubscriberID(t *testing.T) {
 		t.Error("a subscriber id that is not a UUID was accepted")
 	}
 }
+
+// ---- the switch stream ----
+
+const swS = centraltest.StreamSwitch
+
+func emitSw(f *centraltest.Fake, kind string, which int, body centraltest.PB) {
+	evSeq++
+	f.Emit(swS, centraltest.CloudEvent(fmt.Sprintf("sw-%d", evSeq), centraltest.PrefixSwitch+kind, time.Now(), centraltest.SwitchEvent(which, body), 8))
+}
+
+func streamSwitch(t testing.TB, f *centraltest.Fake, clock func() time.Time) *SwitchReader {
+	t.Helper()
+	r := swReader(t, f)
+	r.Stream, r.Now = true, clock
+	t.Cleanup(func() { r.Close(context.Background()) })
+	if _, err := r.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.WaitStreams(t, 1)
+	return r
+}
+
+func swPort(t testing.TB, s model.SwitchSnapshot, id string) model.Port {
+	t.Helper()
+	for _, p := range s.Ports {
+		if p.NativeID == id {
+			return p
+		}
+	}
+	t.Fatalf("no port %s", id)
+	return model.Port{}
+}
+
+func swUntil(t testing.TB, r *SwitchReader, what string, ok func(model.SwitchSnapshot) bool) model.SwitchSnapshot {
+	t.Helper()
+	var s model.SwitchSnapshot
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		var err error
+		if s, err = r.Fetch(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if ok(s) {
+			return s
+		}
+	}
+	t.Fatalf("never seen: %s", what)
+	return s
+}
+
+func TestStreamingSwitchReaderPassesTheConnectorSuite(t *testing.T) {
+	f := centraltest.New(t, "new")
+	conformance.RunSwitch(t, func(t *testing.T) connector.SwitchReader {
+		r := swReader(t, f)
+		r.Stream = true
+		t.Cleanup(func() { r.Close(context.Background()) })
+		return r
+	})
+}
+
+func TestSwitchStreamChangesTheSnapshotWithoutAnotherRESTRead(t *testing.T) {
+	f := centraltest.New(t, "new")
+	var clk shifted
+	r := streamSwitch(t, f, clk.now)
+	before, _ := r.Fetch(context.Background())
+	n := restCalls(f)
+	now := time.Now()
+	// port 1/1/2 comes up at 2.5 Gb/s full duplex; 1/1/1 goes down; counters for 1/1/2
+	emitSw(f, "-interface.state", 2, centraltest.SwitchState(3, now, centraltest.SwitchSerial).Str(6, "1/1/2").Int(10, 2).Int(17, 1).Int(18, 1).Int(19, 10))
+	emitSw(f, "-interface.state", 2, centraltest.SwitchState(3, now, centraltest.SwitchSerial).Str(6, "1/1/1").Int(10, 2).Int(17, 2).Int(18, 1).Int(19, 4))
+	emitSw(f, "-interface.stats", 7, centraltest.SwitchStat(now, centraltest.SwitchSerial).Int(6, 1000).Int(7, 2000).Int(8, 3).Int(9, 4).Int(10, 5).Int(11, 6).Int(12, 70).Int(13, 80).Str(31, "1/1/2").Int(33, 7))
+	// an interface that is not in the layout, counters with no port name, and another switch's port
+	emitSw(f, "-interface.state", 2, centraltest.SwitchState(1, now, centraltest.SwitchSerial).Str(6, "vlan20").Int(17, 1))
+	emitSw(f, "-interface.stats", 7, centraltest.SwitchStat(now, centraltest.SwitchSerial).Int(6, 9).Int(7, 9))
+	emitSw(f, "-interface.state", 2, centraltest.SwitchState(3, now, "SGSYNTHSW99").Str(6, "1/1/3").Int(17, 2).Int(18, 2))
+	emitSw(f, ".state", 1, centraltest.SwitchState(3, now, centraltest.SwitchSerial).Int(6, 3600000).Str(7, "synthetic-renamed").Int(12, 1))
+	emitSw(f, ".stats", 6, centraltest.SwitchStat(now, centraltest.SwitchSerial).Int(5, 63).Int(8, 71).Int(15, 740))
+	s := swUntil(t, r, "the switch statistics", func(s model.SwitchSnapshot) bool { v, _ := s.CPUPct.Get(); return v == 63 })
+
+	p2 := swPort(t, s, "1/1/2")
+	some(t, "1/1/2 link", p2.LinkUp, true)
+	some(t, "1/1/2 speed", p2.SpeedMbps, int64(2500))
+	some(t, "1/1/2 duplex", p2.FullDuplex, true)
+	some(t, "tx bytes", p2.TxBytes, int64(1000))
+	some(t, "rx bytes", p2.RxBytes, int64(2000))
+	some(t, "rx errors", p2.RxErrors, int64(3))
+	some(t, "tx errors", p2.TxErrors, int64(4))
+	some(t, "rx dropped", p2.RxDropped, int64(5))
+	some(t, "tx dropped", p2.TxDropped, int64(6))
+	some(t, "rx packets", p2.RxPackets, int64(70))
+	some(t, "tx packets", p2.TxPackets, int64(80))
+	if p2.PoE != nil {
+		some(t, "port power", p2.PoE.DrawnWatts, 7.0)
+	}
+	p1 := swPort(t, s, "1/1/1")
+	some(t, "1/1/1 link", p1.LinkUp, false)
+	if _, ok := p1.SpeedMbps.Get(); ok {
+		t.Error("a port that is down has a link speed")
+	}
+	if _, ok := p1.TxBytes.Get(); ok {
+		t.Error("a port the stream gave no counters for has counters")
+	}
+	// another switch's event and an interface outside the layout change nothing
+	p3, was := swPort(t, s, "1/1/3"), swPort(t, before, "1/1/3")
+	if p3.LinkUp != was.LinkUp || p3.AdminUp != was.AdminUp || len(s.Ports) != len(before.Ports) {
+		t.Error("an event about another switch, or an interface outside the layout, reached the snapshot")
+	}
+	if s.Hostname != "synthetic-renamed" {
+		t.Errorf("hostname %q", s.Hostname)
+	}
+	some(t, "memory", s.MemPct, 71.0)
+	some(t, "PoE budget", s.PoEBudgetW, 740.0)
+	some(t, "connected", s.Connected, true)
+	if up, _ := s.UptimeSec.Get(); up < 3600 || up > 3700 {
+		t.Errorf("uptime %d s, want the event's hour carried forward", up)
+	}
+	if restCalls(f) != n {
+		t.Errorf("%d REST request(s) for stream events", restCalls(f)-n)
+	}
+	if r.rest.Ports[1].TxBytes != before.Ports[1].TxBytes {
+		t.Error("the overlay changed the REST read it was laid over")
+	}
+
+	// an older event is dropped; the reconcile replaces what the stream said before it
+	emitSw(f, "-interface.state", 2, centraltest.SwitchState(3, now.Add(-time.Minute), centraltest.SwitchSerial).Str(6, "1/1/2").Int(17, 2).Int(18, 2))
+	emitSw(f, ".stats", 6, centraltest.SwitchStat(now.Add(time.Second), centraltest.SwitchSerial).Int(5, 64).Int(8, 71))
+	s = swUntil(t, r, "the next statistics", func(s model.SwitchSnapshot) bool { v, _ := s.CPUPct.Get(); return v == 64 })
+	some(t, "1/1/2 link after an older event", swPort(t, s, "1/1/2").LinkUp, true)
+	clk.set(31 * time.Minute)
+	s, err := r.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := restCalls(f) - n; got != 3 {
+		t.Errorf("the reconcile made %d REST requests, want 3", got)
+	}
+	some(t, "1/1/2 link after the reconcile", swPort(t, s, "1/1/2").LinkUp, false)
+	some(t, "the stream's counters are kept: REST has none", swPort(t, s, "1/1/2").TxBytes, int64(1000))
+	if st := f.Streams()[0]; !strings.HasPrefix(st.EventTypes, centraltest.PrefixSwitch+".state,") || strings.Contains(st.EventTypes, "lldp") {
+		t.Errorf("asked for event types %q", st.EventTypes)
+	}
+
+	// the probe names no value
+	out := strings.Join(r.ProbeStream(context.Background(), 10*time.Millisecond), "\n")
+	for _, want := range []string{"stream switch-events: connected now: true", "switch-interface.state: 4 event(s)", "oper_status x", "about other devices, not kept: 1", "(no port_name) x1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("probe output lacks %q:\n%s", want, out)
+		}
+	}
+	for _, never := range []string{centraltest.SwitchSerial, "synthetic-renamed", "1/1/2", "vlan20", "SYNTH-", "740"} {
+		if strings.Contains(out, never) {
+			t.Errorf("probe output holds %q:\n%s", never, out)
+		}
+	}
+}
+
+func TestSwitchStreamDownShowsTheRESTReadAtItsAge(t *testing.T) {
+	f := centraltest.New(t, "new")
+	var clk shifted
+	r := streamSwitch(t, f, clk.now)
+	clk.set(20 * time.Minute)
+	s, _ := r.Fetch(context.Background())
+	if age := clk.now().Sub(s.ObservedAt); age > time.Minute {
+		t.Errorf("a quiet connected stream made the snapshot %s old", age)
+	}
+	f.Fail["-events"] = http.StatusForbidden
+	f.DropStreams()
+	s = swUntil(t, r, "the stream being down", func(s model.SwitchSnapshot) bool { return clk.now().Sub(s.ObservedAt) > 19*time.Minute })
+	if len(s.Ports) != 6 || s.Health != model.SourceOK {
+		t.Error("the REST read was lost with the stream")
+	}
+	if r.Client.heldFor() != 0 {
+		t.Error("HTTP 403 to the stream held REST")
+	}
+}

@@ -29,11 +29,13 @@ import (
 const (
 	StreamAP      = "/network-monitoring/v1alpha1/ap-events"
 	StreamClients = "/network-monitoring/v1/clients-events"
+	StreamSwitch  = "/network-monitoring/v1/switch-events"
 )
 
 const (
 	evPrefixAP     = "com.hpe.greenlake.network-monitoring.v1alpha1.aps."
 	evPrefixClient = "com.hpe.greenlake.network-monitoring.v1.clients."
+	evPrefixSwitch = "com.hpe.greenlake.network-monitoring.v1."
 )
 
 // The event types the readers use; a connection asks for these only.
@@ -91,7 +93,7 @@ type feed struct {
 	types string // the event-types query value
 
 	mu        sync.Mutex
-	subs      map[*streamState]bool
+	subs      map[subscriber]bool
 	cancel    context.CancelFunc
 	done      chan struct{}
 	connected bool
@@ -113,7 +115,11 @@ const seenMax = 4096
 
 // subscribe adds a reader's state to the feed of an endpoint, starting the
 // connection with the first subscriber.
-func (c *Client) subscribe(path string, types []string, prefix string, st *streamState) *feed {
+// subscriber is a reader's state: it takes an event and says whether the
+// event concerned its device.
+type subscriber interface{ apply(event) bool }
+
+func (c *Client) subscribe(path string, types []string, prefix string, st subscriber) *feed {
 	c.fmu.Lock()
 	defer c.fmu.Unlock()
 	if c.feeds == nil {
@@ -125,7 +131,7 @@ func (c *Client) subscribe(path string, types []string, prefix string, st *strea
 		for i, t := range types {
 			full[i] = prefix + t
 		}
-		f = &feed{c: c, path: path, types: strings.Join(full, ","), subs: map[*streamState]bool{}, seen: map[string]bool{}}
+		f = &feed{c: c, path: path, types: strings.Join(full, ","), subs: map[subscriber]bool{}, seen: map[string]bool{}}
 		f.stats.ByType = map[string]int{}
 		c.feeds[path] = f
 	}
@@ -141,7 +147,7 @@ func (c *Client) subscribe(path string, types []string, prefix string, st *strea
 }
 
 // unsubscribe removes a reader; the connection is closed with the last one.
-func (f *feed) unsubscribe(st *streamState) {
+func (f *feed) unsubscribe(st subscriber) {
 	f.mu.Lock()
 	delete(f.subs, st)
 	var cancel context.CancelFunc
@@ -352,9 +358,11 @@ func (f *feed) handle(msg []byte) {
 	}
 	f.stats.Events++
 	f.lastEvent = f.c.now()
-	short := ev.typ[strings.LastIndex(ev.typ, ".aps.")+1:]
-	if i := strings.Index(ev.typ, ".clients."); i >= 0 {
-		short = ev.typ[i+1:]
+	short := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(ev.typ, evPrefixAP), evPrefixClient), evPrefixSwitch)
+	if short == ev.typ {
+		short = "other" // a type that was not asked for is counted, not named
+	} else if strings.HasPrefix(ev.typ, evPrefixClient) {
+		short = "clients." + short
 	}
 	if len(f.stats.ByType) < 64 {
 		f.stats.ByType[short]++
@@ -372,7 +380,7 @@ func (f *feed) handle(msg []byte) {
 			f.seenOrder = f.seenOrder[1:]
 		}
 	}
-	subs := make([]*streamState, 0, len(f.subs))
+	subs := make([]subscriber, 0, len(f.subs))
 	for s := range f.subs {
 		subs = append(subs, s)
 	}
@@ -1008,31 +1016,7 @@ func (s *streamState) ageOut(d time.Duration) int {
 func (s *streamState) probeLines() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var kinds []string
-	for k := range s.lastOf {
-		kinds = append(kinds, k)
-	}
-	sort.Strings(kinds)
-	var out []string
-	for _, k := range kinds {
-		gaps := append([]time.Duration(nil), s.gaps[k]...)
-		sort.Slice(gaps, func(i, j int) bool { return gaps[i] < gaps[j] })
-		line := fmt.Sprintf("%s: %d event(s)", k, len(gaps)+1)
-		if len(gaps) > 0 {
-			line += fmt.Sprintf("; interval min %s, median %s, max %s", gaps[0].Round(time.Second), gaps[len(gaps)/2].Round(time.Second), gaps[len(gaps)-1].Round(time.Second))
-		}
-		var fields []string
-		for f, n := range s.fields {
-			if strings.HasPrefix(f, k+".") {
-				fields = append(fields, fmt.Sprintf("%s x%d", strings.TrimPrefix(f, k+"."), n))
-			}
-		}
-		sort.Strings(fields)
-		if len(fields) > 0 {
-			line += "; fields present: " + strings.Join(fields, ", ")
-		}
-		out = append(out, line)
-	}
+	out := noteLines(s.lastOf, s.gaps, s.fields)
 	out = append(out, fmt.Sprintf("held now: %d radio(s), %d BSSID(s), %d network(s), %d port(s), %d client(s); %d event(s) older than what was held were dropped; %d client stats event(s) came before that client's state",
 		len(s.radios), len(s.vaps), len(s.wlans), len(s.ports), len(s.clients), s.outOfDate, s.pendingStats))
 	return out
@@ -1296,4 +1280,55 @@ func pctInt(v int) model.Optional[int] {
 		return model.Some(v)
 	}
 	return model.None[int]()
+}
+
+// noteLines describes events by kind: count, intervals, which fields were
+// present. No value.
+func noteLines(lastOf map[string]time.Time, allGaps map[string][]time.Duration, present map[string]int) []string {
+	var kinds []string
+	for k := range lastOf {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	var out []string
+	for _, k := range kinds {
+		gaps := append([]time.Duration(nil), allGaps[k]...)
+		sort.Slice(gaps, func(i, j int) bool { return gaps[i] < gaps[j] })
+		line := fmt.Sprintf("%s: %d event(s)", k, len(gaps)+1)
+		if len(gaps) > 0 {
+			line += fmt.Sprintf("; interval min %s, median %s, max %s", gaps[0].Round(time.Second), gaps[len(gaps)/2].Round(time.Second), gaps[len(gaps)-1].Round(time.Second))
+		}
+		var fields []string
+		for f, n := range present {
+			if strings.HasPrefix(f, k+".") {
+				fields = append(fields, fmt.Sprintf("%s x%d", strings.TrimPrefix(f, k+"."), n))
+			}
+		}
+		sort.Strings(fields)
+		if len(fields) > 0 {
+			line += "; fields present: " + strings.Join(fields, ", ")
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// feedLines describes a feed for the probe: numbers only.
+func feedLines(f *feed) []string {
+	s, connected, last := f.snapshotStats()
+	line := fmt.Sprintf("stream %s: connected now: %v; connections made: %d; events: %d (about other devices, not kept: %d; duplicates: %d; malformed: %d)",
+		f.path[strings.LastIndex(f.path, "/")+1:], connected, s.Connects, s.Events, s.OtherDevices, s.Duplicates, s.Malformed)
+	if !last.IsZero() {
+		line += fmt.Sprintf("; last event %s ago", f.c.now().Sub(last).Round(time.Second))
+	}
+	out := []string{line}
+	var types []string
+	for k, n := range s.ByType {
+		types = append(types, fmt.Sprintf("%s x%d", k, n))
+	}
+	sort.Strings(types)
+	if len(types) > 0 {
+		out = append(out, "  all devices, by event type: "+strings.Join(types, ", "))
+	}
+	return out
 }

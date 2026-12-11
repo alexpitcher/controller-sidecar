@@ -28,6 +28,8 @@ import (
 const (
 	StreamAP       = "/network-monitoring/v1alpha1/ap-events"
 	StreamClients  = "/network-monitoring/v1/clients-events"
+	StreamSwitch   = "/network-monitoring/v1/switch-events"
+	PrefixSwitch   = "com.hpe.greenlake.network-monitoring.v1.switch"
 	PrefixAP       = "com.hpe.greenlake.network-monitoring.v1alpha1.aps."
 	PrefixClients  = "com.hpe.greenlake.network-monitoring.v1.clients."
 	streamQueueMax = 10000
@@ -120,8 +122,11 @@ func (f *Fake) serveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix := PrefixAP
-	if r.URL.Path == StreamClients {
+	switch r.URL.Path {
+	case StreamClients:
 		prefix = PrefixClients
+	case StreamSwitch:
+		prefix = PrefixSwitch
 	}
 	types := r.URL.Query().Get("event-types")
 	for _, t := range strings.Split(types, ",") {
@@ -301,3 +306,16 @@ func (f *Fake) StreamCounts() (pings, dataFrames int) {
 	defer f.mu.Unlock()
 	return f.Pings, f.ClientDataFrames
 }
+
+// SwitchEvent wraps a switch message in the StreamSwitchMessage oneof: 1
+// Switch, 2 Interface, 6 DeviceStats, 7 InterfaceStats.
+func SwitchEvent(which int, body PB) PB { return PB{}.Msg(which, body) }
+
+// SwitchState starts a switch state message (operation 1, timestamp 2,
+// serial_number 4); SwitchStat a statistics message (timestamp 1,
+// serial_number 3). Their timestamps are google.protobuf.Timestamp.
+func SwitchState(op int, at time.Time, serial string) PB {
+	return PB{}.Int(1, int64(op)).Time(2, at).Str(4, serial)
+}
+
+func SwitchStat(at time.Time, serial string) PB { return PB{}.Time(1, at).Str(3, serial) }

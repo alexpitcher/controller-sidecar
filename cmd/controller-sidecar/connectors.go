@@ -237,20 +237,27 @@ func newCentralAPReader(_ context.Context, s connector.Settings) (connector.APRe
 	if err != nil {
 		return nil, err
 	}
-	r := &central.APReader{Client: c, Serial: serial, Names: s["include_names"] == "true"}
+	stream, err := centralStream(s, c)
+	if err != nil {
+		return nil, err
+	}
+	return &central.APReader{Client: c, Serial: serial, Names: s["include_names"] == "true", Stream: stream}, nil
+}
+
+// centralStream reads settings.stream: Central's streaming API as the source
+// of telemetry (docs/39). New Central only, and off unless asked for until it
+// has run on Central.
+func centralStream(s connector.Settings, c *central.Client) (bool, error) {
 	switch v := strings.TrimSpace(s["stream"]); v {
 	case "", "false":
+		return false, nil
 	case "true":
-		// Central's streaming API as the source of telemetry (docs/39): new
-		// Central only, and off unless asked for until it has run on Central
 		if c.API() != central.APINew {
-			return nil, errors.New("settings.stream: streaming is built for new Central only (api: new)")
+			return false, errors.New("settings.stream: streaming is built for new Central only (api: new)")
 		}
-		r.Stream = true
-	default:
-		return nil, errors.New(`settings.stream must be "true" or "false"`)
+		return true, nil
 	}
-	return r, nil
+	return false, errors.New(`settings.stream must be "true" or "false"`)
 }
 
 // centralTestSSIDPrefix is the only kind of Wi-Fi network a Central writer can
@@ -341,7 +348,11 @@ func newCentralSwitchReader(_ context.Context, s connector.Settings) (connector.
 	if err != nil {
 		return nil, err
 	}
-	return &central.SwitchReader{Client: c, Serial: serial}, nil
+	stream, err := centralStream(s, c)
+	if err != nil {
+		return nil, err
+	}
+	return &central.SwitchReader{Client: c, Serial: serial, Stream: stream}, nil
 }
 
 func arubaOptions(s connector.Settings) (aruba.Options, error) {
