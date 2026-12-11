@@ -132,7 +132,7 @@ sources:
 Record PASS / FAIL / not observed per step, identifiers removed.
 
 1. Host key: `ssh-keyscan -p <port> <sw1> 2>/dev/null | ssh-keygen -lf -` from the test host prints one fingerprint per key type. Confirm them by running the same from the EVE-NG host itself (another path to the same node): the two lists must be equal. If the connector then refuses with "not the pinned one", its message prints the fingerprint of the key type it was offered: that one must be in the confirmed list; use it. STOP if the lists differ.
-2. `./controller-sidecar probe-switch -config <file> -type junos -ack-read-only-access`. Expected: a first line `junos: part number <something>, N access + 0 cage ports, PoE not reported` (what a vEX gives as its model is unknown; `EX9214` is the guess); a persona line (with ten ports the guess is UniFi Switch Industrial, matched by capability because no pairing row exists); one line per `ge-` port; a line saying the MAC table and LLDP were read. Paste the output and every log line starting `junos:`. If it fails, paste the error exactly.
+2. `./controller-sidecar probe-switch -config <file> -type junos -ack-read-only-access`. Expected, **revised after part 2's replies** (build `f8f8d8b` or later): a first line `junos: part number EX9214, 0 access + 10 cage ports, PoE no` (the switch reports every `ge-` port as fibre and answers the PoE request with a warning and no data); a persona line naming UniFi Switch XG, matched by capability because no pairing row exists; ten port lines of kind `uplink`; `MAC table: read, 3 address(es) on 3 port(s); LLDP: read, 1 neighbour(s)`. Paste the output and every log line starting `junos:`. If it fails, paste the error exactly.
    - With a wrong password the error must say the login was refused and must not contain the password.
    - Run it once with `address` on the other port if both 830 and 22 are reachable, and say which work.
 3. Compare the port lines of step 2, field by field, with the switch's own output taken within a minute:
@@ -141,7 +141,7 @@ Record PASS / FAIL / not observed per step, identifiers removed.
 |---|---|---|
 | The port list and its order | `show interfaces terse` | every `ge-` interface, in numeric order, and nothing else (no `ae0`, `fxp0`, `irb`, `lo0`) |
 | admin, link | `show interfaces terse` | `ge-0/0/7` admin down; `ge-0/0/1` to `6` up; unconnected ports link down |
-| speed, duplex | `show interfaces ge-0/0/1 extensive` | whatever the switch prints; a `?` where the switch prints `Auto` and gives no negotiated value is a finding to report, not a failure |
+| speed, duplex | `show interfaces ge-0/0/1 extensive` | speed 1000 on a port that is up; duplex `?` on every port (this switch prints none) |
 | rx/tx bytes, errors | `show interfaces ge-0/0/1 extensive` (traffic statistics, input and output errors) | equal within the traffic of the minute |
 | description | `show interfaces descriptions` | the probe does not print descriptions; in step 4, record what name the controller shows for the port of `ge-0/0/1` |
 | VLAN | `show vlans extensive` | `ge-0/0/1`, `2`: `access 20`; `ge-0/0/6`, `7`: `access 30`; `ge-0/0/5`: `native-untagged 20 +30`; `ge-0/0/3`, `4`: `?` (members of `ae0`) |
