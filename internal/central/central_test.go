@@ -1242,3 +1242,42 @@ func TestAnOfflineAccessPointIsASnapshotOfNothingKnown(t *testing.T) {
 	}
 	some(t, "port down", s.Ports[0].Up, false)
 }
+
+// The log says when a token is obtained or renewed and, every ten minutes, how
+// much of the budget is used: counts and durations, nothing else.
+func TestTokenAndBudgetLogLines(t *testing.T) {
+	var logs bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(old)
+	f := centraltest.New(t, "new")
+	o := options(t, f)
+	now := time.Now()
+	o.Now = func() time.Time { return now }
+	c, err := NewClient(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &APReader{Client: c, Serial: centraltest.APSerial, Now: o.Now}
+	ctx := context.Background()
+	if _, err := r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(11 * time.Minute)
+	if _, err := r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Hour)
+	if _, err := r.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := logs.String()
+	for _, want := range []string{"central: access token obtained (valid for 1h59m59s)", "central: access token renewed (valid for 1h59m59s)", "request(s) in the last hour of this connector's hourly budget of 1200"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("log lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "SYNTH") || strings.Contains(got, centraltest.APSerial) {
+		t.Errorf("the log names something:\n%s", got)
+	}
+}

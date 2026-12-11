@@ -31,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -164,6 +165,7 @@ type Client struct {
 	dayCalls  int
 	remaining int // the account's X-RateLimit-Remaining-Day; -1 unknown
 	calls     []time.Time
+	reported  time.Time // when the budget was last logged
 }
 
 var (
@@ -343,6 +345,18 @@ func (c *Client) spend(ctx context.Context) error {
 			return fmt.Errorf("%w: %d requests in the last hour, the hourly budget of this connector", ErrBudgetExhausted, n)
 		}
 		c.calls = append(c.calls, now)
+	}
+	// every ten minutes, say how much of the budget is used: the count is what
+	// an operator sharing the account needs, and it names nothing
+	if c.reported.IsZero() {
+		c.reported = now
+	} else if now.Sub(c.reported) >= 10*time.Minute {
+		c.reported = now
+		if c.api == APIClassic {
+			log.Printf("central: %d request(s) today of this connector's daily budget of %d; the account has %d left today (-1: not reported)", c.dayCalls, c.daily, c.remaining)
+		} else {
+			log.Printf("central: %d request(s) in the last hour of this connector's hourly budget of %d", len(c.calls), c.hourly)
+		}
 	}
 	wait := time.Duration(0)
 	if c.gap > 0 && !c.last.IsZero() {
