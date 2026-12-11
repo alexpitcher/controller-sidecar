@@ -1930,3 +1930,21 @@ What this shows, for synthetic devices and a synthetic gateway:
 
 **Not shown:** anything with a real gateway, which attributes the guests to its own port; the page.
 
+
+
+### 2026-12-11: 1820-8G persona, the 24-hour look: 13 h 16 min connected at a 23 s poll, then the whole site unreachable from the service host; most items not observed
+
+Reported by the rr test session, read-only, identifiers removed. Build `controller-sidecar 0.3.0-alpha.1+c13e612`, `poll_seconds: 20`, running since 2026-12-10 12:15:39Z. Looked at 11:46Z.
+
+**The site has been unreachable from the service host since 01:31:53Z.** Every other node at that site left the overlay at about 01:32Z and the site's monitoring marks all nine devices there down between 01:28Z and 01:33Z, while the service host reaches its own site and the Internet. So it is the site or its path, not the service; the cause is not established. The service was left running.
+
+| Item | Verdict | Observed |
+|---|---|---|
+| Service | **PASS** | Active, no service restart, about 11 MB; `/healthz` 503 and state UNREACHABLE, correctly, during the outage. |
+| Poll period at `poll_seconds: 20` | **PASS** | 2061 successful polls in the 13 h 16 min before the outage: one about every 23.2 s. |
+| Poll failures before the outage | noted | Three single ones (16:33Z, 16:47Z, 17:20Z), each a different table, each `no reply ... after 3 attempt(s)`, each recovered at the next poll; seven `telemetry stale=true` lines (snapshot age 1 m 0 s to 1 m 17 s) between 16:30Z and 16:52Z and none at other times. The 60 s build had no such failure in 21 hours. Too few to call strain on the switch's agent, and the cluster may equally be the path. |
+| Connection | **PASS** until the outage | CONNECTED continuously from the start to 01:31:53Z (13 h 16 min). Commands: `noop` 2159, `setparam` 1; no `upgrade`. |
+| Behaviour in the outage | **PASS**, with a known lag | The `state=` lines say UNREACHABLE (the fix of `175e66d`, seen working). 1272 failed informs about 29 s apart, with no backoff; polls back off to about 15 minutes apart (46 failed in a row). When the site returns, the first fresh snapshot can be up to about 16 minutes after the controller answers. |
+| Rate series, the switch's `snmpInSetRequests`, the controller's record, alarms | **not observed** | The controller and the switch are both unreachable. |
+
+To be completed by the tester when the site is back: the rate series, the switch's set-request counter, the controller's record and alarms.

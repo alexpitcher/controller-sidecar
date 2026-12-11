@@ -40,6 +40,13 @@ var products = map[string]Product{
 	// maintainer has one, so the SNMP reader can be run against real hardware.
 	// The QuickSpecs list no MIBs: what its agent answers is not documented.
 	"J9979A": {Number: "J9979A", Name: "HPE OfficeConnect 1820 8G Switch", Access: 8, AccessSpeeds: []int64{10, 100, 1000}, NoCLI: true},
+	// Not 1910s either: two HPE Networking Comware (CW) switches a lab has, the
+	// nearest thing to a 1910 the project can touch. Front panels from HPE's
+	// QuickSpecs for the CW 2050 and CW 2150 series (docs/SOURCES.md 52). Added
+	// so the reader can be pointed at them; what their agents answer, and
+	// whether they belong in this connector at all, is being found out (docs/31).
+	"S6X71A": {Number: "S6X71A", Name: "HPE Networking CW 2050 48G PoE+ 4SFP 410W Switch", Access: 48, AccessSpeeds: []int64{10, 100, 1000}, Uplinks: 4, UplinkSpeeds: []int64{1000, 2500}, PoE: true},
+	"S6X52A": {Number: "S6X52A", Name: "HPE Networking CW 2150 48G 4SFP+ Switch", Access: 48, AccessSpeeds: []int64{10, 100, 1000}, Uplinks: 4, UplinkSpeeds: []int64{1000, 10000}},
 	"JE008A": {Number: "JE008A", Name: "HP 1910-24G-PoE (170W) Switch", Access: 24, AccessSpeeds: []int64{10, 100, 1000}, Uplinks: 4, UplinkSpeeds: []int64{1000}, PoE: true},
 }
 
@@ -59,7 +66,8 @@ func LookupProduct(number string) (Product, bool) {
 	return p, ok
 }
 
-var productNumberRE = regexp.MustCompile(`\bJ(?:[A-Z][0-9]{3}|[0-9]{4})[A-Z]\b`)
+// J-numbers (JE006A, J9979A) and the newer S-numbers (S6X71A).
+var productNumberRE = regexp.MustCompile(`\b(?:J(?:[A-Z][0-9]{3}|[0-9]{4})|S[0-9][A-Z][0-9]{2})[A-Z]\b`)
 
 // productNumbersIn returns every HPE-style product number in a string the
 // device reported, in order.
