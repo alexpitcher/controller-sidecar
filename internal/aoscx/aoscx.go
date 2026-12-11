@@ -133,6 +133,25 @@ type PoEInterface struct {
 	} `json:"pd_information"`
 }
 
+// powering reports whether the port shows any sign of PoE hardware at work:
+// it is delivering, or power is drawn from it or allocated to it.
+func (p PoEInterface) powering() bool {
+	if m := p.Measurements; m != nil && m.PowerDrawn != nil && *m.PowerDrawn > 0 {
+		return true
+	}
+	for _, m := range p.PowerMgmt {
+		if m.PSEAllocatedPower != nil && *m.PSEAllocatedPower > 0 {
+			return true
+		}
+	}
+	for _, s := range p.Status {
+		if s.PoweringStatus == "delivering" {
+			return true
+		}
+	}
+	return false
+}
+
 // pdClass reads "ClassN" as N; anything else is not a class.
 func pdClass(s string) (int, bool) {
 	rest, ok := strings.CutPrefix(s, "Class")
@@ -180,6 +199,10 @@ type Result struct {
 	PartialErrors []string
 	// Layout is what discovery found on the device (live fetch only).
 	Layout LayoutReport
+	// NoPoE: the ports answered PoE reads, but the switch has no PoE power to
+	// give and powers nothing, so no port carries PoE in the snapshot (live
+	// fetch only; see FetchSwitch).
+	NoPoE bool
 }
 
 // Normalize maps raw per-interface data onto the layout. A port absent from

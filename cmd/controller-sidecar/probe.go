@@ -130,12 +130,20 @@ func probeAggregates(ctx context.Context, s *aoscx.Session, w io.Writer) error {
 }
 
 func probeAOSCX(ctx context.Context, s *aoscx.Session, version string, w io.Writer) error {
-	res, err := s.FetchSwitch(ctx, layoutOf(ctx, s), "probe", time.Now())
+	layout := layoutOf(ctx, s)
+	res, err := s.FetchSwitch(ctx, layout, "probe", time.Now())
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "AOS-CX REST %s: %d ports in layout, %d out-of-layout interfaces\n", version, len(res.Snapshot.Ports), len(res.Unmapped))
-	fmt.Fprintf(w, "%-8s %-10s %-6s %-6s %-9s %-11s %-7s %-14s %s\n", "port", "kind", "admin", "link", "speedMbps", "poe", "drawnW", "rxBytes", "txBytes")
+	maxOf := map[string]string{}
+	for _, sp := range layout {
+		maxOf[sp.NativeID] = "?"
+		if sp.CapableMbps > 0 {
+			maxOf[sp.NativeID] = fmt.Sprint(sp.CapableMbps)
+		}
+	}
+	fmt.Fprintf(w, "%-8s %-10s %-8s %-6s %-6s %-9s %-11s %-7s %-14s %s\n", "port", "kind", "maxMbps", "admin", "link", "speedMbps", "poe", "drawnW", "rxBytes", "txBytes")
 	for _, p := range res.Snapshot.Ports {
 		admin, link, speed, poe, drawn := "?", "?", "?", "-", "?"
 		if v, ok := p.AdminUp.Get(); ok {
@@ -156,18 +164,28 @@ func probeAOSCX(ctx context.Context, s *aoscx.Session, version string, w io.Writ
 				drawn = fmt.Sprintf("%.1f", v)
 			}
 		}
-		fmt.Fprintf(w, "%-8s %-10s %-6s %-6s %-9s %-11s %-7s %-14s %s\n", p.NativeID, p.Kind, admin, link, speed, poe, drawn, optStr(p.RxBytes.Get()), optStr(p.TxBytes.Get()))
+		fmt.Fprintf(w, "%-8s %-10s %-8s %-6s %-6s %-9s %-11s %-7s %-14s %s\n", p.NativeID, p.Kind, maxOf[p.NativeID], admin, link, speed, poe, drawn, optStr(p.RxBytes.Get()), optStr(p.TxBytes.Get()))
+	}
+	if res.NoPoE {
+		fmt.Fprintf(w, "PoE: %s\n", aoscx.NoPoENote)
 	}
 	rep := res.Layout
 	fmt.Fprintf(w, "layout discovery: %d physical (type=system, member/slot/port) interfaces; missing %v; outside layout %v; VSF members %v\n", rep.Physical, rep.Missing, rep.Extra, rep.VSFMembers)
 	for _, x := range rep.Warnings {
 		fmt.Fprintf(w, "layout warning: %s\n", x)
 	}
+	// What the check compares depends on where the layout came from: one read
+	// from the switch itself agrees with the switch by construction.
+	if useDeviceLayout {
+		fmt.Fprintf(w, "layout: read from the switch itself (personas.switch.unifi_model is auto), so there is no expected shape to compare it with. A port is uplink-class when its connector is a cage or its maximum speed is %d Mb/s or more; a port that reports neither is access\n", aoscx.UplinkMinMbps)
+	} else {
+		fmt.Fprintf(w, "layout: the built-in CX 6300M 24SR10 layout (a persona is named), compared with what the switch reports\n")
+	}
 	if rep.OK() {
-		fmt.Fprintf(w, "layout check: the device matches the expected 24SR10 shape\n")
+		fmt.Fprintf(w, "layout check: %s\n", aoscx.LayoutSummary(layout, rep))
 	}
 	sort.Strings(res.Unmapped)
-	fmt.Fprintf(w, "out-of-layout interfaces: %v\n", res.Unmapped)
+	fmt.Fprintf(w, "out-of-layout interfaces (never reported as ports; of these only one named lagN with members is a link aggregation group): %v\n", res.Unmapped)
 	for _, e := range res.PartialErrors {
 		fmt.Fprintf(w, "partial: %s\n", e)
 	}

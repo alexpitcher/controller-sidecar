@@ -163,7 +163,54 @@ type labPlan struct {
 	switchMAC  string // the real switch Mist knows (sources.mist.switch_mac)
 }
 
+// planOpened is what planning has opened on real devices so far: a start that
+// is refused after a login must log out again, whichever check refused it.
+type planOpened struct {
+	cfg    *config.Config
+	reader connector.SwitchReader
+	ap     connector.APReader
+}
+
+func (p *planOpened) close() {
+	c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cc()
+	if p.reader != nil {
+		if err := p.reader.Close(c); err != nil {
+			log.Printf("%s logout: %v", p.reader.Vendor(), err)
+		}
+	}
+	if p.ap != nil {
+		if err := p.ap.Close(c); err != nil {
+			log.Printf("%s logout: %v", p.ap.Vendor(), err)
+		}
+	}
+	if p.cfg != nil {
+		closeCXSessions(p.cfg)
+	}
+}
+
+// opened is what a finished plan holds open, for runLab to close on any exit.
+func (plan *labPlan) opened() *planOpened {
+	p := &planOpened{cfg: plan.cfg, reader: plan.reader}
+	if plan.ap != nil {
+		p.ap = plan.ap.reader
+	}
+	return p
+}
+
+// planLab checks the options and the config and reads what the plan needs from
+// the devices. If it fails, nothing is left logged in.
 func planLab(o labOpts) (*labPlan, error) {
+	var op planOpened
+	plan, err := planLabOpen(o, &op)
+	if err != nil {
+		op.close()
+		return nil, err
+	}
+	return plan, nil
+}
+
+func planLabOpen(o labOpts, op *planOpened) (*labPlan, error) {
 	var errs []error
 	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
 	sources := 0
@@ -241,8 +288,9 @@ func planLab(o labOpts) (*labPlan, error) {
 		return nil, fmt.Errorf("config mode is %q: runs require mode: lab or production", cfg.Mode)
 	}
 	sessionLedgerDir = o.StateDir
+	op.cfg = cfg
 	if o.NoSwitch {
-		return (&labPlan{cfg: cfg, noSwitch: true}).withAP(o, cfg, "")
+		return (&labPlan{cfg: cfg, noSwitch: true}).withAP(o, cfg, "", op)
 	}
 	var (
 		autoPM      *render.PortMap
@@ -259,6 +307,7 @@ func planLab(o labOpts) (*labPlan, error) {
 		if autoPersona, autoPM, autoLayout, connReader, err = switchFromConnector(o, cfg); err != nil {
 			return nil, err
 		}
+		op.reader = connReader
 	case config.IsAuto(cfg.Personas.Switch.UnifiModel):
 		if autoPersona, autoPM, autoLayout, earlySess, err = autoSwitch(o, cfg); err != nil {
 			return nil, err
@@ -382,19 +431,20 @@ func planLab(o labOpts) (*labPlan, error) {
 			return nil, errors.New("sources.mist.switch_mac must be set for -live-mist-switch")
 		}
 		plan.mistSwitch, plan.switchMAC = true, sm
-		return plan.withAP(o, cfg, mac)
+		return plan.withAP(o, cfg, mac, op)
 	}
-	return plan.withAP(o, cfg, mac)
+	return plan.withAP(o, cfg, mac, op)
 }
 
 // withAP adds the optional AP half and the CX session, then returns the plan.
-func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string) (*labPlan, error) {
+func (plan *labPlan) withAP(o labOpts, cfg *config.Config, mac string, op *planOpened) (*labPlan, error) {
 	var err error
 	if o.WithAP {
 		nm, _ := model.NormalizeMAC(mac)
 		if plan.ap, err = planAP(o, cfg, nm, plan.mist); err != nil {
 			return nil, err
 		}
+		op.ap = plan.ap.reader
 		if real, ok := model.NormalizeMAC(cfg.Sources.Mist.APMAC); ok && cfg.Telemetry.JoinAP() && plan.pm != nil {
 			// With identity: device the AP persona's MAC is the real one: nothing to rewrite.
 			if virt, ok := model.NormalizeMAC(plan.ap.mac); ok && virt != real {
@@ -478,11 +528,21 @@ func effectiveMaxAge(configured, interval time.Duration) time.Duration {
 	return configured
 }
 
+// afterPlanHook is nil outside tests: it runs once the plan holds its sessions.
+var afterPlanHook func()
+
 func runLab(ctx context.Context, o labOpts, out io.Writer) error {
 	o.ctx = ctx
 	plan, err := planLab(o)
 	if err != nil {
 		return err
+	}
+	// Whatever ends the run from here on (a refusal, an error, a panic passing
+	// through), nothing stays logged in. Sessions the run closes itself on the
+	// way out are already closed by then.
+	defer plan.opened().close()
+	if afterPlanHook != nil {
+		afterPlanHook()
 	}
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	informURL, err := emu.ResolveInformURL(rctx, plan.cfg.Controller.InformURL)

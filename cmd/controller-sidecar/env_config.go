@@ -141,7 +141,13 @@ func cxPortsViaREST(ctx context.Context, base, version, user, pass, fp string) (
 	if err != nil {
 		return nil, catalog.Fingerprint{}, err
 	}
-	defer s.Close(ctx)
+	defer func() { // its own deadline: ctx may be the reason the read ended
+		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cc()
+		if err := s.Close(c); err != nil {
+			log.Printf("aoscx logout: %v", err)
+		}
+	}()
 	ifaces, err := s.FetchInterfaces(ctx)
 	if err != nil {
 		return nil, catalog.Fingerprint{}, err

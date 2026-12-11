@@ -125,6 +125,11 @@ func (s *Session) FetchSerial(ctx context.Context) (string, error) {
 	return v.ProductInfo.Serial, nil
 }
 
+// ErrNoPoEBudget means the chassis answered and reports no PoE power to give:
+// no poe_power.available_power, or one that is not positive. It is not a failed
+// read.
+var ErrNoPoEBudget = errors.New("aoscx: the switch did not report its PoE power budget")
+
 // FetchPoEBudget reads the switch's total PoE power available in watts (GET only):
 // chassis poe_power.available_power (370 on the maintainer's 6300M, the test-bed record, 2026-12-07).
 func (s *Session) FetchPoEBudget(ctx context.Context) (float64, error) {
@@ -141,7 +146,7 @@ func (s *Session) FetchPoEBudget(ctx context.Context) (float64, error) {
 		return 0, err
 	}
 	if v.PoE.Available == nil || *v.PoE.Available <= 0 {
-		return 0, errors.New("aoscx: the switch did not report its PoE power budget")
+		return 0, ErrNoPoEBudget
 	}
 	return *v.PoE.Available, nil
 }

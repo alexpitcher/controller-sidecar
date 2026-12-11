@@ -133,23 +133,42 @@ func PortsOfMACs(macs []model.MACEntry, want []string) []string {
 	return out
 }
 
-// ProbePoE reports whether the switch can power devices: its first access port
-// answers a poe_interface read (a switch without PoE answers 404). GET only.
+// ProbePoE reports whether the switch can power devices. A switch without PoE
+// answers 404 to its first access port's poe_interface read. One that answers
+// has PoE unless the chassis reports no PoE power to give and no access port
+// shows power at work (as FetchSwitch decides; a virtual AOS-CX switch answers
+// the per-port read with a port that is "searching"). GET only.
 func (s *Session) ProbePoE(ctx context.Context, layout []PortSpec) (bool, error) {
+	budgetRead := false
 	for _, sp := range layout {
 		if sp.Kind != model.KindAccess {
 			continue
 		}
-		_, err := s.Get(ctx, "system/interfaces/"+url.PathEscape(sp.NativeID)+"/poe_interface")
+		b, err := s.Get(ctx, "system/interfaces/"+url.PathEscape(sp.NativeID)+"/poe_interface")
 		var se *StatusError
 		switch {
 		case err == nil:
-			return true, nil
 		case errors.As(err, &se) && se.Status == http.StatusNotFound:
+			if budgetRead {
+				continue // this port has no PoE; another may
+			}
 			return false, nil
 		default:
 			return false, err
 		}
+		var p PoEInterface
+		if json.Unmarshal(b, &p) == nil && p.powering() {
+			return true, nil
+		}
+		if !budgetRead {
+			if _, err := s.FetchPoEBudget(ctx); !errors.Is(err, ErrNoPoEBudget) {
+				return true, nil // a budget, or one that could not be read: the port answered
+			}
+			budgetRead = true
+		}
+	}
+	if budgetRead {
+		return false, nil
 	}
 	return false, errors.New("aoscx: no access port to probe for PoE")
 }
