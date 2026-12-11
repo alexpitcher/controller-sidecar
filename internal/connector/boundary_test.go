@@ -22,13 +22,14 @@ const modulePath = "github.com/alexpitcher/controller-sidecar"
 // devices. A new connector is added here; a name whose directory does not
 // exist yet is allowed, so the list can be ahead of the code.
 var vendorPackages = map[string]bool{
-	"aoscx":  true,
-	"aoss":   true,
-	"aruba":  true,
-	"hp1910": true,
-	"junos":  true,
-	"mist":   true,
-	"nokia":  true,
+	"aoscx":   true,
+	"aoss":    true,
+	"aruba":   true,
+	"central": true,
+	"hp1910":  true,
+	"junos":   true,
+	"mist":    true,
+	"nokia":   true,
 }
 
 // neutralInConnectors are the non-vendor internal packages

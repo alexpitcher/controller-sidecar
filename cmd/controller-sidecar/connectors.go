@@ -15,6 +15,7 @@ import (
 	"github.com/alexpitcher/controller-sidecar/internal/aoscx"
 	"github.com/alexpitcher/controller-sidecar/internal/aoss"
 	"github.com/alexpitcher/controller-sidecar/internal/aruba"
+	"github.com/alexpitcher/controller-sidecar/internal/central"
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
 	"github.com/alexpitcher/controller-sidecar/internal/hp1910"
 	"github.com/alexpitcher/controller-sidecar/internal/junos"
@@ -41,6 +42,112 @@ func init() {
 	connector.RegisterAP("aruba-instant", newArubaInstantReader)
 	connector.RegisterAP("aruba-aos8", newArubaAOS8Reader)
 	connector.RegisterAP("nokia-beacon", newNokiaBeaconReader)
+	connector.RegisterAP(central.VendorAP, newCentralAPReader)
+	connector.RegisterSwitch(central.VendorSwitch, newCentralSwitchReader)
+}
+
+// centralClients holds one client per Central account of this process, so the
+// access point and the switch of one account share its request budget and,
+// for Classic Central, its token.
+var (
+	centralMu      sync.Mutex
+	centralClients = map[string]*central.Client{}
+)
+
+// centralClient builds the Aruba Central client (docs/37). base_url (the
+// account's API host), settings.api ("new" or "classic": the two Centrals take
+// different credentials and there is no default), settings.client_id, and the
+// client secret as the first line of the credential_ref file.
+//
+//   - new: optional settings.glp_workspace_id (a GreenLake-platform
+//     credential), settings.hourly_budget.
+//   - classic: settings.refresh_token_ref (a file: reference to the refresh
+//     token of a token made in Central's API Gateway), settings.token_state_file
+//     (where each renewed token is kept, 0600, in the state directory);
+//     optional settings.daily_budget and settings.daily_reserve.
+func centralClient(s connector.Settings) (*central.Client, error) {
+	if err := need(s, "base_url", "api", "client_id"); err != nil {
+		return nil, err
+	}
+	sec := strings.TrimSpace(s["secret"])
+	if sec == "" {
+		return nil, errors.New("missing the client secret: set credential_ref to a file holding it")
+	}
+	o := central.Options{API: central.API(strings.TrimSpace(s["api"])), BaseURL: s["base_url"], ClientID: strings.TrimSpace(s["client_id"]), ClientSecret: sec,
+		GLPWorkspaceID: strings.TrimSpace(s["glp_workspace_id"]), TokenStateFile: strings.TrimSpace(s["token_state_file"]), TokenURL: s["token_url"]}
+	for key, dst := range map[string]*int{"daily_budget": &o.DailyBudget, "daily_reserve": &o.DailyReserve, "hourly_budget": &o.HourlyBudget} {
+		if v := strings.TrimSpace(s[key]); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return nil, errors.New("settings." + key + " must be a positive number")
+			}
+			*dst = n
+		}
+	}
+	if o.API == central.APIClassic {
+		if err := need(s, "refresh_token_ref", "token_state_file"); err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(s["refresh_token_ref"], "file:") {
+			return nil, errors.New("settings.refresh_token_ref must be a file: reference")
+		}
+		rt, err := secret.Read(s["refresh_token_ref"])
+		if err != nil {
+			return nil, err
+		}
+		o.RefreshToken = strings.TrimSpace(rt)
+	}
+	// one client per account; the key holds no secret
+	key := string(o.API) + "|" + o.BaseURL + "|" + o.ClientID + "|" + o.TokenStateFile
+	centralMu.Lock()
+	defer centralMu.Unlock()
+	if c, ok := centralClients[key]; ok {
+		return c, nil
+	}
+	c, err := central.NewClient(o)
+	if err != nil {
+		return nil, err
+	}
+	centralClients[key] = c
+	return c, nil
+}
+
+// newCentralAPReader: an access point managed by HPE Aruba Networking Central,
+// read through Central's API (docs/37). The settings of centralClient plus
+// settings.serial (the AP's serial number); optional include_names=true.
+// Built from HPE's documentation; never run against Central.
+func newCentralAPReader(_ context.Context, s connector.Settings) (connector.APReader, error) {
+	if err := need(s, "serial"); err != nil {
+		return nil, err
+	}
+	serial := strings.TrimSpace(s["serial"])
+	if err := central.CheckSerial(serial); err != nil {
+		return nil, err
+	}
+	c, err := centralClient(s)
+	if err != nil {
+		return nil, err
+	}
+	return &central.APReader{Client: c, Serial: serial, Names: s["include_names"] == "true"}, nil
+}
+
+// newCentralSwitchReader: a switch managed by Aruba Central, read through
+// Central's API. The settings of centralClient plus settings.serial. Central's
+// documented API has no port counters and no MAC table: a switch that can be
+// read directly (aoscx, aos-s) shows more that way (docs/37).
+func newCentralSwitchReader(_ context.Context, s connector.Settings) (connector.SwitchReader, error) {
+	if err := need(s, "serial"); err != nil {
+		return nil, err
+	}
+	serial := strings.TrimSpace(s["serial"])
+	if err := central.CheckSerial(serial); err != nil {
+		return nil, err
+	}
+	c, err := centralClient(s)
+	if err != nil {
+		return nil, err
+	}
+	return &central.SwitchReader{Client: c, Serial: serial}, nil
 }
 
 func arubaOptions(s connector.Settings) (aruba.Options, error) {

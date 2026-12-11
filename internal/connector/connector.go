@@ -60,6 +60,22 @@ type APReader interface {
 	Close(ctx context.Context) error
 }
 
+// RawReply is one raw reply of a vendor API, for a probe command that prints
+// its key names and value types and never a value.
+type RawReply struct {
+	Name string // what was asked, in words; never an identifier
+	JSON []byte // the reply as received; nil when Err is set
+	Err  error
+}
+
+// ShapeProber is optionally implemented by a reader: it repeats its
+// documented reads once (read-only, small pages) and returns the raw replies,
+// so the field names a connector was built on can be checked against a real
+// device without anyone reading its data.
+type ShapeProber interface {
+	ProbeShapes(ctx context.Context) []RawReply
+}
+
 // ErrUnsupported is returned by a writer for a setting its hardware or API
 // cannot do.
 var ErrUnsupported = errors.New("connector: setting not supported by this connector")
