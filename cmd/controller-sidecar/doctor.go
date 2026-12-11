@@ -514,6 +514,11 @@ func doctorCrashes(stateDir string, now time.Time, ok func(string, ...any), warn
 		warn(t, writeCheckAck)
 	}
 	loop := readLoop(crashDir(stateDir))
+	if loop.Count >= crashLoopAfter && loop.Last != nil && loop.Last.Kind == "refused" {
+		warn(fmt.Sprintf("the service's start has been refused %d times in a row, so each start now waits before it signs in to a device. The refusal: %s", loop.Count, loop.Last.What),
+			"correct what the message names; a start after a change to the config, a secret file or the binary is immediate")
+		return
+	}
 	if loop.Count >= crashLoopAfter {
 		warn(fmt.Sprintf("the service is in a crash loop: its last %d runs ended the same way soon after starting, so each start now waits before it signs in to a device (newest report: %s)", loop.Count, crashDir(stateDir)), send+"; after a change to the config the next start is immediate")
 		return

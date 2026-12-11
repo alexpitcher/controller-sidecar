@@ -12,6 +12,8 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -270,6 +272,7 @@ func TestFatalErrorsAreReportedAndALoopBacksOff(t *testing.T) {
 		if d := startDelay(cr.loop, "another config", time.Now()); d != 0 {
 			t.Fatalf("a changed config must start at once: %s", d)
 		}
+		cr.markStarted() // the service was up: what follows is a fatal error, not a refused start
 		log.SetOutput(cr.tee)
 		log.Printf("switch not readable yet at %s", fakeAddr)
 		log.SetOutput(os.Stderr)
@@ -783,6 +786,7 @@ func TestBundleHoldsNoIdentifierOfAnyRegisteredConnectorsFake(t *testing.T) {
 			if !bytes.Contains(raw, []byte(f.expect)) {
 				t.Fatalf("the fake's snapshot does not hold %q, so this test would prove nothing:\n%s", f.expect, raw)
 			}
+			cr.markStarted()
 			cr.finish(fmt.Errorf("%s: gave up after reading %s", typ, raw), false)
 			log.SetOutput(os.Stderr)
 
@@ -845,5 +849,173 @@ func TestASecondSwitchOrAccessPointIsRefusedWithWhatToDo(t *testing.T) {
 	t.Setenv(envMetricsAddr, "127.0.0.1:9110")
 	if defaultMetricsAddr() != "127.0.0.1:9110" {
 		t.Error("SIDECAR_METRICS_ADDR must set the default health address")
+	}
+}
+
+// A refused start is not a crash. Each class of expected refusal prints its
+// message and fails the command, and leaves no crash report and no request
+// for a bundle; the same refusal three times still delays the next start,
+// because a supervisor repeats it at restart speed.
+func TestARefusedStartIsNotACrash(t *testing.T) {
+	type refusal struct {
+		cfg   func(t *testing.T) string
+		extra []string
+		want  string // part of the message
+	}
+	edit := func(t *testing.T, p string, f func(string) string) string {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out := f(string(b)); out == string(b) {
+			t.Fatalf("the test's edit of %s changed nothing", p)
+		} else if err := os.WriteFile(p, []byte(out), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	classes := map[string]refusal{
+		"configuration": {
+			cfg: func(t *testing.T) string {
+				return edit(t, crashConfig(t, t.TempDir()), func(s string) string { return strings.Replace(s, "poll_seconds: 45", "poll_seconds: 2", 1) })
+			},
+			want: "poll_seconds 2 below floor",
+		},
+		"a second device": {
+			cfg: func(t *testing.T) string {
+				return edit(t, crashConfig(t, t.TempDir()), func(s string) string {
+					return strings.Replace(s, "polling:", "    - type: aos-s\n      enabled: true\n      base_url: \"https://192.0.2.20\"\n      api_version: \"v4\"\npolling:", 1)
+				})
+			},
+			want: "more than one switch is configured",
+		},
+		"acknowledgement": { // a start without the owner's statements is refused
+			cfg:   func(t *testing.T) string { return crashConfig(t, t.TempDir()) },
+			extra: []string{"-ack-read-only-access=false"},
+			want:  "ack",
+		},
+		"identity": { // the real MAC as identity, with no MAC to use
+			cfg: func(t *testing.T) string {
+				return edit(t, crashConfig(t, t.TempDir()), func(s string) string {
+					return strings.Replace(s, `unifi_model: "auto"`, "unifi_model: \"auto\"\n    identity: device", 1)
+				})
+			},
+			want: "identity: device needs the real device's MAC",
+		},
+		"catalogue": { // an access point model no persona is paired with
+			cfg: func(t *testing.T) string {
+				f := newFakeAruba(t)
+				back, _ := url.Parse(f.srv.URL)
+				px := httputil.NewSingleHostReverseProxy(back)
+				px.ModifyResponse = func(r *http.Response) error {
+					b, _ := io.ReadAll(r.Body)
+					b = bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("MODEL: 315"), []byte("MODEL: 999")), []byte("315(indoor)"), []byte("999(indoor)"))
+					r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+					r.Header.Set("Content-Length", fmt.Sprint(len(b)))
+					return nil
+				}
+				srv := httptest.NewServer(px)
+				t.Cleanup(srv.Close)
+				return arubaConfig(t, "aruba-instant", srv.URL, "http://127.0.0.1:1/inform")
+			},
+			want: "999",
+		},
+		"no such access point": { // the controller answers, and lists no access point of that name
+			cfg: func(t *testing.T) string {
+				back, _ := url.Parse(newFakeAruba(t).srv.URL)
+				px := httputil.NewSingleHostReverseProxy(back)
+				direct := px.Director
+				px.Director = func(r *http.Request) {
+					direct(r)
+					r.URL.RawQuery = strings.ReplaceAll(r.URL.RawQuery, "lab-ap-none", "lab-ap-315") // the fake's fixtures are per name
+				}
+				srv := httptest.NewServer(px)
+				t.Cleanup(srv.Close)
+				return edit(t, arubaConfig(t, "aruba-aos8", srv.URL, "http://127.0.0.1:1/inform"), func(s string) string {
+					return strings.Replace(s, "lab-ap-315", "lab-ap-none", 1)
+				})
+			},
+			want: "no active access point with the name",
+		},
+		"sign-in refused": {
+			cfg: func(t *testing.T) string {
+				p := nokiaConfig(t, nokiatest.New(t).URL(), "http://127.0.0.1:1/inform")
+				cfg, _ := config.Load(p)
+				os.WriteFile(strings.TrimPrefix(cfg.Sources.Other[0].CredentialRef, "file:"), []byte("not-the-password\n"), 0o600)
+				return p
+			},
+			want: "login",
+		},
+	}
+	for name, r := range classes {
+		t.Run(name, func(t *testing.T) {
+			state := filepath.Join(t.TempDir(), "state")
+			cfgPath := r.cfg(t)
+			var logged bytes.Buffer
+			log.SetOutput(&logged)
+			defer log.SetOutput(os.Stderr)
+			args := append([]string{"-config", cfgPath, "-state-dir", state, "-device-ip", "192.0.2.50", "-ap-ip", "192.0.2.51", "-metrics-addr", "off",
+				"-ack-isolated-controller", "-ack-read-only-access"}, r.extra...)
+			// a class that gets as far as reading its device must name a fake on loopback
+			if b, _ := os.ReadFile(cfgPath); bytes.Contains(b, []byte(fakeAddr)) && !slices.Contains([]string{"configuration", "a second device", "acknowledgement", "identity"}, name) {
+				t.Fatalf("this class reads its device: its config must not name %s", fakeAddr)
+			}
+			var err error
+			for i := 0; i < crashLoopAfter; i++ {
+				err = runMain(args)
+				if err == nil || !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(r.want)) {
+					t.Fatalf("the start must be refused with a message naming %q: %v", r.want, err)
+				}
+			}
+			if files := crashFiles(state); len(files) != 0 {
+				t.Errorf("a refused start must leave no crash report: %v", files)
+			}
+			for _, never := range []string{"crash report", "bundle", "crashed"} {
+				if strings.Contains(logged.String(), never) {
+					t.Errorf("a refused start must not speak of %q:\n%s", never, logged.String())
+				}
+			}
+			if !strings.Contains(logged.String(), "the previous start was refused") {
+				t.Errorf("the next start says the previous one was refused:\n%s", logged.String())
+			}
+			// not a crash for doctor either, but the repeated refusal is named and delays the start
+			var d bytes.Buffer
+			doctorCrashes(state, time.Now(), func(f string, a ...any) { fmt.Fprintf(&d, "OK "+f+"\n", a...) },
+				func(what, fix string) { fmt.Fprintln(&d, "WARN", what, fix) }, func(string, ...any) {})
+			if !strings.Contains(d.String(), "start has been refused 3 times") || strings.Contains(d.String(), "bundle") || strings.Contains(d.String(), "crash loop") {
+				t.Errorf("doctor: %s", d.String())
+			}
+			l := readLoop(crashDir(state))
+			if l.Last == nil || l.Last.Kind != "refused" || startDelay(l, l.Fingerprint, time.Now()) <= 0 {
+				t.Errorf("three identical refusals must delay the next start: %+v", l)
+			}
+			if fileExists(filepath.Join(crashDir(state), "running.json")) {
+				t.Error("a refused start leaves no marker of a run in progress")
+			}
+		})
+	}
+	// the state directory in use by another instance: refused before anything is recorded
+	state := filepath.Join(t.TempDir(), "state")
+	cr, err := startCrashReporting(state, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cr.finish(nil, true)
+	if err := runMain([]string{"-config", crashConfig(t, t.TempDir()), "-state-dir", state}); !errors.Is(err, errStateDirInUse) || len(crashFiles(state)) != 0 {
+		t.Fatalf("lock held: %v %v", err, crashFiles(state))
+	}
+}
+
+// An error after the service is up is unexpected: that one is reported.
+func TestAnErrorAfterTheStartIsStillReported(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	cr, err := startCrashReporting(state, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = newRunReport(time.Now()) // what runLab does once it has started
+	cr.finish(errors.New("the state store failed"), false)
+	if rep := onlyCrashFile(t, state, "fatal"); !strings.Contains(rep, "the state store failed") {
+		t.Fatal(rep)
 	}
 }

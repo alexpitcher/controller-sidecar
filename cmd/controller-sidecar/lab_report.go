@@ -44,6 +44,7 @@ type runReport struct {
 }
 
 func newRunReport(now time.Time) *runReport {
+	crashRep.Load().markStarted() // runLab is past its start: an error from here on is not a refused start
 	return &runReport{start: now, byRol: map[string]*deviceReport{}}
 }
 
