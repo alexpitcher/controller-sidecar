@@ -411,6 +411,23 @@ func TestDoctorIdentityLine(t *testing.T) {
 	}
 }
 
+// doctor finds the kept choice whether the service ran as `run` (state in
+// <state-dir>/adoption) or as `lab -state-dir` (state in the directory itself):
+// a lab run printed no identity line (2026-12-11).
+func TestDoctorFindsTheIdentityChoiceOfALabRun(t *testing.T) {
+	for _, sub := range []string{"adoption", ""} {
+		dir := t.TempDir()
+		at := filepath.Join(dir, sub)
+		os.MkdirAll(at, 0o700)
+		os.WriteFile(identityChoicePath(at, "switch"), []byte(`{"mode":"virtual","why":"an install from before"}`), 0o600)
+		var out bytes.Buffer
+		runDoctor(context.Background(), "../../config.lab.example.yaml", "127.0.0.1:1", dir, &out)
+		if !strings.Contains(out.String(), "the switch persona's identity is a virtual MAC: an install from before") {
+			t.Fatalf("state in %q: no identity line:\n%s", sub, out.String())
+		}
+	}
+}
+
 // One address line per persona at a start: which one depends on the kept clock.
 func TestAddressStartLinesSayWhichCaseApplies(t *testing.T) {
 	cfg, err := config.Load("../../config.lab.example.yaml")
