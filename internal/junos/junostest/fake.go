@@ -188,6 +188,7 @@ type Fake struct {
 	st       State
 	requests []string
 	sessions int
+	open     int
 	w        writeState
 }
 
@@ -318,6 +319,15 @@ func (f *Fake) Sessions() int {
 	return f.sessions
 }
 
+// Open is how many NETCONF sessions are open now. The fake learns that a
+// session ended a moment after the client ended it: wait for it with a
+// deadline, do not read it once.
+func (f *Fake) Open() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.open
+}
+
 // conn is one NETCONF session.
 type conn struct {
 	user string
@@ -370,8 +380,14 @@ const frameEnd = "]]>]]>"
 func (f *Fake) session(c *conn) {
 	f.mu.Lock()
 	f.sessions++
+	f.open++
 	id := f.sessions
 	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		f.open--
+		f.mu.Unlock()
+	}()
 	fmt.Fprintf(c.ch, `<hello xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
   <capabilities>
     <capability>urn:ietf:params:netconf:base:1.0</capability>
