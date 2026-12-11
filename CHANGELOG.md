@@ -2,6 +2,7 @@
 
 ## Unreleased (on `next`, after 0.3.0-alpha.2)
 
+- `junos` writes, after their first run on a device (a virtual Junos switch; docs/11): a change of more than one statement is sent with real line breaks (the first VLAN create failed with a syntax error on the switch because the break between its two statements went out as a character reference; nothing was changed); a login whose class lacks the permission for a part of the configuration is told so (`[edit vlans]` needs `routing-control`); a refusal that changed nothing says "nothing was changed" instead of "mutating request blocked (v1 is read-only)"; both commits of a change carry a log text. A description and the admin state of a port were applied and restored on that switch as confirmed commits; the VLAN writes have still not run on a device. Memory is also read from the element a vSRX prints.
 - `run -capture-dir <dir>` (mode lab only): the sanitized capture of the exchange with the controller that `lab` already offers, for a test run of the service; refused in production mode.
 - `junos`, after its first run against a device (a virtual Junos switch 24.4R2, read-only, adopted and held connected for 29 minutes on an isolated controller; docs/11): the pinned SSH host key is accepted whichever of the switch's keys it is (a switch has one per algorithm and offers one; a fingerprint of another was refused); CPU is the switch's one-minute figure where it gives one, not the five-second one; a switch that has no PoE is asked about it once, not on every poll.
 

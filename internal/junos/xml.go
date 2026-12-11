@@ -146,9 +146,25 @@ func (n *node) first(name string) *node {
 	return nil
 }
 
-// escape makes text safe as XML character data.
+// escape makes text safe as XML character data, and nothing more: only "&",
+// "<" and ">" are replaced. A line break, a quote and every other character
+// are sent as they are. The standard escaper writes a line break as the
+// character reference "&#xA;", which a vJunos-switch 24.4R2 did not take for
+// a line break: two configuration statements arrived as one line (lab,
+// 2026-12-11). Characters XML cannot carry at all are dropped.
 func escape(s string) string {
-	var b bytes.Buffer
-	_ = xml.EscapeText(&b, []byte(s))
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '&':
+			b.WriteString("&amp;")
+		case r == '<':
+			b.WriteString("&lt;")
+		case r == '>':
+			b.WriteString("&gt;")
+		case r == '\n' || r == '\t' || r >= 0x20 && r != 0xFFFE && r != 0xFFFF:
+			b.WriteRune(r)
+		}
+	}
 	return b.String()
 }

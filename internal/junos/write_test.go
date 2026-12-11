@@ -547,3 +547,66 @@ func TestRecordedWritePathReplies(t *testing.T) {
 		t.Fatalf("VLAN table %+v %v", tab, err)
 	}
 }
+
+// Two statements reach the device as two lines. A vJunos-switch 24.4R2 read
+// "set vlans hpen-3900 vlan-id 3900" and the statement after it as one line
+// when the line break between them was sent as a character reference (lab,
+// 2026-12-11, the write run's step 6): nothing is sent as one any more, and
+// the fake refuses a request that holds one.
+func TestStatementsAreSentAsLinesWithoutCharacterReferences(t *testing.T) {
+	for in, want := range map[string]string{
+		"a\nb":                    "a\nb",
+		`description "x & y" <z>`: `description "x &amp; y" &lt;z&gt;`,
+		"it's \"quoted\"\ttabbed": "it's \"quoted\"\ttabbed",
+		"control\x00\x07 gone":    "control gone",
+	} {
+		if got := escape(in); got != want || strings.Contains(got, "&#") {
+			t.Errorf("escape(%q) = %q, want %q", in, got, want)
+		}
+	}
+	f := junostest.New(t)
+	w := writerFor(t, f, "ge-0/0/7")
+	if err := w.CreateVLAN(context.Background(), 3900, "hpen-test"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Loaded(); !reflect.DeepEqual(got, []string{"set vlans hpen-3900 vlan-id 3900", `set vlans hpen-3900 description "hpen-test"`}) {
+		t.Fatalf("loaded %q", got)
+	}
+	// the fake itself: a request with a character reference is a syntax error
+	s, err := w.C.dial(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	var re *RPCError
+	if _, err := s.rpc(context.Background(), "<get-software-information>&#xA;</get-software-information>"); !errors.As(err, &re) {
+		t.Fatalf("the fake took a character reference: %v", err)
+	}
+}
+
+// A class without the permission for [edit vlans] (routing-control on a
+// vJunos-switch 24.4R2): the refusal is the device's, says so, and nothing changed.
+func TestALoginWithoutThePermissionForVLANs(t *testing.T) {
+	f := junostest.New(t)
+	f.Set(func(s *junostest.State) { s.Write.NoVLANPermission = true })
+	w := writerFor(t, f, "ge-0/0/7")
+	before := f.Config()
+	err := w.CreateVLAN(context.Background(), 3900, "hpen-test")
+	if !errors.Is(err, connector.ErrNoWriteAccess) || !strings.Contains(err.Error(), "permission denied for vlans") || strings.Contains(err.Error(), "read-only") {
+		t.Fatalf("got %v", err)
+	}
+	if !reflect.DeepEqual(f.Config(), before) || len(f.Commits()) != 0 {
+		t.Fatal("something changed")
+	}
+	// the port settings the class does have are still written
+	if err := w.WritePortSetting(context.Background(), "ge-0/0/7", connector.SettingDescription, "still works"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestARefusalThatChangedNothingSaysSoInItsOwnWords(t *testing.T) {
+	err := blocked("port %s is not in this connector's write scope", "ae0")
+	if !errors.Is(err, safety.ErrMutationBlocked) || strings.Contains(err.Error(), "v1 is read-only") || !strings.HasPrefix(err.Error(), "junos: nothing was changed: ") {
+		t.Fatalf("%v", err)
+	}
+}

@@ -498,6 +498,13 @@ func esc(s string) string {
 // handle answers one <rpc>. done is true after close-session.
 func (f *Fake) handle(c *conn, frame []byte) (reply string, done bool) {
 	var rpc el
+	// A character reference is refused: a vJunos-switch 24.4R2 took "&#xA;"
+	// between two configuration statements for something other than a line
+	// break and read them as one line (lab, 2026-12-11). The connector must
+	// send line breaks and quotes as they are.
+	if bytes.Contains(frame, []byte("&#")) {
+		return replyOpen + ">\n" + rpcError("syntax error") + "\n</rpc-reply>", false
+	}
 	if err := xml.Unmarshal(bytes.TrimSpace(frame), &rpc); err != nil || rpc.XMLName.Local != "rpc" || len(rpc.Kids) != 1 {
 		return replyOpen + ">\n" + rpcError("syntax error") + "\n</rpc-reply>", false
 	}

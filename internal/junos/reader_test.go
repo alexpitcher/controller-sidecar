@@ -697,3 +697,15 @@ func TestASwitchWithoutPoEIsAskedAboutItOnce(t *testing.T) {
 		t.Fatalf("the PoE request was sent %d times", n)
 	}
 }
+
+func TestMemoryFromEitherElement(t *testing.T) {
+	re, _ := parseXML([]byte(`<r><route-engine><mastership-state>master</mastership-state><memory-system-total-util>22</memory-system-total-util><cpu-idle>47</cpu-idle></route-engine></r>`))
+	var snap model.SwitchSnapshot
+	routeEngine(re, &snap)
+	if m, ok := snap.MemPct.Get(); !ok || m != 22 {
+		t.Fatalf("memory %v %v", m, ok)
+	}
+	if c, _ := snap.CPUPct.Get(); c != 53 {
+		t.Fatalf("cpu %v", c)
+	}
+}
