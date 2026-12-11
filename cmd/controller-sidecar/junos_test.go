@@ -186,3 +186,123 @@ func TestJunosVirtualChassisIsRefusedWithTheSettingNamed(t *testing.T) {
 		t.Fatalf("%d ports", len(plan.layout))
 	}
 }
+
+// The junos writers' scope: only the listed ports, never an uplink or an
+// aggregate member, test VLANs only.
+func TestJunosWritersScope(t *testing.T) {
+	f := junostest.New(t)
+	base := connector.Settings{"address": f.Addr(), "username": junostest.WriteUser, "secret": junostest.WritePassword, "host_key_sha256": f.HostKey()}
+	if _, err := connector.NewSwitchWriters(t.Context(), "junos", base); err == nil || !strings.Contains(err.Error(), "write_ports") {
+		t.Fatalf("writers without an explicit port list: %v", err)
+	}
+	for _, bad := range []string{"ae0", "me0", "ge-0/0/7, fxp0", "irb", "ge-0/0/7.0"} {
+		base["write_ports"] = bad
+		if _, err := connector.NewSwitchWriters(t.Context(), "junos", base); err == nil {
+			t.Errorf("write_ports %q accepted", bad)
+		}
+	}
+	base["write_ports"], base["uplink_ports"] = "ge-0/0/7, ge-0/0/22, xe-0/1/0", "xe-0/1/0"
+	sw, err := connector.NewSwitchWriters(t.Context(), "junos", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sw.Close(t.Context())
+	if sw.Port == nil || sw.VLAN == nil || sw.Link != nil {
+		t.Fatalf("capabilities: port=%v vlan=%v link=%v", sw.Port, sw.VLAN, sw.Link)
+	}
+	if f.Sessions() != 0 {
+		t.Fatal("building the writers contacted the switch")
+	}
+	for port, want := range map[string]bool{"ge-0/0/7": true, "ge-0/0/8": false, "ge-0/0/22": false, "xe-0/1/0": false, "ae0": false} {
+		if got := sw.Scope.PortOK(port); got != want {
+			t.Errorf("port %s writable=%v, want %v", port, got, want)
+		}
+	}
+	for id, want := range map[int]bool{3900: true, 3999: true, 1: false, 20: false, 4000: false} {
+		if got := sw.Scope.VLANOK(id); got != want {
+			t.Errorf("VLAN %d writable=%v, want %v", id, got, want)
+		}
+	}
+	for _, bad := range []string{"10", "3900-4001", "x"} {
+		base["write_vlans"] = bad
+		if _, err := connector.NewSwitchWriters(t.Context(), "junos", base); err == nil {
+			t.Errorf("write_vlans %q accepted", bad)
+		}
+	}
+	delete(base, "write_vlans")
+	for _, bad := range []string{"0", "11", "x"} {
+		base["confirm_minutes"] = bad
+		if _, err := connector.NewSwitchWriters(t.Context(), "junos", base); err == nil {
+			t.Errorf("confirm_minutes %q accepted", bad)
+		}
+	}
+}
+
+// cx-write -type junos: the operator path drives the connector's writers
+// through the guard, inside the connector's scope, dry run unless -apply.
+func TestCXWriteThroughTheJunosConnector(t *testing.T) {
+	f := junostest.New(t)
+	dir := t.TempDir()
+	cred := filepath.Join(dir, "cred")
+	if err := os.WriteFile(cred, []byte(junostest.WritePassword+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ex, err := os.ReadFile("../../config.lab.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(ex)
+	a, z := strings.Index(src, "sources:"), strings.Index(src, "polling:")
+	src = src[:a] + "sources:\n  devices:\n    - type: junos\n      enabled: true\n      username: \"" + junostest.WriteUser + "\"\n      credential_ref: \"file:" + cred + "\"\n" +
+		"      settings:\n        address: \"" + f.Addr() + "\"\n        host_key_sha256: \"" + f.HostKey() + "\"\n        write_ports: \"ge-0/0/7,xe-0/1/0,ge-0/0/22\"\n" + src[z:]
+	src = strings.Replace(src, `uplink_ports: ["1/1/25"]`, `uplink_ports: ["xe-0/1/0"]`, 1)
+	cfgPath := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(cfgPath, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	audit := filepath.Join(dir, "audit.jsonl")
+	run := func(args ...string) (string, error) {
+		var out strings.Builder
+		err := cxWriteMain(append([]string{"-config", cfgPath, "-type", "junos", "-ack-write-access", "-audit-log", audit}, args...), &out)
+		return out.String(), err
+	}
+	if out, err := run("-port", "ge-0/0/7", "-set", "description=desk"); err != nil || !strings.Contains(out, "DRY RUN") || len(f.Loaded()) != 0 {
+		t.Fatalf("dry run: %v %q loaded=%v", err, out, f.Loaded())
+	}
+	if out, err := run("-port", "ge-0/0/7", "-set", "description=desk", "-apply", "-revert-after", "10ms"); err != nil ||
+		!strings.Contains(out, "APPLIED and verified") || !strings.Contains(out, "restored description") {
+		t.Fatalf("apply and revert: %v %q", err, out)
+	}
+	want := []string{`set interfaces ge-0/0/7 description "desk"`, "delete interfaces ge-0/0/7 description"}
+	if got := f.Loaded(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("loaded %q", got)
+	}
+	if got := strings.Join(f.Commits(), ","); got != "confirmed,commit,confirmed,commit" {
+		t.Fatalf("commits %s", got)
+	}
+	n := len(f.Loaded())
+	// the uplink although listed, an aggregate member although listed, a port not listed
+	for _, port := range []string{"xe-0/1/0", "ge-0/0/22", "ge-0/0/8", "ae0", "me0"} {
+		if _, err := run("-port", port, "-set", "description=x", "-apply"); err == nil {
+			t.Errorf("port %s was accepted", port)
+		}
+	}
+	if _, err := run("-port", "ge-0/0/7", "-set", "vlan-access=20", "-apply"); err == nil {
+		t.Error("a VLAN outside the test range was accepted")
+	}
+	if len(f.Loaded()) != n {
+		t.Fatalf("writes after the refusals: %q", f.Loaded()[n:])
+	}
+	if out, err := run("-set", "vlan-create=3900:hpen-test", "-apply"); err != nil || !strings.Contains(out, "vlan 3900: before=absent") {
+		t.Fatalf("create: %v %q", err, out)
+	}
+	if out, err := run("-port", "ge-0/0/7", "-set", "vlan-access=3900", "-apply"); err != nil || f.Config().Ifaces["ge-0/0/7"].Members[0] != "3900" {
+		t.Fatalf("access: %v %q %+v", err, out, f.Config().Ifaces["ge-0/0/7"])
+	}
+	if _, err := run("-set", "vlan-delete=3900", "-apply"); err == nil {
+		t.Error("a VLAN still used by a port was deleted")
+	}
+	if f.Pending() {
+		t.Fatal("a confirmed commit was left pending")
+	}
+}

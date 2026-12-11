@@ -358,6 +358,12 @@ func (c *Client) Get(ctx context.Context, name string, args ...Arg) (*node, erro
 		}
 		b.WriteString("</" + name + ">")
 	}
+	return c.do(ctx, b.String())
+}
+
+// do sends one request on the kept session, reopening it once when a session
+// left open since the last poll turns out to be closed.
+func (c *Client) do(ctx context.Context, body string) (*node, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for attempt := 0; ; attempt++ {
@@ -375,7 +381,7 @@ func (c *Client) Get(ctx context.Context, name string, args ...Arg) (*node, erro
 			}
 			c.s = s
 		}
-		reply, err := c.s.rpc(ctx, b.String())
+		reply, err := c.s.rpc(ctx, body)
 		var re *RPCError
 		if err == nil || errors.As(err, &re) || ctx.Err() != nil || !reused || attempt > 0 {
 			if err != nil && !errors.As(err, &re) {
@@ -384,8 +390,6 @@ func (c *Client) Get(ctx context.Context, name string, args ...Arg) (*node, erro
 			}
 			return reply, err
 		}
-		// a session that was open since the last poll may have been closed
-		// by the device: open a new one and ask once more
 		c.s.close()
 		c.s = nil
 	}

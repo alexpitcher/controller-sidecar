@@ -1,6 +1,6 @@
 # Junos switches (Juniper EX, vJunos-switch): the `junos` connector
 
-**Status: the reader is built and registered as `junos` (read-only); the writers are designed, not built. Nothing in this document has been run on a device**: the reader passes the connector suite against `internal/junos/junostest`, a fake this project wrote from the documented shapes. Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
+**Status: the reader and the port and VLAN writers are built and registered as `junos`. Nothing in this document has been run on a device**: the reader passes the connector suite against `internal/junos/junostest`, a fake this project wrote from the documented shapes. Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
 
 Juniper EX switches managed by Mist are already read through the Mist cloud (`mist-switch`). This connector is for a Junos switch read **directly**, with no cloud: an EX that is not in Mist, or a virtual switch in a lab.
 
@@ -102,9 +102,9 @@ A Junos interface is `type-fpc/pic/port`: `ge-0/0/0`. On a fixed EX the FPC numb
 
 PoE (no controller: the RPC is expected to fail or come back empty), transceivers and their diagnostics, real temperatures, a virtual chassis, real link speeds and duplex (virtual NICs), and a part number that the pairing table knows. A vEX can show: the transport, login classes, the port list and naming, admin and link state, counters and rates, the MAC table, VLAN membership, LLDP, aggregates, and the whole write path. Hardware-only fields stay unverified until a physical EX is read.
 
-## Writes: the design
+## Writes
 
-Not built yet. The guard (`internal/writeguard`) owns scope, dry run, audit, read-back and revert, as for every vendor; the connector supplies transport through `connector.PortWriter` and `connector.VLANWriter`.
+Built (`internal/junos/write.go`, `vlanwriter.go`) and passing `conformance.RunPortWriter` and `conformance.RunVLANWriter` against the fake; never run on a device. The guard (`internal/writeguard`) owns scope, dry run, audit, read-back and revert, as for every vendor; the connector supplies transport through `connector.PortWriter` and `connector.VLANWriter`.
 
 ### One change is one confirmed commit
 
@@ -112,7 +112,7 @@ In one NETCONF session (68):
 
 1. `<lock-configuration/>`. A refusal (another user is editing, or the login may not configure) ends the write with nothing changed.
 2. `<load-configuration action="set" format="text">` with the statements of **this change only**, each already checked against the allowlist below.
-3. `<get-configuration compare="rollback" rollback="0" format="text"/>`: the difference between the candidate and the active configuration. Every `[edit ...]` heading in it must be one this change may touch (the named port under `interfaces`, the named port under `poe`, or the named VLAN). Anything else means somebody else's uncommitted change is in the candidate: the session is closed without a commit, which discards what was loaded.
+3. Before the load and again after it, `<get-configuration compare="rollback" rollback="0" format="text"/>`: the difference between the candidate and the active configuration. **Before the load it must be empty**: anything in it is somebody else's uncommitted change, which this commit would otherwise commit too; the lock is released and nothing is loaded. After the load an empty difference means the configuration already says this, and nothing is committed.
 4. `<commit-configuration><confirmed/><confirm-timeout>M</confirm-timeout><log>...</log></commit-configuration>`. The device applies the change and will go back to the previous configuration by itself after `M` minutes unless it is confirmed.
 5. **A second session** is opened and the changed statement is read from the committed configuration. That it opens at all shows the change did not cut the management path.
 6. When the read-back shows the change: `<commit-configuration/>` in the first session, which confirms it. When it does not, or the second session cannot be opened: the first session loads `rollback 1` and commits, and if it is gone too, the device's own rollback does the same after `M` minutes. The error says which.
@@ -131,10 +131,20 @@ The transport can send only these shapes, and only for a port matching `^(ge|mge
 | Description | `set interfaces <port> description "<text>"`, `delete interfaces <port> description` |
 | Admin state | `set interfaces <port> disable`, `delete interfaces <port> disable` |
 | PoE | `set poe interface <port> disable`, `delete poe interface <port> disable` |
-| VLAN table | `set vlans <name> vlan-id <id>`, `delete vlans <name>`, for ids 3900 to 3999 and names with the project's prefix only |
-| Port membership | `set interfaces <port> unit 0 family ethernet-switching interface-mode (access\|trunk)`, `set ... vlan members <id>`, `delete ... vlan members <id>`; for an exact restore also `delete interfaces <port> unit 0 family ethernet-switching` followed by the saved statements, and `set`/`delete interfaces <port> native-vlan-id <id>` |
+| VLAN table | `set vlans hpen-<id> vlan-id <id>`, `set vlans hpen-<id> description "<name>"`, `delete vlans hpen-<id>`, for ids 3900 to 3999 only. Junos identifies a VLAN by its name, so the VLAN is always named `hpen-<id>` and the name the guard asks for is kept as its description (two VLANs may be asked for with one name). A VLAN in the range under any other name was not created by this connector and is not deleted |
+| Port membership | `set interfaces <port> unit 0 family ethernet-switching interface-mode (access\|trunk)`, `set ... vlan members <id or name>`, `delete ... vlan members <id or name>`, `set`/`delete interfaces <port> native-vlan-id <id>`; for a restore also `delete ... interface-mode`, and `delete interfaces <port> unit 0 family ethernet-switching` or `delete interfaces <port> unit 0` where the port had none before |
 
 The text of a description is limited to printable ASCII without quote, backslash or line break, so one statement cannot become two.
+
+How the neutral requests become statements, each as one commit (so every other member stays on the port throughout):
+
+| Request | On an access port (or one with no mode) | On a trunk |
+|---|---|---|
+| `access` (make the VLAN the untagged one) | its one member is replaced | the VLAN becomes `native-vlan-id` and a member |
+| `trunk-add` | the port becomes a trunk whose native VLAN is the VLAN it was in, plus the new member | the VLAN is added as a member |
+| `trunk-remove` | | the member is taken out |
+
+A restore puts back the saved members, mode and native VLAN, each only where it differs; anything else under the port is left alone. A port whose members are a range or `all`, or that is configured in the older software style (`port-mode`), is not written. A description is replaced only if the one there could be written back exactly. PoE on means: the port's own entry without `disable`, else the `all` entry; switching it on where neither exists adds the port's entry, which is left behind when it is switched off again (an entry with `disable`): not byte-identical to before, and said here. The configuration is read without resolving configuration groups: a statement a port inherits from a group is not seen.
 
 **Not built: link speed and duplex.** The statements differ by platform (`speed` and `link-mode` at the interface on some EX models, `ether-options speed` and `auto-negotiation` on others) and a virtual switch cannot prove either. `LinkWriter` is left out until a physical model is in reach; the feature is then unavailable, not fail-open.
 
@@ -163,6 +173,11 @@ sources:
         host_key_sha256: "SHA256:..."    # ssh-keygen -lf, or ssh-keyscan piped into it
         # member: "0"                    # the virtual chassis member to show; required when there are several
         # client_insight: "false"        # leave out the MAC table and LLDP
+        # for writes (a login that may configure):
+        # write_ports: "ge-0/0/6,ge-0/0/7"   # the only ports that may be written; no default
+        # write_vlans: "3900-3905"           # narrows the test range 3900-3999
+        # confirm_minutes: "2"               # rollback deadline of each confirmed commit (1 to 10)
+        # poe: "false"                       # the switch has no PoE: the PoE setting is then unsupported
 ```
 
 On the switch, for reads:
@@ -183,5 +198,5 @@ Everything. In particular, to be settled by the lab runs:
 4. Which speed and duplex elements a port fills when `speed` reads `Auto`.
 5. The chassis description and port media of an EX and of a vEX; what the catalogue chooses for a vEX (no pairing row).
 6. PoE on real hardware: the status words, the class forms, the controller's budget element.
-7. The write path end to end: the permissions a writer class needs, the form of the compare output, the behaviour of a confirmed commit confirmed from the same session after a read-back in another.
+7. The write path end to end (built, against the fake only): the permissions a writer class needs, the form of the compare output, the behaviour of a confirmed commit confirmed from the same session after a read-back in another.
 8. NETCONF as a subsystem on port 22 and on 830; the hello of a real device.

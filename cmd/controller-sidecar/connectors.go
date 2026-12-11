@@ -35,6 +35,7 @@ func init() {
 	connector.RegisterSwitch("hp1910", newHP1910Reader)
 	connector.RegisterSwitchWriters("hp1910", newHP1910Writers)
 	connector.RegisterSwitch(junos.VendorName, newJunosReader)
+	connector.RegisterSwitchWriters(junos.VendorName, newJunosWriters)
 	subsetSettings[junos.VendorName] = "settings.member, the virtual chassis member (or line card) to show"
 	connector.RegisterAP("mist-ap", newMistAPReader)
 	connector.RegisterAPWriters("mist-ap", newMistAPWriters)
@@ -337,6 +338,93 @@ func newJunosReader(_ context.Context, s connector.Settings) (connector.SwitchRe
 		return nil, err
 	}
 	return &junos.Reader{C: c, Clients: s["client_insight"] != "false", Member: strings.TrimSpace(s["member"])}, nil
+}
+
+// newJunosWriters: the reader's settings, with a login that may configure
+// (docs/38), plus write_ports, a comma list of the front-panel ports that may
+// be written. There is no default: a port not named there is never written.
+// Ports named in uplink_ports (the service passes personas.switch.uplink_ports)
+// and members of an aggregate are refused even if listed; an aggregate or a
+// management interface cannot be named at all. VLANs: the project's test range
+// 3900-3999, narrowed by write_vlans. confirm_minutes (1 to 10, default 2) is
+// the rollback deadline of each confirmed commit. No link (speed/duplex)
+// writer. Not run on a device.
+func newJunosWriters(ctx context.Context, s connector.Settings) (connector.SwitchWriters, error) {
+	none := connector.SwitchWriters{}
+	if err := need(s, "write_ports"); err != nil {
+		return none, err
+	}
+	o, err := junosOptions(s)
+	if err != nil {
+		return none, err
+	}
+	listed, uplinks := commaSet(s["write_ports"]), commaSet(s["uplink_ports"])
+	for p := range listed {
+		if !junos.IsPort(p) {
+			return none, fmt.Errorf("settings.write_ports: %s is not a front-panel port (ge-, mge-, xe- or et-fpc/pic/port); aggregates and management interfaces are never written", p)
+		}
+	}
+	vmin, vmax := connector.TestVLANMin, connector.TestVLANMax
+	if v := strings.TrimSpace(s["write_vlans"]); v != "" {
+		lo, hi, _ := strings.Cut(v, "-")
+		if hi == "" {
+			hi = lo
+		}
+		a, errA := strconv.Atoi(strings.TrimSpace(lo))
+		b, errB := strconv.Atoi(strings.TrimSpace(hi))
+		if errA != nil || errB != nil || a > b || a < vmin || b > vmax {
+			return none, fmt.Errorf("settings.write_vlans %q must be one id or a range inside %d-%d", v, vmin, vmax)
+		}
+		vmin, vmax = a, b
+	}
+	minutes := 0
+	if v := strings.TrimSpace(s["confirm_minutes"]); v != "" {
+		if minutes, err = strconv.Atoi(v); err != nil || minutes < 1 || minutes > 10 {
+			return none, fmt.Errorf("settings.confirm_minutes %q must be 1 to 10", v)
+		}
+	}
+	ports := map[string]bool{}
+	for p := range listed {
+		if !uplinks[p] {
+			ports[p] = true
+		}
+	}
+	c, err := junos.NewClient(o)
+	if err != nil {
+		return none, err
+	}
+	scope := &junos.WriteScope{Ports: ports, VLANMin: vmin, VLANMax: vmax, ConfirmMinutes: minutes}
+	// settings.poe=false says the switch has no PoE (a virtual one): the PoE
+	// setting is then unsupported instead of failing on the switch
+	w := &junos.Writer{C: c, Scope: scope, PoE: s["poe"] != "false"}
+	// Aggregate members are read from the switch the first time a listed port
+	// is asked about. A port that is not listed, or is an uplink, is refused
+	// without contacting the switch. If the read fails every port is refused.
+	var once sync.Once
+	var members map[string]bool
+	denied := func(p string) bool {
+		if uplinks[p] {
+			return true
+		}
+		if !listed[p] {
+			return false // not writable anyway: Writable refuses it
+		}
+		once.Do(func() {
+			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			if m, err := w.AggregateMembers(rctx); err == nil {
+				members = m
+				scope.Forbid(m)
+			}
+		})
+		return members == nil || members[p]
+	}
+	return connector.SwitchWriters{
+		Port: w, VLAN: w,
+		Scope: connector.Scope{VLANMin: vmin, VLANMax: vmax, Reserved: map[int]bool{1: true},
+			Writable: func(p string) bool { return listed[p] }, Denied: denied},
+		Close: func(cc context.Context) { _ = c.Close(cc) },
+	}, nil
 }
 
 func aossOptions(s connector.Settings) aoss.Options {

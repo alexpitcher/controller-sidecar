@@ -108,6 +108,7 @@ sources:
   #       host_key_sha256: "SHA256:..."   # the switch's SSH host key: ssh-keyscan -p 830 <switch> | ssh-keygen -lf -
   #       # member: "0"              # the virtual chassis member to show; required when several are present
   #       # client_insight: "false"  # leave out the MAC table and LLDP neighbours
+  #       # write_ports: "ge-0/0/6"  # for writes (docs/38): the only ports that may be written; needs a login that may configure
 polling:
   aoscx_seconds: 30
   mist_seconds: 60

@@ -46,19 +46,36 @@ type IfCfg struct {
 	Native int
 	// AE is the aggregate this interface is a member of ("ae0").
 	AE string
+	// Unit and Family: unit 0 and family ethernet-switching exist. Both are
+	// implied by a Mode or a member.
+	Unit, Family bool
 }
+
+func (c *IfCfg) switching() bool { return c.Family || c.Mode != "" || len(c.Members) > 0 }
 
 // Config is the part of the configuration the fake keeps.
 type Config struct {
 	Ifaces map[string]*IfCfg
 	// VLANs are name -> id.
 	VLANs map[string]int
-	// PoEOff are the interfaces with "poe interface <name> disable".
-	PoEOff map[string]bool
+	// VLANDesc are the VLANs' descriptions, by name.
+	VLANDesc map[string]string
+	// PoE are the entries of [edit poe]: an interface name or "all", and
+	// whether the entry carries "disable".
+	PoE map[string]bool
+}
+
+// poeOff reports whether PoE is off for a port: its own entry, else "all".
+func (c Config) poeOff(port string) bool {
+	if off, ok := c.PoE[port]; ok {
+		return off
+	}
+	off, ok := c.PoE["all"]
+	return !ok || off
 }
 
 func (c Config) clone() Config {
-	out := Config{Ifaces: map[string]*IfCfg{}, VLANs: map[string]int{}, PoEOff: map[string]bool{}}
+	out := Config{Ifaces: map[string]*IfCfg{}, VLANs: map[string]int{}, VLANDesc: map[string]string{}, PoE: map[string]bool{}}
 	for k, v := range c.Ifaces {
 		cp := *v
 		cp.Members = append([]string(nil), v.Members...)
@@ -67,8 +84,11 @@ func (c Config) clone() Config {
 	for k, v := range c.VLANs {
 		out.VLANs[k] = v
 	}
-	for k, v := range c.PoEOff {
-		out.PoEOff[k] = v
+	for k, v := range c.PoE {
+		out.PoE[k] = v
+	}
+	for k, v := range c.VLANDesc {
+		out.VLANDesc[k] = v
 	}
 	return out
 }
@@ -155,6 +175,8 @@ type State struct {
 	MemUtil   int
 	// Refuse makes a request fail with this message.
 	Refuse map[string]string
+	// Write changes how the configuration requests behave.
+	Write WriteKnobs
 }
 
 // Fake is the device.
@@ -183,9 +205,11 @@ func New(t testing.TB) *Fake {
 		t.Fatal(err)
 	}
 	f := &Fake{key: signer, st: defaultState()}
-	f.w.active = map[*conn]bool{}
 	conf := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, pw []byte) (*ssh.Permissions, error) {
-		if (m.User() == User && string(pw) == Password) || (m.User() == WriteUser && string(pw) == WritePassword) {
+		f.mu.Lock()
+		refuse := f.w.refuseLogins
+		f.mu.Unlock()
+		if !refuse && ((m.User() == User && string(pw) == Password) || (m.User() == WriteUser && string(pw) == WritePassword)) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("login refused")
@@ -210,7 +234,7 @@ func New(t testing.TB) *Fake {
 func defaultState() State {
 	st := State{Model: "EX2300-24P", Version: "23.2R1.14", ELS: true, PoEBudget: "370.00W", ChassisID: "02:00:00:00:10:00",
 		UptimeSec: 86400, CPUIdle: 93, MemUtil: 41, LACP: map[string][]string{"ae0": {"ge-0/0/22"}}, Refuse: map[string]string{},
-		Cfg: Config{Ifaces: map[string]*IfCfg{}, VLANs: map[string]int{"default": 1, "users": 20, "voice": 30}, PoEOff: map[string]bool{}}}
+		Cfg: Config{Ifaces: map[string]*IfCfg{}, VLANs: map[string]int{"default": 1, "users": 20, "voice": 30}, VLANDesc: map[string]string{}, PoE: map[string]bool{"all": false}}}
 	for i := 0; i < 24; i++ {
 		name := fmt.Sprintf("ge-0/0/%d", i)
 		p := &Port{Name: name, Media: "Copper", Speed: "Auto", Duplex: "Auto", Autoneg: true, PoE: &PoE{Status: "OFF", Limit: "15.4W", Power: "0.0W", Class: "not-applicable"}}
@@ -235,7 +259,7 @@ func defaultState() State {
 	st.Cfg.Ifaces["ge-0/0/1"].Members = []string{"users"}
 	st.Ports[1].RxErrors, st.Ports[1].TxDrops = 3, 7
 	st.Cfg.Ifaces["ge-0/0/5"].Disable = true
-	st.Cfg.PoEOff["ge-0/0/6"] = true
+	st.Cfg.PoE["ge-0/0/6"] = true
 	up(22, 5000, 6000)
 	up(23, 0, 0)
 	for _, n := range []string{"ge-0/0/22", "ge-0/0/23"} {
@@ -588,7 +612,7 @@ func (f *Fake) read(name string, req el) (string, bool) {
 			}
 			any = true
 			enabled, status := "Enabled", p.PoE.Status
-			if st.Cfg.PoEOff[p.Name] {
+			if st.Cfg.poeOff(p.Name) {
 				enabled, status = "Disabled", "Disabled"
 			}
 			b.WriteString("<interface-information>\n" + t("interface-name", p.Name) + t("interface-enabled", enabled) + t("interface-status", status) + t("interface-power-limit", p.PoE.Limit) +
@@ -650,7 +674,7 @@ func (f *Fake) ifXML(p *Port) string {
 	b.WriteString("<logical-interface>\n" + t("name", p.Name+".0"))
 	if cfg.AE != "" {
 		b.WriteString("<address-family>\n" + t("address-family-name", "aenet") + t("ae-bundle-name", cfg.AE+".0") + "</address-family>\n")
-	} else if cfg.Mode != "" {
+	} else if cfg.switching() {
 		b.WriteString("<address-family>\n" + t("address-family-name", "eth-switch") + "</address-family>\n")
 	}
 	b.WriteString("</logical-interface>\n</physical-interface>\n")
@@ -703,7 +727,7 @@ func (f *Fake) vlanMembers(name string, id int) []membership {
 	sort.Strings(names)
 	for _, n := range names {
 		c := f.st.Cfg.Ifaces[n]
-		if c.Mode == "" {
+		if !c.switching() {
 			continue
 		}
 		in := false
@@ -711,7 +735,7 @@ func (f *Fake) vlanMembers(name string, id int) []membership {
 			in = in || m == name || m == strconv.Itoa(id)
 		}
 		switch {
-		case c.Mode == "access" && in:
+		case c.Mode != "trunk" && in:
 			out = append(out, membership{n, "untagged", "access"})
 		case c.Mode == "trunk" && c.Native == id:
 			out = append(out, membership{n, "untagged", "trunk"})

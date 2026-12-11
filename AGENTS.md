@@ -25,7 +25,7 @@ Reads flow left to right and are always on. Writes flow right to left, are off b
 | | `internal/mist` | Juniper Mist cloud API: access points and Mist-managed switches. |
 | | `internal/aruba` | HPE Aruba access points on ArubaOS 8: Instant mode (the AP's REST API) and controller-managed (the mobility controller's API). Read-only; built from documentation, not yet run on hardware (`docs/30`). |
 | | `internal/hp1910` | HP 1910-24 switches (and, read-only, the HPE 1820-8G): reads over SNMPv2c, optionally filled in from the command line; writes of ports, link speed and VLANs over the command line (SSH) (`docs/31-hp1910.md`). Not yet run on hardware. |
-| | `internal/junos` | Juniper EX switches (and the virtual vJunos-switch) read directly over NETCONF on SSH. Read-only so far; built from Juniper's documentation, YANG modules and other people's recordings, not yet run on a device (`docs/38`). |
+| | `internal/junos` | Juniper EX switches (and the virtual vJunos-switch) read directly over NETCONF on SSH. Writes of port name, admin state, PoE and VLANs, each as one confirmed commit of allowlisted statements. Built from Juniper's documentation, YANG modules and other people's recordings, not yet run on a device (`docs/38`). |
 | | `internal/nokia` | Nokia WiFi Beacons (Beacon 2, Beacon 3.1) over the web interface the device serves on its LAN. Read-only; built from community descriptions and one reported run on a Beacon 3.1, not yet run by the project (`docs/35`). |
 | | `internal/snmpv2c` | A read-only SNMPv2c client (Get, GetNext, GetBulk; it has no Set) and a fake agent for tests. |
 | | `internal/tlspin` | Trusts exactly one certificate by fingerprint. Belongs to no vendor; every connector and the controller client pin through it, so none imports another. |
@@ -142,7 +142,7 @@ Writes are capability interfaces in `internal/connector/write.go`. A connector i
 
 A connector supplies transport only. Scope, allowlists, audit, read-back and revert belong to `internal/writeguard` and are not reimplemented or bypassed in a connector. Register with `connector.RegisterSwitchWriters` or `connector.RegisterAPWriters`.
 
-State of the write wiring today: Mist AP writers are registered through the registry; the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests by `hp1910` (port, link and VLAN writers, never run on a switch) and by `aos-s` (port and VLAN writers, run on a lab 2530 through `cx-write -type aos-s` and once from the controller, 2026-12-10).
+State of the write wiring today: Mist AP writers are registered through the registry; the built-in AOS-CX writes are wired directly; `RegisterSwitchWriters` is used by the fake vendor in the tests by `hp1910` (port, link and VLAN writers, never run on a switch), by `junos` (port and VLAN writers, never run on a switch) and by `aos-s` (port and VLAN writers, run on a lab 2530 through `cx-write -type aos-s` and once from the controller, 2026-12-10).
 
 ### Done means
 
