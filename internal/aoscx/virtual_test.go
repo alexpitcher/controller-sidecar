@@ -1,8 +1,12 @@
 package aoscx
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -148,4 +152,67 @@ func TestLayoutSummaryNamesNoModel(t *testing.T) {
 	if got != "the switch reports all 3 ports of the layout in use (1 access, 2 uplink-class) and no physical port outside it" {
 		t.Fatal(got)
 	}
+}
+
+// What the reader has to say about the PoE budget is logged when it changes,
+// not on every poll: a switch without PoE has no budget at any poll.
+func TestPoEBudgetIsNotLoggedOnEveryPoll(t *testing.T) {
+	polls := func(t *testing.T, f *fakeSwitch, n int) string {
+		t.Helper()
+		var buf bytes.Buffer
+		log.SetOutput(&buf)
+		defer log.SetOutput(os.Stderr)
+		r := NewReader(f.session(t))
+		defer r.Close(context.Background())
+		for i := 0; i < n; i++ {
+			if _, err := r.Fetch(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return buf.String()
+	}
+	t.Run("ports answer, no PoE power: the no-PoE note once, nothing about the budget", func(t *testing.T) {
+		f := newSwitch(t)
+		f.chassis = map[string]any{"poe_power": map[string]any{}}
+		for port := range f.raw.PoE {
+			f.raw.PoE[port] = searching()
+		}
+		out := polls(t, f, 3)
+		if strings.Count(out, "treated as having no PoE") != 1 || strings.Contains(out, "budget") {
+			t.Errorf("log:\n%s", out)
+		}
+	})
+	t.Run("no PoE port at all and no budget: said once", func(t *testing.T) {
+		f := newSwitch(t)
+		f.chassis = map[string]any{}
+		f.raw.PoE = map[string]PoEInterface{}
+		if out := polls(t, f, 3); strings.Count(out, "reports no PoE power budget") != 1 {
+			t.Errorf("log:\n%s", out)
+		}
+	})
+	t.Run("a failed read: said once, and once more when it is read again", func(t *testing.T) {
+		f := newSwitch(t) // no chassis resource: 404
+		var buf bytes.Buffer
+		log.SetOutput(&buf)
+		defer log.SetOutput(os.Stderr)
+		r := NewReader(f.session(t))
+		defer r.Close(context.Background())
+		for i := 0; i < 3; i++ {
+			if i == 2 {
+				f.mu.Lock()
+				f.chassis = map[string]any{"poe_power": map[string]any{"available_power": 370}}
+				f.mu.Unlock()
+			}
+			snap, err := r.Fetch(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w, ok := snap.PoEBudgetW.Get(); ok != (i == 2) || (ok && w != 370) {
+				t.Errorf("poll %d: budget %v %v", i, w, ok)
+			}
+		}
+		if out := buf.String(); strings.Count(out, "PoE budget not read") != 1 || strings.Count(out, "the PoE budget is read again") != 1 {
+			t.Errorf("log:\n%s", out)
+		}
+	})
 }
