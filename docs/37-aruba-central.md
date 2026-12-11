@@ -249,12 +249,14 @@ Two rounds by the lab tester with `probe-ap -shapes`, one online AP-635 and one 
 |---|---|---|---|
 | AP details `apStats` | an object | a **list** of such objects (non-empty for both APs) | a list of one is read; a longer one is not (nothing says which element is current) and is reported |
 | AP details `radios[].radioStats` | an object | a list of objects | not used (the radio list has the same values) |
-| AP details `ports[].speed` | text such as "5 Gbps" | a bare whole number as a string on a port with link, text on one without | a bare number is read as Mb/s (the reference's own words: "measured in Mbps"); **inference**, the value was not seen |
+| AP details `ports[].speed` | text such as "5 Gbps" | a bare whole number as a string on a port with link, text on one without | a bare number is read as Mb/s; confirmed on the third read (2500 on a link the lab records as 2.5G) |
 | AP details `radios[].power` | a number as a string | a number then a unit | not used (the radio list's `power` is a bare number, as documented) |
 | Radio list `channel` | a string, example a bare number | text that is a number and one suffix character of the ArubaOS legend (the reader's parser, which accepts only that, read 120 and 69 from it, with widths 80 and 160 MHz given separately) | as built: the suffix assumption held for these two radios |
 | Radio list, a radio that is off | not described | `channel`, `bandwidth`, `power`, `mode` and every utilisation null | the radio is in the identity's bands and is not a radio of the snapshot |
 
-**Not observed:** any client (the list was empty on both), so none of the client fields; CPU and memory values (the first build could not read the list; the corrected reader has not been re-run); whether utilisation 0 on both radios was true; a second radio on one band; the switch reader; Classic Central; any write.
+**Confirmed on a third read** (the corrected build): CPU and memory from the one-element `apStats` list, the port speed, and that `uptimeInMillis` is milliseconds (two reads 905 s apart differed by 908 s).
+
+**Not observed:** any client (the list was empty at all three reads), so none of the client fields; whether utilisation 0 on both radios was true; a second radio on one band; the switch reader; Classic Central; any write.
 
 The AP-615 reported bands 2.4 and 6 GHz: its second radio was on 6 GHz, as the pairing row's "one radio on either 5 or 6 GHz" allows.
 
