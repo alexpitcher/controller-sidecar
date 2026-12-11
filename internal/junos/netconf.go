@@ -291,14 +291,24 @@ func (s *session) rpc(ctx context.Context, body string) (*node, error) {
 		s.dead = true
 		return nil, fmt.Errorf("junos: the device answered with <%s>, not <rpc-reply>", reply.Name)
 	}
+	if err := replyError(reply, rpcName(body)); err != nil {
+		return nil, err
+	}
+	return reply, nil
+}
+
+// replyError is the device's refusal in a reply, if it holds one. A warning
+// is not a refusal: a vJunos-switch answers the PoE request with a warning
+// ("subsystem not running - not needed by configuration") and no data.
+func replyError(reply *node, rpc string) error {
 	for _, e := range reply.find("rpc-error") {
 		sev := e.text("error-severity")
 		if sev == "warning" {
 			continue
 		}
-		return nil, &RPCError{RPC: rpcName(body), Severity: sev, Tag: e.text("error-tag"), Message: oneLine(e.text("error-message"))}
+		return &RPCError{RPC: rpc, Severity: sev, Tag: e.text("error-tag"), Message: oneLine(e.text("error-message"))}
 	}
-	return reply, nil
+	return nil
 }
 
 // oneLine keeps a device message to one bounded line.

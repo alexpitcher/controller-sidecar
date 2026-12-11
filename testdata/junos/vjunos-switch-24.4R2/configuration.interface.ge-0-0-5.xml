@@ -1,0 +1,25 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/24.4R2.23/junos">
+    <configuration junos:commit-seconds="1796992812" junos:commit-localtime="2026-12-11 12:40:12 UTC" junos:commit-user="root">
+            <interfaces>
+                <interface>
+                    <name>ge-0/0/5</name>
+                    <native-vlan-id>20</native-vlan-id>
+                    <unit>
+                        <name>0</name>
+                        <family>
+                            <ethernet-switching>
+                                <interface-mode>trunk</interface-mode>
+                                <vlan>
+                                    <members>users</members>
+                                    <members>voice</members>
+                                </vlan>
+                            </ethernet-switching>
+                        </family>
+                    </unit>
+                </interface>
+            </interfaces>
+    </configuration>
+    <cli>
+        <banner></banner>
+    </cli>
+</rpc-reply>

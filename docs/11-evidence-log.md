@@ -2105,3 +2105,35 @@ Reported by the lab tester at 12:40Z, the probe's whole output for both runs (ke
 - **Not observed:** any client field (no client on either AP); whether utilisation 0 and client count 0 on the two radios were true; the 2.4 GHz radio of the AP-635 (in the identity, no row: its channel, width and power were null); the switch reader; Classic Central; any write.
 
 The fake (`internal/central/centraltest`) now sends `apStats` and `radioStats` as lists, a port speed as a bare number and a channel with a width suffix; docs/37 "First contact" lists each difference from HPE's reference.
+
+### 2026-12-11: `junos`, the first real replies: a vJunos-switch 24.4R2.23 in EVE-NG read by hand; the connector was not run. Three parser faults found and corrected from them
+
+Reported by the lab tester at 12:46Z; the developer session read the 30 scrubbed files, not the switch. Lab `sidecar-junos` on the lab's EVE-NG server: two vJunos-switch nodes, four Alpine hosts, one LACP aggregate, the initial configuration of `agent-inbox/open/2026-12-11-junos-vex-eve-ng-read-run.md` (parts 1 and 2 of that note; part 3, the connector's own run, has not happened).
+
+What was sent to the switch: the configuration lines of the note; twenty `show ... | display xml | no-more` commands over SSH as the writer login; one NETCONF session by hand as the `read-only` class login on the SSH subsystem, port 22 (hello, three reads, a PoE read, an unknown request, a configuration lock, close).
+
+| Item | Result |
+|---|---|
+| Every configuration line of the note (written from memory of Junos) | PASS: none refused, `commit check` succeeds |
+| NETCONF as the `netconf` subsystem on TCP 22 | PASS |
+| A `read-only` class login may read (`get-software-information`, `get-vlan-information` extensive, `get-lldp-interface-neighbors`) | PASS for those three; the other requests of the reader as `read-only`: **not observed** |
+| A `read-only` class login is refused the configuration lock | PASS: `operation-failed`, "permission denied" |
+| The model a vJunos-switch reports | `EX9214` (chassis), `ex9214` (product model): as guessed in docs/38 |
+| `show virtual-chassis` | an error, "the virtual-chassis-control subsystem is not running" |
+| `show poe interface`, `show poe controller` | a warning and no data; over NETCONF an `rpc-error` of severity warning |
+| `show interfaces diagnostics optics` | an empty reply |
+
+Read by the reader from the recorded replies (`TestRecordedVJunosSwitchIsReadAsItsConsoleShowedIt`, `TestProbeSwitchOnARecordedVJunosSwitch`), after the corrections: ten `ge-` ports and nothing else of the 37 interfaces; admin and link state, 1000 Mb/s, counters and rates; VLAN membership including the trunk's native VLAN; `ae0` with both members forwarding and the address learned on it kept off the physical ports; three addresses on three ports in their VLANs; one neighbour with its subtypes and capabilities; host name, chassis MAC, uptime, CPU, memory. This is a replay, not a run against the switch.
+
+**Faults the replies exposed in the connector as first built (`e322498`), all corrected:**
+
+- The brief MAC table has one group for every VLAN, carrying the first VLAN's id; the reader took that id for every entry, so an address in VLAN 30 was reported in VLAN 20. Now the entry's VLAN name is looked up.
+- The interface list has no LACP state; the reader looked for it there and would have reported no forwarding members and no LACP mode. Now `get-lacp-interface-information` is read.
+- A neighbour's management address sits one element deeper than in the older recordings, and here it is a MAC; it would not have been read, and a MAC would have been reported as an address had it been. Now found at either depth, IP addresses only.
+
+Also learned: every `ge-` port of a vJunos-switch reports the medium `Fiber`, so the persona is chosen for ten cages (UniFi Switch XG by capability), and the ports print no duplex.
+
+Not observed: the connector's own session; copper ports, PoE, transceivers, a virtual chassis, real speeds and duplex; anything of the write path.
+
+One incident on the lab side, reported by the tester: for about twelve minutes the new node shared a management MAC with a node of another of the tester's labs (EVE-NG derives MACs from pod and node number); fixed by the tester, and every file used here is from one run after that.
+

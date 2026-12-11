@@ -1,6 +1,6 @@
 # Junos switches (Juniper EX, vJunos-switch): the `junos` connector
 
-**Status: the reader and the port and VLAN writers are built and registered as `junos`. Nothing in this document has been run on a device**: the reader passes the connector suite against `internal/junos/junostest`, a fake this project wrote from the documented shapes. Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
+**Status: the reader and the port and VLAN writers are built and registered as `junos`. The connector itself has not yet been run against a device.** On 2026-12-11 the lab tester read a virtual Junos switch (vJunos-switch 24.4R2.23, EVE-NG) by hand and sent the replies; they are fixtures now (`testdata/junos`), the reader reads them in a test, and what they corrected is in "What the first real replies showed" below. Everything else rests on the documented shapes and on `internal/junos/junostest`, a fake this project wrote from them. Every statement about what a Junos device answers comes from Juniper's documentation, Juniper's published YANG modules and Python library, or other people's recordings, as marked. Source numbers refer to [SOURCES](SOURCES.md). Lab requests: `agent-inbox/` (the SRX320 discovery of 2026-12-11 is the first).
 
 Juniper EX switches managed by Mist are already read through the Mist cloud (`mist-switch`). This connector is for a Junos switch read **directly**, with no cloud: an EX that is not in Mist, or a virtual switch in a lab.
 
@@ -40,6 +40,28 @@ NETCONF framing: the connector speaks NETCONF 1.0, where each message ends with 
 
 The connector never asks for more than the class gives: a refused optional RPC is remembered and not asked again in that run (as `aos-s` does).
 
+## What the first real replies showed (vJunos-switch 24.4R2.23, 2026-12-11)
+
+Taken by the lab tester with `show ... | display xml` and one hand-driven NETCONF session (docs/11); the connector was not run. Replayed through the reader in `TestRecordedVJunosSwitchIsReadAsItsConsoleShowedIt`.
+
+| Assumption | What the switch did | Consequence |
+|---|---|---|
+| A vEX calls itself an EX9214 | Chassis description `EX9214`, `product-model` `ex9214`, a `Virtual FPC` | As guessed; no pairing row |
+| NETCONF as the `netconf` subsystem on port 22 | Works; the hello comes after two XML comments and lists 15 capabilities | As built |
+| A `read-only` login is refused the configuration lock | `rpc-error`, `operation-failed`, "permission denied" | The wording the write path looks for |
+| The interface list carries the LACP state of an aggregate | **It does not**: only `lag-lacp-info` and statistics. `show lacp interfaces` (`get-lacp-interface-information`) has the state, with member names without a unit and, for one member, a row without a role | **Corrected**: the reader asks that request when there is an aggregate |
+| In the brief MAC table each group is one VLAN | **One group holds every VLAN** and carries the id of the first; each entry names its VLAN | **Corrected**: a bug that put every address in the first VLAN. The entry's VLAN name is looked up in the VLAN list |
+| A neighbour's management address is an element of the neighbour | It is inside `lldp-remote-management-address-info`, and it can be a MAC (`802 MAC(6)`) | **Corrected**: found at either depth; only an IP address is reported as one |
+| The PoE request fails on a switch without PoE | It answers with an `rpc-error` of severity **warning** and no data | Read as "no PoE" (a list with no port), not as unknown |
+| `show virtual-chassis` fails on a standalone switch | An error: "the virtual-chassis-control subsystem is not running" | As built: a standalone switch |
+| A port on PIC 0 is copper | **Every `ge-` port reports `if-media-type` `Fiber`** | Left as built: the switch says fibre, so the ports are cages. A vEX with ten ports is therefore 0 access + 10 cage ports |
+| A port prints a duplex | No `duplex` and no `link-mode` element; `speed` is `1000mbps`; autonegotiation `incomplete` | Duplex stays unknown; nothing is claimed |
+| The transceiver inventory is FPC, PIC, Xcvr | On this chassis model a `MIC` sits between FPC and PIC | **Corrected**: a PIC is found at any depth below its FPC (no transceiver was seen) |
+| The extensive VLAN list says tagged or untagged and the mode | It does (`untagged`/`access`, `untagged`/`trunk` for the native VLAN) | As built |
+| The stored configuration of a trunk as XML | `native-vlan-id` at the interface, `unit`/`family`/`ethernet-switching` with `interface-mode` and `vlan`/`members` | As the writers parse it |
+
+Still not seen: any of this through the connector's own session; a `read-only` login for every request (the dumps were taken with the writer login; three requests were sent as `read-only` and answered); copper ports, PoE, transceivers, a virtual chassis, real speeds; the comparison reply the write path depends on.
+
 ## What is read, and with which RPC
 
 All are `get-*` requests; the transport refuses to send anything else on the read path (see "The transport").
@@ -50,7 +72,8 @@ All are `get-*` requests; the transport refuses to send anything else on the rea
 | Host name, release | `get-software-information` (`show version`) | `host-name`, `product-model`, `junos-version` | 72 (recorded, an EX2200) |
 | Virtual chassis members | `get-virtual-chassis-information` (`show virtual-chassis`) | `member-list/member`: `member-id`, `member-status`, `member-model`, `member-role` | 71, 72 (recorded, EX4300) |
 | Ports: admin, link, speed, duplex, autonegotiation, description, medium, counters, rates, errors, drops | `get-interface-information` with `<extensive/>` (`show interfaces extensive`) | `physical-interface`: `name`, `admin-status`, `oper-status`, `speed`, `duplex` or `link-mode`, `if-auto-negotiation`, `if-media-type`, `description`, `traffic-statistics` (`input-bytes`, `output-bytes`, `input-packets`, `output-packets`, `input-bps`, `output-bps`), `input-error-list` (`input-errors`, `input-drops`), `output-error-list` (`output-errors`, `output-drops`), `ethernet-autonegotiation` | 71; 73 (recorded, an EX: third party) |
-| Aggregates and their members | The same reply | A member's `logical-interface/address-family` named `aenet` carries `ae-bundle-name` (`ae0.0`); the `ae` interface's own unit lists `lag-traffic-statistics/lag-link/name` and, with LACP, `lag-lacp-protocol` (`lacp-mux-state`) | 71 only. **No recording seen** |
+| Aggregates and their members | The same reply | A member's `logical-interface/address-family` named `aenet` carries `ae-bundle-name` (`ae0.0`) | 71; seen on the vJunos-switch |
+| Which members forward, and the LACP mode | `get-lacp-interface-information` (`show lacp interfaces`) | `lacp-interface-information`: `lag-lacp-header/aggregate-name`, `lag-lacp-protocol` (`name`, `lacp-mux-state`), `lag-lacp-state` (`lacp-role`, `lacp-activity`) | 71, 72; seen on the vJunos-switch |
 | MAC table | `get-ethernet-switching-table-information` (`show ethernet-switching table`) | ELS: `l2ng-l2ald-rtb-macdb/l2ng-l2ald-mac-entry-vlan` with `l2ng-l2-mac-address`, `l2ng-l2-mac-logical-interface`, `l2ng-l2-vlan-id`, `l2ng-l2-mac-vlan-name`, `l2ng-l2-mac-flags`; non-ELS: `ethernet-switching-table/mac-table-entry` with `mac-address`, `mac-vlan`, `mac-type`, `mac-interfaces-list/mac-interfaces` | 71 (ELS); 72 and 73 (both recorded) |
 | VLANs and port membership | `get-vlan-information` with `<extensive/>` (`show vlans extensive`) | ELS: `l2ng-l2ald-vlan-instance-group` with `l2ng-l2rtb-vlan-name`, `l2ng-l2rtb-vlan-tag`, `l2ng-l2rtb-vlan-member` (`-interface`, `-tagness`, `-interface-mode`); non-ELS: `vlan` with `vlan-name`, `vlan-tag`, `vlan-detail/vlan-member-list/vlan-member` | 71 (ELS); 73 (both, **brief form only**: tagness and mode in the extensive form are from the YANG module, not from a recording) |
 | LLDP neighbours | `get-lldp-neighbors-information`, then per port `get-lldp-interface-neighbors` (`interface-device`), or on the older style `get-lldp-interface-neighbors-information` (`interface-name`) | `lldp-neighbor-information`: `lldp-local-interface` or `lldp-local-port-id`, `lldp-remote-chassis-id-subtype`, `lldp-remote-chassis-id`, `lldp-remote-port-id-subtype`, `lldp-remote-port-id`, `lldp-remote-port-description`, `lldp-remote-system-name`, `lldp-system-description/lldp-remote-system-description`, `lldp-remote-system-capabilities-supported`, `-enabled`, `lldp-remote-management-address` | 71; 73 (recorded: EX, QFX, SRX) |
@@ -87,7 +110,7 @@ A Junos interface is `type-fpc/pic/port`: `ge-0/0/0`. On a fixed EX the FPC numb
 ### What the catalogue chooses (tested against the fake, 2026-12-11)
 
 - **EX2300-24P** (24 copper, four SFP+): the pairing table's row names USW-Pro-24-PoE, which has 26 ports. A pairing that loses ports is not used, so the model is chosen by capability: EAV-XG-24-PoE (`USWF001`), 24 copper plus four cages. Whether that row should name another model is the maintainer's decision; the row is used as written.
-- **A virtual switch** (an `EX9214` description, ten `ge-` ports, no medium reported, PoE unknown): no pairing row, matched by capability to UniFi Switch Industrial (`USC8P450`), ten copper ports. With another number of interfaces the choice differs; a vEX with more ports than any model has is refused with the usual message.
+- **A virtual switch**, from the recorded replies of a vJunos-switch 24.4R2: an `EX9214` description, ten `ge-` ports that the switch calls fibre, no PoE. No pairing row; matched by capability as 0 access + 10 cage ports to UniFi Switch XG (`USXG`). With another number of interfaces the choice differs; a vEX with more ports than any model has is refused with the usual message.
 
 ## Families and releases
 

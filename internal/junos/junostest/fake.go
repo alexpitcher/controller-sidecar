@@ -15,6 +15,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -173,6 +176,11 @@ type State struct {
 	UptimeSec int64
 	CPUIdle   int
 	MemUtil   int
+	// Replies, when set, replaces the modelled device for reads: a request is
+	// answered with the recorded reply under its name (or "name:argument" for
+	// a request about one interface), and a request with no recording is
+	// refused. A recording is the output of "show ... | display xml".
+	Replies map[string]string
 	// Refuse makes a request fail with this message.
 	Refuse map[string]string
 	// Write changes how the configuration requests behave.
@@ -484,6 +492,21 @@ func (f *Fake) handle(c *conn, frame []byte) (reply string, done bool) {
 	if name == "close-session" {
 		return open + "<ok/>\n</rpc-reply>", true
 	}
+	if f.st.Replies != nil && strings.HasPrefix(name, "get-") && name != "get-configuration" {
+		key := name
+		for _, k := range req.Kids {
+			if v := strings.TrimSpace(k.Text); v != "" {
+				if _, ok := f.st.Replies[name+":"+v]; ok {
+					key = name + ":" + v
+				}
+			}
+		}
+		raw, ok := f.st.Replies[key]
+		if !ok {
+			return open + rpcError("syntax error") + "\n</rpc-reply>", false
+		}
+		return open + recorded(raw) + "\n</rpc-reply>", false
+	}
 	body, ok := f.read(name, req)
 	if !ok {
 		body, ok = f.write(c, name, req)
@@ -564,6 +587,45 @@ func (f *Fake) read(name string, req el) (string, bool) {
 		b.WriteString(`<route-engine-information xmlns="http://xml.juniper.net/junos/23.2R1.14/junos-chassis">` + "\n<route-engine>\n" + t("slot", "0") + t("mastership-state", "master") + t("status", "OK") +
 			`<temperature junos:celsius="38">38 degrees C / 100 degrees F</temperature>` + "\n" + t("memory-buffer-utilization", strconv.Itoa(st.MemUtil)) + t("cpu-user", "4") + t("cpu-idle", strconv.Itoa(st.CPUIdle)) +
 			fmt.Sprintf(`<up-time junos:seconds="%d">1 day</up-time>`, st.UptimeSec) + "\n</route-engine>\n</route-engine-information>")
+	case "get-lacp-interface-information":
+		// as a vJunos-switch 24.4R2 answers: member names without a unit
+		b.WriteString("<lacp-interface-information-list>\n")
+		for _, ae := range f.aeNames() {
+			active, ok := st.LACP[ae]
+			if !ok {
+				continue
+			}
+			on := map[string]bool{}
+			for _, a := range active {
+				on[a] = true
+			}
+			var members []string
+			for _, p := range st.Ports {
+				if c := st.Cfg.Ifaces[p.Name]; c != nil && c.AE == ae {
+					members = append(members, p.Name)
+				}
+			}
+			b.WriteString("<lacp-interface-information>\n<lag-lacp-header>\n" + t("aggregate-name", ae) + "</lag-lacp-header>\n")
+			for i, m := range members {
+				if i > 0 {
+					// seen on the vJunos-switch: a member's row without its role
+					b.WriteString("<lag-lacp-state>\n" + t("name", m) + "</lag-lacp-state>\n")
+					continue
+				}
+				for _, role := range []string{"Actor", "Partner"} {
+					b.WriteString("<lag-lacp-state>\n" + t("name", m) + t("lacp-role", role) + t("lacp-expired", "No") + t("lacp-timeout", "Fast") + t("lacp-activity", "Active") + "</lag-lacp-state>\n")
+				}
+			}
+			for _, m := range members {
+				mux := "Detached"
+				if on[m] {
+					mux = "Collecting distributing"
+				}
+				b.WriteString("<lag-lacp-protocol>\n" + t("name", m) + t("lacp-receive-state", "Current") + t("lacp-transmit-state", "Fast periodic") + t("lacp-mux-state", mux) + "</lag-lacp-protocol>\n")
+			}
+			b.WriteString("</lacp-interface-information>\n")
+		}
+		b.WriteString("</lacp-interface-information-list>")
 	case "get-lldp-local-info":
 		b.WriteString("<lldp-local-info>\n" + t("lldp-local-chassis-id", st.ChassisID) + t("lldp-local-system-name", Hostname) + "</lldp-local-info>")
 	case "get-interface-information":
@@ -615,7 +677,7 @@ func (f *Fake) read(name string, req el) (string, bool) {
 			b.WriteString("<lldp-neighbor-information>\n" + t("lldp-index", "1") + t("lldp-ttl", "120") + t("lldp-local-interface", n.Local) + t("lldp-local-parent-interface-name", n.Parent) + t("lldp-local-port-id", "600") +
 				t("lldp-remote-chassis-id-subtype", n.ChassisSubtype) + t("lldp-remote-chassis-id", n.Chassis) + t("lldp-remote-port-id-subtype", n.PortSubtype) + t("lldp-remote-port-id", n.PortID) +
 				t("lldp-remote-port-description", n.PortDescription) + t("lldp-remote-system-name", n.SystemName) + "<lldp-system-description>\n" + t("lldp-remote-system-description", n.SystemDesc) + "</lldp-system-description>\n" +
-				t("lldp-remote-system-capabilities-supported", n.CapsSupported+" ") + t("lldp-remote-system-capabilities-enabled", n.CapsEnabled+" ") + t("lldp-remote-management-address-type", "IPv4(1)") + t("lldp-remote-management-address", n.Management) +
+				t("lldp-remote-system-capabilities-supported", n.CapsSupported+" ") + t("lldp-remote-system-capabilities-enabled", n.CapsEnabled+" ") + "<lldp-remote-management-address-info>\n" + t("lldp-remote-management-address-type", "IPv4(1)") + t("lldp-remote-management-address", n.Management) + "</lldp-remote-management-address-info>\n" +
 				"</lldp-neighbor-information>\n")
 		}
 		b.WriteString("</lldp-neighbors-information>")
@@ -636,7 +698,8 @@ func (f *Fake) read(name string, req el) (string, bool) {
 		}
 		b.WriteString("</poe>")
 		if !any {
-			return "", false // a device without PoE does not know the request
+			// as a vJunos-switch 24.4R2 answers: a warning and no data
+			return "<rpc-error>\n<error-severity>warning</error-severity>\n<error-message>\nsatellite-platform-management-process subsystem not running - not needed by configuration.\n</error-message>\n</rpc-error>", true
 		}
 	case "get-poe-controller-information":
 		b.WriteString("<poe>\n<controller-information>\n" + t("controller-number", "0") + t("controller-maxpower", st.PoEBudget) + t("controller-power", "5.30W") + "</controller-information>\n</poe>")
@@ -683,7 +746,10 @@ func (f *Fake) ifXML(p *Port) string {
 		"<ipv6-transit-statistics>\n" + t("input-bytes", "0") + t("output-bytes", "0") + "</ipv6-transit-statistics>\n</traffic-statistics>\n" +
 		"<input-error-list>\n" + t("input-errors", strconv.FormatInt(p.RxErrors, 10)) + t("input-drops", strconv.FormatInt(p.RxDrops, 10)) + "</input-error-list>\n" +
 		"<output-error-list>\n" + t("carrier-transitions", "1") + t("output-errors", strconv.FormatInt(p.TxErrors, 10)) + t("output-drops", strconv.FormatInt(p.TxDrops, 10)) + "</output-error-list>\n")
-	if p.Autoneg && oper == "up" {
+	if p.Autoneg && oper == "up" && p.LocalSpeed == "" && p.PartnerSpeed == "" {
+		// as the vJunos-switch 24.4R2 answers
+		b.WriteString("<ethernet-autonegotiation>\n" + t("autonegotiation-status", "incomplete") + "</ethernet-autonegotiation>\n")
+	} else if p.Autoneg && oper == "up" {
 		b.WriteString("<ethernet-autonegotiation>\n" + t("autonegotiation-status", "complete") + t("link-partner-status", "OK") + t("link-partner-duplexity", "full-duplex") + t("link-partner-speed", p.PartnerSpeed) +
 			"<local-info>\n" + t("local-flow-control", "Symmetric") + t("local-link-speed", p.LocalSpeed) + t("local-link-duplexity", "full-duplex") + "</local-info>\n</ethernet-autonegotiation>\n")
 	}
@@ -701,29 +767,9 @@ func (f *Fake) aeXML(ae string) string {
 	var b strings.Builder
 	b.WriteString("<physical-interface>\n" + t("name", ae) + `<admin-status junos:format="Enabled">` + "\nup\n</admin-status>\n" + t("oper-status", "up") + t("speed", "2Gbps") +
 		"<logical-interface>\n" + t("name", ae+".0") + "<lag-traffic-statistics>\n")
-	var members []string
 	for _, p := range f.st.Ports {
 		if c := f.st.Cfg.Ifaces[p.Name]; c != nil && c.AE == ae {
-			members = append(members, p.Name)
 			b.WriteString("<lag-link>\n" + t("name", p.Name+".0") + t("input-packets", "0") + "</lag-link>\n")
-		}
-	}
-	if active, ok := f.st.LACP[ae]; ok {
-		on := map[string]bool{}
-		for _, a := range active {
-			on[a] = true
-		}
-		for _, m := range members {
-			for _, role := range []string{"Actor", "Partner"} {
-				b.WriteString("<lag-lacp-state>\n" + t("name", m) + t("lacp-role", role) + t("lacp-expired", "No") + t("lacp-timeout", "Fast") + t("lacp-activity", "Active") + "</lag-lacp-state>\n")
-			}
-		}
-		for _, m := range members {
-			mux := "Detached"
-			if on[m] {
-				mux = "Collecting distributing"
-			}
-			b.WriteString("<lag-lacp-protocol>\n" + t("name", m) + t("lacp-receive-state", "Current") + t("lacp-transmit-state", "Fast periodic") + t("lacp-mux-state", mux) + "</lag-lacp-protocol>\n")
 		}
 	}
 	b.WriteString("</lag-traffic-statistics>\n<address-family>\n" + t("address-family-name", "eth-switch") + "</address-family>\n</logical-interface>\n</physical-interface>\n")
@@ -836,17 +882,11 @@ func (f *Fake) macXML() string {
 		return "D"
 	}
 	if st.BriefMAC {
-		byVLAN := map[string][]MAC{}
-		var order []string
-		for _, m := range st.MACs {
-			if byVLAN[m.VLAN] == nil {
-				order = append(order, m.VLAN)
-			}
-			byVLAN[m.VLAN] = append(byVLAN[m.VLAN], m)
-		}
-		for _, v := range order {
-			b.WriteString(`<l2ng-l2ald-mac-entry-vlan junos:style="brief-rtb">` + "\n" + t("l2ng-l2-mac-routing-instance", "default-switch") + t("l2ng-l2-vlan-id", strconv.Itoa(st.Cfg.VLANs[v])))
-			for _, m := range byVLAN[v] {
+		// as the vJunos-switch 24.4R2 answers: one group for every VLAN,
+		// carrying the id of the first entry's VLAN
+		if len(st.MACs) > 0 {
+			b.WriteString(`<l2ng-l2ald-mac-entry-vlan junos:style="brief-rtb">` + "\n" + t("mac-count-global", strconv.Itoa(len(st.MACs))) + t("l2ng-l2-mac-routing-instance", "default-switch") + t("l2ng-l2-vlan-id", strconv.Itoa(st.Cfg.VLANs[st.MACs[0].VLAN])))
+			for _, m := range st.MACs {
 				b.WriteString("<l2ng-mac-entry>\n" + t("l2ng-l2-mac-vlan-name", m.VLAN) + t("l2ng-l2-mac-address", m.MAC) + t("l2ng-l2-mac-flags", flags(m)) + t("l2ng-l2-mac-age", "-") + t("l2ng-l2-mac-logical-interface", m.Interface) + "</l2ng-mac-entry>\n")
 			}
 			b.WriteString("</l2ng-l2ald-mac-entry-vlan>\n")
@@ -859,4 +899,55 @@ func (f *Fake) macXML() string {
 	}
 	b.WriteString("</l2ng-l2ald-rtb-macdb>")
 	return b.String()
+}
+
+var (
+	reOuter   = regexp.MustCompile(`(?s)^\s*<rpc-reply[^>]*>(.*)</rpc-reply>\s*$`)
+	reCLI     = regexp.MustCompile(`(?s)<cli>.*?</cli>`)
+	reXNM     = regexp.MustCompile(`(?s)<xnm:(error|warning)[^>]*>.*?<message>(.*?)</message>.*?</xnm:(?:error|warning)>`)
+	reComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+)
+
+// recorded turns the output of "show ... | display xml" into the body of a
+// NETCONF reply: the outer <rpc-reply> and the <cli> banner go, and the
+// command line's <xnm:error> / <xnm:warning> becomes the <rpc-error> a NETCONF
+// session gets instead (seen for the warning; assumed for the error).
+func recorded(raw string) string {
+	raw = reComment.ReplaceAllString(raw, "")
+	if m := reOuter.FindStringSubmatch(raw); m != nil {
+		raw = m[1]
+	}
+	raw = reCLI.ReplaceAllString(raw, "")
+	raw = reXNM.ReplaceAllString(raw, "<rpc-error>\n<error-severity>$1</error-severity>\n<error-message>$2</error-message>\n</rpc-error>")
+	return strings.TrimSpace(raw)
+}
+
+// LoadReplies reads recorded replies from a directory: a file "<request>.xml"
+// answers that request, "<request>.<interface with - for />.xml" answers it
+// for that interface.
+func LoadReplies(tb testing.TB, dir string) map[string]string {
+	tb.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "get-") || !strings.HasSuffix(name, ".xml") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			tb.Fatal(err)
+		}
+		key := strings.TrimSuffix(name, ".xml")
+		if rpc, iface, ok := strings.Cut(key, "."); ok {
+			// ge-0-0-5 -> ge-0/0/5
+			kind, rest, _ := strings.Cut(iface, "-")
+			key = rpc + ":" + kind + "-" + strings.ReplaceAll(rest, "-", "/")
+		}
+		out[key] = string(b)
+	}
+	return out
 }

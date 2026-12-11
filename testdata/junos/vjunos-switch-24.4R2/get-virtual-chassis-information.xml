@@ -1,0 +1,14 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/24.4R2.23/junos">
+    <xnm:error xmlns="http://xml.juniper.net/xnm/1.1/xnm" xmlns:xnm="http://xml.juniper.net/xnm/1.1/xnm">
+        <message>
+            the virtual-chassis-control subsystem is not running
+        </message>
+        <reason>
+            <daemon>virtual-chassis-control</daemon>
+            <process-not-running/>
+        </reason>
+    </xnm:error>
+    <cli>
+        <banner></banner>
+    </cli>
+</rpc-reply>

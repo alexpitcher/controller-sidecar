@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"regexp"
 	"sort"
 	"strconv"
@@ -482,7 +483,16 @@ func (r *Reader) Fetch(ctx context.Context) (model.SwitchSnapshot, error) {
 	if len(unmatched) > 0 {
 		notes = append(notes, fmt.Sprintf("%d port(s) are no longer in the interface list (state unknown, not down): %v", len(unmatched), unmatched))
 	}
-	aggregates(ifs, &snap)
+	aggregates(&snap)
+	if len(snap.Aggregates) > 0 {
+		la, err := r.optional(ctx, "get-lacp-interface-information")
+		if failed(err, "LACP state") {
+			return none, err
+		}
+		if err == nil {
+			lacp(la, &snap)
+		}
+	}
 
 	sw, err := r.optional(ctx, "get-software-information")
 	if failed(err, "host name") {
@@ -614,10 +624,8 @@ func routeEngine(reply *node, snap *model.SwitchSnapshot) {
 }
 
 // aggregates lists the ae interfaces that have a member among the ports
-// shown. Members come from the members' own bundle name; the members the
-// device reports as forwarding come from the aggregate's LACP protocol state,
-// and stay unset for an aggregate without LACP (the device did not say).
-func aggregates(ifs []*node, snap *model.SwitchSnapshot) {
+// shown, from the members' own bundle name.
+func aggregates(snap *model.SwitchSnapshot) {
 	idx := map[string]int{}
 	for _, p := range snap.Ports {
 		if p.LAG == "" {
@@ -631,42 +639,48 @@ func aggregates(ifs []*node, snap *model.SwitchSnapshot) {
 		}
 		snap.Aggregates[i].Members = append(snap.Aggregates[i].Members, p.NativeID)
 	}
-	lacp := map[string]string{} // member -> its own (actor) LACP activity
-	for _, n := range ifs {
-		i, ok := idx[n.text("name")]
-		if !ok {
-			continue
-		}
-		member := map[string]bool{}
-		for _, m := range snap.Aggregates[i].Members {
-			member[m] = true
-		}
-		var active []string
-		said := false
-		for _, pr := range n.find("lag-lacp-protocol") {
-			said = true
-			if m := physical(pr.text("name")); member[m] && strings.Contains(strings.ToLower(pr.text("lacp-mux-state")), "distributing") {
-				active = append(active, m)
-			}
-		}
-		for _, st := range n.find("lag-lacp-state") {
-			if strings.EqualFold(st.text("lacp-role"), "Actor") {
-				lacp[physical(st.text("name"))] = strings.ToLower(st.text("lacp-activity"))
-			}
-		}
-		if said {
-			if active == nil {
-				active = []string{}
-			}
-			snap.Aggregates[i].ActiveMembers = active
-		}
-	}
-	for i := range snap.Ports {
-		if snap.Ports[i].LAG != "" {
-			snap.Ports[i].LACP = lacp[snap.Ports[i].NativeID]
-		}
-	}
 	sort.Slice(snap.Aggregates, func(i, j int) bool { return snap.Aggregates[i].Name < snap.Aggregates[j].Name })
+}
+
+// lacp adds what the LACP state says (seen on a vJunos-switch 24.4R2: the
+// interface list carries no LACP state, "show lacp interfaces" does): the
+// members that are collecting and distributing, and the aggregate's own LACP
+// activity for its members. An aggregate the reply does not list runs no
+// LACP: the device does not say which of its members forward.
+func lacp(reply *node, snap *model.SwitchSnapshot) {
+	for _, info := range reply.find("lacp-interface-information") {
+		name := info.text("lag-lacp-header", "aggregate-name")
+		for i := range snap.Aggregates {
+			a := &snap.Aggregates[i]
+			if a.Name != name {
+				continue
+			}
+			member := map[string]bool{}
+			for _, m := range a.Members {
+				member[m] = true
+			}
+			active := []string{}
+			for _, pr := range info.kids("lag-lacp-protocol") {
+				if m := physical(pr.text("name")); member[m] && strings.Contains(strings.ToLower(pr.text("lacp-mux-state")), "distributing") {
+					active = append(active, m)
+				}
+			}
+			a.ActiveMembers = active
+			// the activity is the aggregate's setting: one member's own row
+			// (role Actor) says it for all (a row can come without a role)
+			mode := ""
+			for _, st := range info.kids("lag-lacp-state") {
+				if strings.EqualFold(st.text("lacp-role"), "Actor") && member[physical(st.text("name"))] && st.text("lacp-activity") != "" {
+					mode = strings.ToLower(st.text("lacp-activity"))
+				}
+			}
+			for k := range snap.Ports {
+				if snap.Ports[k].LAG == name {
+					snap.Ports[k].LACP = mode
+				}
+			}
+		}
+	}
 }
 
 // vlans fills each port's membership from the VLAN list, in either form (ELS
@@ -858,19 +872,27 @@ func (r *Reader) optics(ctx context.Context, snap *model.SwitchSnapshot) ([]stri
 				if fm == nil {
 					continue
 				}
-				for _, pc := range f.kids("chassis-sub-module") {
-					pm := picModule.FindStringSubmatch(pc.text("name"))
-					if pm == nil {
-						continue
-					}
-					for _, x := range pc.kids("chassis-sub-sub-module") {
-						xm := xcvrModule.FindStringSubmatch(x.text("name"))
-						if xm == nil {
+				// a PIC is directly below the FPC on a fixed switch and below
+				// a MIC on a chassis; its transceivers are its children
+				var walk func(m *node)
+				walk = func(m *node) {
+					for _, sub := range m.Kids {
+						if !strings.HasPrefix(sub.Name, "chassis-sub") {
 							continue
 						}
-						known[fm[1]+"/"+pm[1]+"/"+xm[1]] = xcvr{part: x.text("part-number"), serial: x.text("serial-number"), kind: x.text("description")}
+						pm := picModule.FindStringSubmatch(sub.text("name"))
+						if pm == nil {
+							walk(sub)
+							continue
+						}
+						for _, x := range sub.Kids {
+							if xm := xcvrModule.FindStringSubmatch(x.text("name")); xm != nil {
+								known[fm[1]+"/"+pm[1]+"/"+xm[1]] = xcvr{part: x.text("part-number"), serial: x.text("serial-number"), kind: x.text("description")}
+							}
+						}
 					}
 				}
+				walk(f)
 			}
 			r.mu.Lock()
 			r.xcvr, r.xcvrAt = known, r.now()
@@ -954,15 +976,18 @@ func (r *Reader) macTable(ctx context.Context, snap *model.SwitchSnapshot, inLay
 			entries = []*node{g}
 		}
 		for _, e := range entries {
-			vlan, err := strconv.Atoi(e.text("l2ng-l2-vlan-id"))
-			if err != nil {
-				if vlan, err = strconv.Atoi(g.text("l2ng-l2-vlan-id")); err != nil {
-					name := e.text("l2ng-l2-mac-vlan-name")
-					if name == "" {
-						name = g.text("l2ng-l2-mac-vlan-name")
-					}
-					vlan = vlanIDs[name]
-				}
+			// The VLAN. In the extensive form the entry is the group and
+			// carries its own id. In the brief form one group holds the
+			// entries of every VLAN and carries the id of the first only
+			// (seen on a vJunos-switch 24.4R2): there the entry's VLAN name
+			// is looked up in the VLAN list, and the VLAN stays unknown (0)
+			// when that list was not read.
+			name := e.text("l2ng-l2-mac-vlan-name")
+			vlan := 0
+			if id, err := strconv.Atoi(e.text("l2ng-l2-vlan-id")); err == nil && (e == g || e.has("l2ng-l2-vlan-id")) {
+				vlan = id
+			} else if id, ok := vlanIDs[name]; ok {
+				vlan = id
 			}
 			flags := strings.Split(e.text("l2ng-l2-mac-flags"), ",")
 			static := false
@@ -1062,8 +1087,11 @@ func neighborOf(port string, e *node) model.Neighbor {
 	}
 	n.CapsSupported = lldpCaps(e.text("lldp-remote-system-capabilities-supported"))
 	n.CapsEnabled = lldpCaps(e.text("lldp-remote-system-capabilities-enabled"))
-	for _, a := range e.kids("lldp-remote-management-address") {
-		if a.Text != "" {
+	// directly under the neighbour in older releases, inside an
+	// <lldp-remote-management-address-info> in newer ones; a management
+	// address can also be a MAC ("802 MAC(6)"), which is not an IP
+	for _, a := range e.find("lldp-remote-management-address") {
+		if ip := net.ParseIP(a.Text); ip != nil {
 			n.MgmtIPs = append(n.MgmtIPs, a.Text)
 		}
 	}

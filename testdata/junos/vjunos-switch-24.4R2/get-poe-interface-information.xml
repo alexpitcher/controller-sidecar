@@ -1,0 +1,14 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/24.4R2.23/junos">
+    <xnm:warning xmlns="http://xml.juniper.net/xnm/1.1/xnm" xmlns:xnm="http://xml.juniper.net/xnm/1.1/xnm">
+        <message>
+            satellite-platform-management-process subsystem not running - not needed by configuration.
+        </message>
+        <reason>
+            <daemon>satellite-platform-management-process</daemon>
+            <process-not-configured/>
+        </reason>
+    </xnm:warning>
+    <cli>
+        <banner></banner>
+    </cli>
+</rpc-reply>

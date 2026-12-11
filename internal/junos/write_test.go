@@ -3,6 +3,7 @@ package junos
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -479,5 +480,27 @@ func TestTheOlderSoftwareStyleIsNotWritten(t *testing.T) {
 	}
 	if _, err := portState("ge-0/0/7", cfg, vlanTable{ids: map[string]int{"users": 20}}); err == nil || !strings.Contains(err.Error(), "older software style") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// The stored configuration of a trunk port as a vJunos-switch 24.4R2.23
+// printed it ("show configuration interfaces ge-0/0/5 | display xml", lab,
+// 2026-12-11): the form the writers parse.
+func TestRecordedPortConfigurationIsParsed(t *testing.T) {
+	b, err := os.ReadFile("../../testdata/junos/vjunos-switch-24.4R2/configuration.interface.ge-0-0-5.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := parseXML(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := ifaceOf(reply.first("configuration").at("interfaces", "interface"))
+	if !c.Present || !c.Unit || !c.Family || c.Mode != "trunk" || c.Native != 20 || !reflect.DeepEqual(c.Members, []string{"users", "voice"}) || c.Bundle != "" || c.OldStyle {
+		t.Fatalf("%+v", c)
+	}
+	st, err := portState("ge-0/0/5", c, vlanTable{ids: map[string]int{"users": 20, "voice": 30}})
+	if err != nil || st.Native != 20 || !reflect.DeepEqual(st.Tagged, []int{30}) {
+		t.Fatalf("%+v %v", st, err)
 	}
 }

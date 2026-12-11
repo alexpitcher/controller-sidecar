@@ -72,14 +72,16 @@ func TestReaderPassesTheConnectorSuite(t *testing.T) {
 	}
 }
 
-// virtualSwitch makes the fake look as a vJunos-switch is expected to: an
-// EX9214 chassis description, ge- ports only, no medium reported, no PoE, no
-// transceiver. What a real one reports is unknown (docs/38).
+// virtualSwitch makes the fake look like the vJunos-switch 24.4R2 read in the
+// lab on 2026-12-11 (testdata/junos): an EX9214 chassis description, ge-
+// ports that report the medium "Fiber" and 1000mbps with no duplex, a PoE
+// request answered with a warning and no data, no transceiver.
 func virtualSwitch(s *junostest.State) {
 	s.Model = "EX9214"
 	s.Ports = s.Ports[:10]
 	for _, p := range s.Ports {
-		p.PoE, p.Media, p.Speed, p.Duplex = nil, "", "1000mbps", "Full-Duplex"
+		p.PoE, p.Media, p.Speed, p.Duplex = nil, "Fiber", "1000mbps", ""
+		p.LocalSpeed, p.PartnerSpeed = "", ""
 	}
 	for n := range s.Cfg.Ifaces {
 		if strings.HasPrefix(n, "xe-") || n == "ae0" || n == "ge-0/0/22" || n == "ge-0/0/23" {
@@ -383,7 +385,7 @@ func TestWhatTheDeviceRefusesStaysUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range f.Requests()[before:] {
-		if n != "get-interface-information" {
+		if n != "get-interface-information" && n != "get-lacp-interface-information" {
 			t.Errorf("%s was asked again after it was refused", n)
 		}
 	}
@@ -446,20 +448,148 @@ func TestAVirtualSwitchIsReadWithoutWhatItLacks(t *testing.T) {
 	f := junostest.New(t)
 	f.Set(virtualSwitch)
 	id, snap := fetch(t, readerFor(t, f))
-	if id.SKU != "EX9214" || id.PoE != nil || len(id.Layout) != 10 {
+	// the PoE request is answered, with a warning and no port: that is "no PoE"
+	if id.SKU != "EX9214" || id.PoE == nil || *id.PoE || len(id.Layout) != 10 {
 		t.Fatalf("identity %+v", id)
 	}
+	// the switch says its ports are fibre: they are cages, as reported
 	for _, p := range id.Layout {
-		if p.Kind != model.KindAccess {
+		if p.Kind != model.KindUplink {
 			t.Errorf("%s: %s", p.NativeID, p.Kind)
 		}
 	}
 	p := port(t, snap, "ge-0/0/0")
-	if v, _ := p.SpeedMbps.Get(); v != 1000 || p.PoE != nil || snap.PoEBudgetW.Known() {
+	if v, _ := p.SpeedMbps.Get(); v != 1000 || p.PoE != nil || snap.PoEBudgetW.Known() || p.FullDuplex.Known() {
 		t.Errorf("port %+v", p)
 	}
 	if len(snap.MACs) != 2 || len(snap.Neighbors) != 1 {
 		t.Errorf("tables %d %d", len(snap.MACs), len(snap.Neighbors))
+	}
+}
+
+// The replies a vJunos-switch 24.4R2.23 gave in the lab on 2026-12-11
+// (testdata/junos, taken with "show ... | display xml"), replayed through the
+// fake's transport and read by the reader. This is the first test here that
+// rests on a device's own answers.
+func TestRecordedVJunosSwitchIsReadAsItsConsoleShowedIt(t *testing.T) {
+	f := junostest.New(t)
+	f.Set(func(s *junostest.State) {
+		s.Replies = junostest.LoadReplies(t, "../../testdata/junos/vjunos-switch-24.4R2")
+	})
+	r := readerFor(t, f)
+	id, snap := fetch(t, r)
+	var names []string
+	for _, p := range id.Layout {
+		if p.Kind != model.KindUplink || p.CapableMbps != 1000 {
+			t.Errorf("%s: %s %d", p.NativeID, p.Kind, p.CapableMbps)
+		}
+		names = append(names, p.NativeID)
+	}
+	want := []string{"ge-0/0/0", "ge-0/0/1", "ge-0/0/2", "ge-0/0/3", "ge-0/0/4", "ge-0/0/5", "ge-0/0/6", "ge-0/0/7", "ge-0/0/8", "ge-0/0/9"}
+	if !reflect.DeepEqual(names, want) {
+		t.Fatalf("layout %v (lc-, pfe-, pfh-, ae0, fxp0, em1, irb and the rest are not ports)", names)
+	}
+	if id.SKU != "EX9214" || id.PoE == nil || *id.PoE {
+		t.Fatalf("SKU %q PoE %v", id.SKU, id.PoE)
+	}
+	if snap.Hostname != "sidecar-junos-1" || snap.ChassisMAC != "02:00:00:00:00:04" {
+		t.Errorf("host %q chassis %q", snap.Hostname, snap.ChassisMAC)
+	}
+	if v, _ := snap.UptimeSec.Get(); v != 385 {
+		t.Errorf("uptime %d", v)
+	}
+	if v, _ := snap.CPUPct.Get(); v != 23 {
+		t.Errorf("cpu %v", v)
+	}
+	if v, _ := snap.MemPct.Get(); v != 33 {
+		t.Errorf("memory %v", v)
+	}
+	if snap.PoEBudgetW.Known() {
+		t.Error("a PoE budget on a switch without PoE")
+	}
+	type row struct {
+		admin, link bool
+		speed       int64
+		vlanMode    string
+		native      int
+		trunk       []int
+		lag, lacp   string
+	}
+	for name, w := range map[string]row{
+		"ge-0/0/0": {admin: true},
+		"ge-0/0/1": {admin: true, link: true, speed: 1000, vlanMode: "access", native: 20},
+		"ge-0/0/2": {admin: true, link: true, speed: 1000, vlanMode: "access", native: 20},
+		"ge-0/0/3": {admin: true, link: true, speed: 1000, lag: "ae0", lacp: "active"},
+		"ge-0/0/4": {admin: true, link: true, speed: 1000, lag: "ae0", lacp: "active"},
+		"ge-0/0/5": {admin: true, link: true, speed: 1000, vlanMode: "native-untagged", native: 20, trunk: []int{30}},
+		"ge-0/0/6": {admin: true, link: true, speed: 1000, vlanMode: "access", native: 30},
+		"ge-0/0/7": {vlanMode: "access", native: 30},
+		"ge-0/0/9": {admin: true},
+	} {
+		p := port(t, snap, name)
+		a, aok := p.AdminUp.Get()
+		l, lok := p.LinkUp.Get()
+		sp, _ := p.SpeedMbps.Get()
+		got := row{admin: a, link: l, speed: sp, vlanMode: p.VLANMode, native: p.NativeVLAN, trunk: p.TrunkVLANs, lag: p.LAG, lacp: p.LACP}
+		if !aok || !lok || !reflect.DeepEqual(got, w) {
+			t.Errorf("%s: got %+v, want %+v", name, got, w)
+		}
+		// the switch prints no duplex for these ports: none is claimed
+		if p.FullDuplex.Known() || p.PoE != nil || p.SFPSerial != "" {
+			t.Errorf("%s: duplex known %v, PoE %v, transceiver %q", name, p.FullDuplex.Known(), p.PoE, p.SFPSerial)
+		}
+	}
+	p := port(t, snap, "ge-0/0/1")
+	if p.Description != "host one" {
+		t.Errorf("description %q", p.Description)
+	}
+	if rx, _ := p.RxBytes.Get(); rx != 35546 {
+		t.Errorf("rx bytes %d", rx)
+	}
+	if tx, _ := p.TxBytes.Get(); tx != 37321 {
+		t.Errorf("tx bytes %d", tx)
+	}
+	if v, _ := p.RxBps.Get(); v != 374 { // 2992 bit/s
+		t.Errorf("rx rate %v", v)
+	}
+	if e, ok := p.RxErrors.Get(); !ok || e != 0 {
+		t.Errorf("rx errors %v %v", e, ok)
+	}
+	if a, ok := p.Autoneg.Get(); !ok || !a {
+		t.Error("autonegotiation")
+	}
+	if len(snap.Aggregates) != 1 {
+		t.Fatalf("aggregates %+v", snap.Aggregates)
+	}
+	a := snap.Aggregates[0]
+	if a.Name != "ae0" || !reflect.DeepEqual(a.Members, []string{"ge-0/0/3", "ge-0/0/4"}) || !reflect.DeepEqual(a.ActiveMembers, []string{"ge-0/0/4", "ge-0/0/3"}) {
+		t.Errorf("aggregate %+v", a)
+	}
+	if len(a.MACs) != 1 || a.MACs[0] != (model.MACEntry{Port: "ae0", MAC: "02:00:00:00:00:0c", VLAN: 20}) {
+		t.Errorf("aggregate MACs %+v", a.MACs)
+	}
+	wantMACs := []model.MACEntry{{Port: "ge-0/0/1", MAC: "02:00:00:00:00:13", VLAN: 20}, {Port: "ge-0/0/2", MAC: "02:00:00:00:00:14", VLAN: 20}, {Port: "ge-0/0/6", MAC: "02:00:00:00:00:15", VLAN: 30}}
+	if !snap.MACsKnown || !reflect.DeepEqual(snap.MACs, wantMACs) {
+		t.Errorf("MACs %+v", snap.MACs)
+	}
+	if !snap.NeighborsKnown || len(snap.Neighbors) != 1 {
+		t.Fatalf("neighbours %+v", snap.Neighbors)
+	}
+	n := snap.Neighbors[0]
+	if n.Port != "ge-0/0/5" || n.ChassisID != "02:00:00:00:00:16" || n.ChassisIDSubtype != "macAddress" || n.PortID != "525" || n.PortIDSubtype != "local" ||
+		n.PortDescription != "ge-0/0/5" || n.Name != "sidecar-junos-2" || !strings.HasPrefix(n.Description, "Juniper Networks, Inc. ex9214 Ethernet Switch") ||
+		!reflect.DeepEqual(n.CapsSupported, []string{"bridge", "router"}) || !reflect.DeepEqual(n.CapsEnabled, []string{"bridge", "router"}) {
+		t.Errorf("neighbour %+v", n)
+	}
+	// its management address is a MAC ("802 MAC(6)"), not an IP: not reported as one
+	if n.MgmtIPs != nil {
+		t.Errorf("management addresses %v", n.MgmtIPs)
+	}
+	// the requests the reader sends are all ones the switch answered or refused cleanly
+	for _, req := range f.Requests() {
+		if !strings.HasPrefix(req, "get-") {
+			t.Errorf("request %s", req)
+		}
 	}
 }
 
