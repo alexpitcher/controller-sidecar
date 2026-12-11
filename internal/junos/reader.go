@@ -29,6 +29,9 @@ var (
 	ErrNoPorts = errors.New("junos: the device reported no ge-, mge-, xe- or et- interface to show")
 	// ErrVirtualChassis: several members are present and none was chosen.
 	ErrVirtualChassis = errors.New("junos: the device is a virtual chassis with several members; set settings.member to the member to show")
+	// ErrNotASwitch: the device says it is something else (a firewall, a
+	// router), or does not say what it is.
+	ErrNotASwitch = errors.New("junos: the device is not a switch")
 	// ErrPortNaming: at least half of the layout is missing from a later reply.
 	ErrPortNaming = errors.New("junos: the interface list no longer has the ports found at start")
 )
@@ -42,6 +45,11 @@ type Reader struct {
 	// card of a chassis: the FPC number its interface names carry ("0" of
 	// ge-0/0/1). Empty: the only member, or every FPC of a standalone device.
 	Member string
+	// AllowNonSwitch reads a device that does not say it is an EX or QFX
+	// switch (settings.allow_non_switch). Without it Identify refuses one: a
+	// firewall's routed ports shown as a switch nobody asked for is invented
+	// support.
+	AllowNonSwitch bool
 	// Source labels snapshots ("junos-live" when empty).
 	Source string
 	// Now is the clock (time.Now when nil); tests set it.
@@ -56,7 +64,8 @@ type Reader struct {
 	refused map[string]bool
 	// lldpDetail is the per-port neighbour request that worked ("" = not yet
 	// known, "-" = neither).
-	lldpDetail string
+	lldpDetail    string
+	saidNonSwitch bool
 	// noPoE: the PoE request was answered with no port at all (a switch
 	// without PoE answers a warning and no data): it is not asked again.
 	noPoE bool
@@ -187,9 +196,59 @@ func (r *Reader) members(ctx context.Context) (map[int]*node, error) {
 	return out, nil
 }
 
+// isSwitch reports whether the device's own words say it is a switch: a
+// product model of Juniper's switch families (EX, QFX) and not the software
+// family of the firewalls. A vJunos-switch says "ex9214" and "junos"; a vSRX
+// says "vSRX" and "junos-es" (both seen in the lab, 2026-12-11).
+func isSwitch(productModel, osName string) bool {
+	m := strings.ToLower(strings.TrimSpace(productModel))
+	if strings.EqualFold(strings.TrimSpace(osName), "junos-es") {
+		return false
+	}
+	return strings.HasPrefix(m, "ex") || strings.HasPrefix(m, "qfx")
+}
+
+// checkSwitch refuses a device that is not a switch, unless the operator
+// allowed it.
+func (r *Reader) checkSwitch(ctx context.Context) error {
+	reply, err := r.C.Get(ctx, "get-software-information")
+	var model, family string
+	if err != nil {
+		var re *RPCError
+		if !errors.As(err, &re) {
+			return err
+		}
+		if !r.AllowNonSwitch {
+			return fmt.Errorf("%w: it would not say what it is (%v). Set settings.allow_non_switch: \"true\" to read it anyway", ErrNotASwitch, err)
+		}
+	} else {
+		sw := reply.first("software-information")
+		model, family = sw.text("product-model"), sw.text("os-name")
+		if isSwitch(model, family) {
+			return nil
+		}
+	}
+	what := fmt.Sprintf("product model %q, software family %q", model, family)
+	if !r.AllowNonSwitch {
+		return fmt.Errorf("%w: it reports %s, and this connector shows EX and QFX switches. A firewall's or a router's routed ports would be shown as a switch. Set settings.allow_non_switch: \"true\" to read it anyway", ErrNotASwitch, what)
+	}
+	r.mu.Lock()
+	said := r.saidNonSwitch
+	r.saidNonSwitch = true
+	r.mu.Unlock()
+	if !said {
+		log.Printf("junos: reading a device that is not a switch (%s) because settings.allow_non_switch is set: its MAC table and LLDP neighbours may be empty by nature, and its ports are routed", what)
+	}
+	return nil
+}
+
 // Identify reads the port layout, the part number and whether the device has
-// PoE. One persona is one virtual chassis member.
+// PoE. One persona is one virtual chassis member. A device that is not a
+// switch is refused here.
 func (r *Reader) Identify(ctx context.Context) (connector.Identity, error) {
+	if err := r.checkSwitch(ctx); err != nil {
+		return connector.Identity{}, err
+	}
 	members, err := r.members(ctx)
 	if err != nil {
 		return connector.Identity{}, err

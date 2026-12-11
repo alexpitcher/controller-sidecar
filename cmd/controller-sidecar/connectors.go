@@ -560,7 +560,9 @@ func junosOptions(s connector.Settings) (junos.Options, error) {
 // newJunosReader (a Junos switch read directly over NETCONF on SSH, docs/38):
 // the settings of junosOptions, and optionally settings.member (the virtual
 // chassis member, or line card, to show: required when several members are
-// present) and client_insight=false (leave out the MAC table and LLDP). The
+// present), client_insight=false (leave out the MAC table and LLDP) and
+// allow_non_switch=true (read a device that does not say it is an EX or QFX
+// switch; without it such a device is refused at start). The
 // predefined read-only login class is enough. Not run on a device.
 func newJunosReader(_ context.Context, s connector.Settings) (connector.SwitchReader, error) {
 	o, err := junosOptions(s)
@@ -571,7 +573,7 @@ func newJunosReader(_ context.Context, s connector.Settings) (connector.SwitchRe
 	if err != nil {
 		return nil, err
 	}
-	return &junos.Reader{C: c, Clients: s["client_insight"] != "false", Member: strings.TrimSpace(s["member"])}, nil
+	return &junos.Reader{C: c, Clients: s["client_insight"] != "false", Member: strings.TrimSpace(s["member"]), AllowNonSwitch: s["allow_non_switch"] == "true"}, nil
 }
 
 // newJunosWriters: the reader's settings, with a login that may configure

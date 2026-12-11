@@ -83,7 +83,7 @@ The writers themselves, through `cx-write` and the guard (build `c3c7db1`, the s
 | A refusal by the device was worded "mutating request blocked (v1 is read-only)" | | Such an error now reads "junos: nothing was changed: ..." and still tells the guard that nothing needs reverting |
 | The confirming commit carried no log text | | Both commits of a change carry one |
 
-A firewall (a vSRX 26.2R1.7, read-only, the same day) is read without complaint: `probe-switch` shows its three `ge-` ports as copper access ports, picks a switch persona by capability, and reports the MAC table and LLDP as read and empty (the device answers both with an empty reply), memory from `memory-system-total-util`. Nothing refuses a device that is not a switch; whoever points the connector at one gets a switch persona of its routed ports.
+A firewall (a vSRX 26.2R1.7, read-only, the same day) was read without complaint by that build: `probe-switch` showed its three `ge-` ports as copper access ports, picked a switch persona by capability, and reported the MAC table and LLDP as read and empty (the device answers both with an empty reply). **Changed because of it: a device that is not a switch is refused at start.** The connector asks `get-software-information` first and goes on only when the product model is one of Juniper's switch families (`ex...`, `qfx...`) and the software family is not the firewalls' (`junos-es`); otherwise it stops with a message naming both. `settings.allow_non_switch: "true"` reads such a device anyway and logs that its MAC table and LLDP may be empty by nature. A vJunos-switch says `ex9214` and `junos`; the vSRX says `vSRX` and `junos-es`. A device that will not say what it is is refused the same way. Memory is also read from `memory-system-total-util`, which the vSRX prints.
 
 Still not seen: the VLAN writes and the port membership writes on a device; copper ports, PoE, transceivers, a virtual chassis, real speeds and duplex; a physical Junos device.
 
@@ -121,6 +121,7 @@ Not read: temperatures (the routing engine reports them; the neutral model has n
 - **LLDP subtypes** `Mac address`, `Interface name`, `Interface alias`, `Locally assigned`, `Network address` become the LLDP-MIB names; any other word stays empty. Capabilities (`Bridge Router`, `WLAN Access Point`, `Station Only`, ...) become the LLDP-MIB names in LLDP-MIB order.
 - **MAC table.** A row whose interface is a physical port of the layout goes to `MACs`; a row on an `ae` interface goes to that aggregate; any other row (`irb`, `vtep`, a port not shown) is counted and left out. `Static` is set from the flag `S` (ELS) or the type `Static` (non-ELS).
 - Text between tags is trimmed: Junos pads values with line breaks.
+- **A port's description** is read and sent to the controller as the port's name, as every reader does; the controller does not show a name a device sends (seen for the UniFi Switch XG persona in the lab, 2026-12-11: the inform carried the description, the controller showed `SFP+ 2`). Names in UniFi are the controller's configuration: see [16-switch-data-map](16-switch-data-map.md).
 
 ## Port names and the layout
 
@@ -221,6 +222,7 @@ sources:
         host_key_sha256: "SHA256:..."    # ssh-keygen -lf, or ssh-keyscan piped into it
         # member: "0"                    # the virtual chassis member to show; required when there are several
         # client_insight: "false"        # leave out the MAC table and LLDP
+        # allow_non_switch: "true"      # read a device that does not say it is an EX or QFX switch (refused otherwise)
         # for writes (a login that may configure):
         # write_ports: "ge-0/0/6,ge-0/0/7"   # the only ports that may be written; no default
         # write_vlans: "3900-3905"           # narrows the test range 3900-3999

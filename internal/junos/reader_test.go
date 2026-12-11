@@ -92,7 +92,9 @@ func virtualSwitch(s *junostest.State) {
 }
 
 func refuseEverythingOptional(s *junostest.State) {
-	for _, n := range []string{"get-route-engine-information", "get-software-information", "get-lldp-local-info", "get-vlan-information", "get-poe-interface-information",
+	// (the device still says what it is: without that it is refused, see
+	// TestADeviceThatIsNotASwitchIsRefused)
+	for _, n := range []string{"get-route-engine-information", "get-lldp-local-info", "get-vlan-information", "get-poe-interface-information",
 		"get-chassis-inventory", "get-ethernet-switching-table-information", "get-lldp-neighbors-information", "get-virtual-chassis-information"} {
 		s.Refuse[n] = "permission denied"
 	}
@@ -366,7 +368,7 @@ func TestWhatTheDeviceRefusesStaysUnavailable(t *testing.T) {
 	if id.SKU != "" || id.PoE != nil {
 		t.Errorf("identity invented: SKU %q PoE %v", id.SKU, id.PoE)
 	}
-	if snap.UptimeSec.Known() || snap.CPUPct.Known() || snap.MemPct.Known() || snap.PoEBudgetW.Known() || snap.Hostname != "" || snap.ChassisMAC != "" {
+	if snap.UptimeSec.Known() || snap.CPUPct.Known() || snap.MemPct.Known() || snap.PoEBudgetW.Known() || snap.ChassisMAC != "" {
 		t.Errorf("health invented: %+v", snap)
 	}
 	if snap.MACsKnown || snap.NeighborsKnown || snap.AggregateMACsKnown {
@@ -385,7 +387,7 @@ func TestWhatTheDeviceRefusesStaysUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range f.Requests()[before:] {
-		if n != "get-interface-information" && n != "get-lacp-interface-information" {
+		if n != "get-interface-information" && n != "get-lacp-interface-information" && n != "get-software-information" {
 			t.Errorf("%s was asked again after it was refused", n)
 		}
 	}
@@ -707,5 +709,58 @@ func TestMemoryFromEitherElement(t *testing.T) {
 	}
 	if c, _ := snap.CPUPct.Get(); c != 53 {
 		t.Fatalf("cpu %v", c)
+	}
+}
+
+// A firewall or a router is not shown as a switch unless the operator says so
+// (a vSRX 26.2R1.7 was read as a three-port switch in the lab, 2026-12-11).
+func TestADeviceThatIsNotASwitchIsRefused(t *testing.T) {
+	ctx := context.Background()
+	asVSRX := func(s *junostest.State) {
+		s.Model, s.ProductModel, s.OSName = "VSRX", "vSRX", "junos-es"
+		s.Ports = s.Ports[:3]
+	}
+	f := junostest.New(t)
+	f.Set(asVSRX)
+	_, err := readerFor(t, f).Identify(ctx)
+	if !errors.Is(err, ErrNotASwitch) || !strings.Contains(err.Error(), `"vSRX"`) || !strings.Contains(err.Error(), `"junos-es"`) || !strings.Contains(err.Error(), "allow_non_switch") {
+		t.Fatalf("got %v", err)
+	}
+	// nothing but the question was asked
+	if got := f.Requests(); !reflect.DeepEqual(got, []string{"get-software-information"}) {
+		t.Fatalf("requests %v", got)
+	}
+	// Fetch without Identify is refused the same way
+	if _, err := readerFor(t, f).Fetch(ctx); !errors.Is(err, ErrNotASwitch) {
+		t.Fatalf("Fetch: %v", err)
+	}
+	// allowed: read as before
+	r := readerFor(t, f)
+	r.AllowNonSwitch = true
+	id, snap := fetch(t, r)
+	if len(id.Layout) != 3 || len(snap.Ports) != 3 {
+		t.Fatalf("allowed: %d ports", len(id.Layout))
+	}
+	for name, set := range map[string]func(*junostest.State){
+		"a router":                     func(s *junostest.State) { s.ProductModel = "mx480" },
+		"a firewall with an ex name":   func(s *junostest.State) { s.ProductModel, s.OSName = "ex-like", "junos-es" },
+		"a device that does not say":   func(s *junostest.State) { s.Refuse["get-software-information"] = "permission denied" },
+		"a device with an empty model": func(s *junostest.State) { s.ProductModel = " " },
+	} {
+		f := junostest.New(t)
+		f.Set(set)
+		if _, err := readerFor(t, f).Identify(ctx); !errors.Is(err, ErrNotASwitch) {
+			t.Errorf("%s: %v", name, err)
+		}
+		r := readerFor(t, f)
+		r.AllowNonSwitch = true
+		if _, err := r.Identify(ctx); err != nil {
+			t.Errorf("%s, allowed: %v", name, err)
+		}
+	}
+	for model, want := range map[string]bool{"ex9214": true, "EX2300-24P": true, "ex4300-48p": true, "qfx5120-48y": true, "QFX10002": true, "vSRX": false, "srx320": false, "mx204": false, "acx7100": false, "": false} {
+		if isSwitch(model, "junos") != want {
+			t.Errorf("isSwitch(%q) != %v", model, want)
+		}
 	}
 }
