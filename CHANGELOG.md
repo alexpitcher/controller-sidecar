@@ -2,6 +2,8 @@
 
 ## Unreleased (on `next`, after 0.3.0-alpha.3)
 
+- `lab` gains `-ap-only` (the access point persona with no switch persona, as `run` already does by itself) and two experiments for an isolated lab controller, `-exp-ap-media` and `-exp-ap-if-table`, to find out why a controller showed no wired link for an access point persona that stands alone (docs/11, 2026-12-11). No default behaviour changes.
+
 - **New, unverified, off by default: a hypervisor cabled to the UniFi gateway itself (issue #5, docs/36 section 8).** A `personas.hypervisors` entry may give `upstream_mac`, `upstream_port` and `guest_macs` in place of `switch_port`. The persona then names that port of the real UniFi device as its upstream, inside the inform protocol only, and shows those of the listed MACs that the switch has learned behind its own uplink. Nothing is read from the hypervisor or the gateway; the switch persona's own report is unchanged; refused in `mode: production` without the same flag. Tested against fakes only: no controller has seen it. `cmd/topoprobe` gains `-hypervisor external` for a lab run of it.
 
 ## 0.3.0-alpha.3

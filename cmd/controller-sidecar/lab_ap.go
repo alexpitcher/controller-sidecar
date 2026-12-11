@@ -221,6 +221,10 @@ func planAPOpen(o labOpts, cfg *config.Config, switchMAC string, shared *mistSou
 		return nil, fmt.Errorf("emulator has no profile for model %q", modelID)
 	}
 	emu.OverrideRadioCaps(modelID, cfg.Personas.AP.RadioCaps, cfg.Personas.AP.RadioCaps2)
+	if o.ExpAPMedia != "" {
+		emu.OverridePorts(modelID, 1, 64, o.ExpAPMedia, 0)
+		log.Printf("EXPERIMENT: the access point persona's ports report media %q", o.ExpAPMedia)
+	}
 	switch {
 	case len(cfg.Personas.AP.RadioBands) > 0:
 		apintent.RadioBands = cfg.Personas.AP.RadioBands
@@ -411,6 +415,10 @@ func (p *apPlan) attach(ctx context.Context, e *emu.Emu, cfg *config.Config, o l
 		},
 	}
 	h.address, h.addressStatus = tel.Address, gate.Status
+	if o.ExpAPIfTable && p.peer == nil {
+		tel.ExpOwnIfTable = p.mac
+		log.Printf("EXPERIMENT: the access point persona reports an if_table of its own eth0")
+	}
 	if err := e.SetTelemetry(p.mac, tel); err != nil {
 		h.stop()
 		return nil, err

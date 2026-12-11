@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/alexpitcher/controller-sidecar/internal/emu"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,5 +59,61 @@ func TestRunWithOnlyAnAccessPoint(t *testing.T) {
 	rf.CXManaged = true
 	if _, err := runOptsFromConfig(cfg, rf); err == nil {
 		t.Fatal("switch writes without a switch were accepted")
+	}
+}
+
+// The two lab experiments for an access point that stands alone (docs/11,
+// 2026-12-11: a controller showed no wired link for such a persona): without
+// them the inform is what that run sent (the profile's media name, no
+// if_table); with them the media name is the one given and an if_table holds
+// the access point's own eth0, and still no lldp_table.
+func TestAPOnlyExperimentsChangeOnlyWhatTheyName(t *testing.T) {
+	run := func(media string, ifTable bool) map[string]any {
+		mini := newMini(t)
+		cfgPath := filepath.Join(t.TempDir(), "lab.yaml")
+		b, _ := os.ReadFile("../../config.lab.example.yaml")
+		src := strings.Replace(string(b), "http://192.0.2.10:8080/inform", mini.srv.URL+"/inform", 1)
+		src = strings.Replace(src, `unifi_model: "E7"`, `unifi_model: "U6-Enterprise"`, 1)
+		os.WriteFile(cfgPath, []byte(src), 0o600)
+		o := apOpts(t)
+		o.ConfigPath, o.Duration = cfgPath, 2500*time.Millisecond
+		o.NoSwitch, o.FixturePath, o.MapPath, o.IP = true, "", "", ""
+		o.ExpAPMedia, o.ExpAPIfTable = media, ifTable
+		var out bytes.Buffer
+		if err := runLab(context.Background(), o, &out); err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+		ap := mini.latestModel("U6ENT")
+		if ap == nil || ap["default"] == true {
+			t.Fatalf("the persona must adopt; saw %v", mini.byModel)
+		}
+		return ap
+	}
+	mediaOf := func(ap map[string]any) string {
+		pt, _ := ap["port_table"].([]any)
+		if len(pt) == 0 {
+			t.Fatal("no port_table")
+		}
+		m, _ := pt[0].(map[string]any)["media"].(string)
+		return m
+	}
+
+	plain := run("", false)
+	if mediaOf(plain) != "2.5GbE" || plain["if_table"] != nil || plain["lldp_table"] != nil {
+		t.Fatalf("without the experiments: media %q if_table %v lldp_table %v", mediaOf(plain), plain["if_table"], plain["lldp_table"])
+	}
+	defer emu.OverridePorts("U6ENT", 1, 64, "2.5GbE", 0) // the override is process-wide: put the profile's value back
+
+	exp := run("2.5GE", true)
+	if mediaOf(exp) != "2.5GE" {
+		t.Errorf("media %q", mediaOf(exp))
+	}
+	ift, _ := exp["if_table"].([]any)
+	if len(ift) != 1 || exp["lldp_table"] != nil {
+		t.Fatalf("if_table %v lldp_table %v", exp["if_table"], exp["lldp_table"])
+	}
+	row := ift[0].(map[string]any)
+	if row["name"] != "eth0" || row["up"] != true || row["speed"] != float64(1000) || row["mac"] != "02:00:00:aa:00:08" {
+		t.Errorf("if_table row %v", row)
 	}
 }
