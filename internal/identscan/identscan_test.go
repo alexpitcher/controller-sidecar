@@ -195,3 +195,72 @@ func TestWiFiPasswordInADeviceReplyIsAFinding(t *testing.T) {
 		}
 	}
 }
+
+// pfx assembles a prefix at runtime so no private network literal sits in
+// this file: the scanner scans its own tests too.
+func pfx(parts ...string) string { return strings.Join(parts, "") }
+
+// A private network written the way Junos prints it, with fewer than four
+// octets and a length, is a finding. One went into a published fixture
+// because the scrub of the time looked for four octets (2026-12-11).
+func TestShortFormPrivatePrefixIsAFinding(t *testing.T) {
+	for _, p := range []string{
+		pfx("10.", "20.30", "/24"), pfx("10.", "200", "/16"), pfx("172.", "20.4", "/24"), pfx("172.", "31", "/16"),
+		pfx("192.", "168.7", "/24"), pfx("192.", "168", "/17"), pfx("10.", "0.0", "/24"),
+	} {
+		for _, line := range []string{
+			"<ifa-destination>" + p + "</ifa-destination>",
+			"Destination: " + p + ", Local: x",
+			p,
+			"net=" + p + ";",
+			`"dest": "` + p + `"`,
+			"(" + p + ")",
+		} {
+			f := ScanFile("testdata/x.xml", []byte("first line\n"+line), nil)
+			if len(f) != 1 || f[0].Kind != KindPrefix || f[0].Line != 2 {
+				t.Errorf("%q must be one prefix finding: %v", line, f)
+				continue
+			}
+			if strings.Contains(f[0].String(), p) {
+				t.Errorf("a report must not spread the value it flags: %s", f[0])
+			}
+		}
+	}
+	// two on one line are two findings
+	if f := ScanFile("a", []byte(pfx("10.", "1.2", "/24")+" "+pfx("10.", "3.4", "/24")), nil); len(f) != 2 {
+		t.Errorf("two prefixes: %v", f)
+	}
+	// not findings: documentation and public prefixes, the private blocks
+	// themselves, the four-octet form (another rule's business, and the form
+	// every scrub already looks for), port names, dates, fractions, versions
+	for _, line := range []string{
+		"192.0.2/24", "198.51.100/24", "203.0.113/24", "8.8.8/24", "128/2", "10/8", pfx("172.", "16", "/12"), pfx("192.", "168", "/16"),
+		"ge-10/0/8", "xe-10/1/24", "1/1/10/8", "port 10/24 of the card", "10.18/1010 firmware", "v10.17/next", "172.32.1/24", "192.169.1/24", "11.20.30/24",
+		pfx("10.", "20.30", "/24") + "/extra", pfx("10.", "20.30", "/24") + ".5", "x" + pfx("10.", "20.30", "/24"), pfx("10.", "20.30", "/99"), pfx("10.", "999.1", "/24"),
+		"2026/12/11", "22/22 passed",
+	} {
+		if f := ScanFile("docs/a.md", []byte(line), nil); len(f) != 0 {
+			t.Errorf("%q must not be a finding: %v", line, f)
+		}
+	}
+	// a number that only looks like one is still flagged: the scan cannot tell
+	// "10.5 out of 20" from a network, and a false alarm is the cheaper error
+	if f := ScanFile("docs/a.md", []byte("ratio "+pfx("10.", "5", "/20")), nil); len(f) != 1 {
+		t.Errorf("a look-alike: %v", f)
+	}
+	// the allowlist is path and value scoped for prefixes too
+	rules, err := ParseAllowlist("docs/notes.md\t10\\.254/16\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := pfx("10.", "254", "/16")
+	if f := ScanFile("docs/notes.md", []byte(own), rules); len(f) != 0 {
+		t.Errorf("allowlisted: %v", f)
+	}
+	if f := ScanFile("docs/other.md", []byte(own), rules); len(f) != 1 {
+		t.Errorf("another file: %v", f)
+	}
+	if f := ScanFile("docs/notes.md", []byte(pfx("10.", "253", "/16")), rules); len(f) != 1 {
+		t.Errorf("another value: %v", f)
+	}
+}

@@ -23,3 +23,10 @@ internal/mist/*_test.go	5c:5b:35:[0-9a-f:]+
 internal/render/ap_test.go	5c:5b:35:[0-9a-f:]+
 testdata/**	5c:5b:35:[0-9a-f:]+
 testdata/mist/**	d0:07:ca:[0-9a-f:]+
+
+# A private network prefix in the short form (fewer than four octets and a
+# length), which the scan also finds: <path glob><TAB><regexp for the prefix>.
+# Only a prefix that is this project's own constant belongs here, never a
+# network somebody runs.
+# the range sanitized captures rewrite IPv4 addresses into (D-049)
+docs/10b-implementation-notes.md	10\.254/16
