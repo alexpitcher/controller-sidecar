@@ -2623,3 +2623,16 @@ Reported by the lab test session (issue #12); reads as the read-only account, `p
 - The persona started while the row was Down logged nothing at the change to Up: at `44ea2b3` every inactive AP was reported as disconnected. **Changed in this commit:** an inactive AP whose Status is `Up` is reported as connected, with the uptime from the Status cell and no radios.
 - The lab's counters put the image transfer on TCP 22 while the AP's log line says "by FTP"; both recorded, not resolved.
 
+### 2026-12-12, 00:10Z to 00:13Z: `aruba-aos8` reads a real radio and network; the persona shows them. PASS
+
+Reported by the lab test session (issue #12). AP-305 on the virtual Mobility Controller 8.13.3.2, read-only account; build of this branch at `1314d3f`; isolated UniFi Network 11.1.61. The lab put one WPA2 network, `hpen-test-1`, on the AP's own group, 5 GHz only, lowest power, for one window of under 30 minutes; the 2.4 GHz radio was off by profile. No client: the lab had none to lend.
+
+- **Before the network (AP up, flags `2I`): PASS.** "aruba-aos8 reports AP-305, bands []", telemetry not stale, no warning; UniFi showed the uptime (929 s against the CLI's about 15m30s), both radios with no channel, no network.
+- **With the network, `probe-shape` (value-free), exit 0.** `show ap active` row keys: `AP Type`, `Cluster Role` (null), `Flags`, `Group`, `IP Address`, `Name`, `Outer IP`, `Uptime`, and `Radio 0|1|2 Band Ch/EIRP/MaxEIRP/Clients` (a string for the radio in use, null for the others). `show ap bss-table` row keys: `acl`, `acl-state`, `ap name`, `band/ht-mode/bandwidth`, `bss`, `ch/EIRP/max-EIRP`, `cur-cl`, `datazone`, `ess`, `flags`, `fm`, `in-t(s)`, `ip`, `mtu`, `port`, `tot-t`, `type` (strings) and `cluster` (null). These are the names the reader was written to from HPE's CLI reference. `show ap association`: an empty list.
+- **CLI values:** active row flags `2aQ`, uptime `17m:40s`, radio 0 `AP:5GHz-VHT:116E/9.1/30.0/0`; BSS row `5GHz/VHT/80MHz`, `116E/9.1/30.0`, type `ap`, `cur-cl` 0. The database row's flags went from `2I` to `2`. On this AP-305 the 5 GHz radio is radio 0.
+- **The persona, within two polls: PASS.** UniFi `radio_table_stats` for the 5 GHz radio: channel 116, state RUN, tx_power 9, no clients; the 2.4 GHz radio INIT with no channel. `vap_table`: one entry, `hpen-test-1`, 5 GHz, channel 116, up. It agrees with the controller (9.1 dBm EIRP shown as 9). A network of the same name had been made on the UniFi controller first, as docs/30 requires. The width (80 MHz) is read but UniFi's statistics return no width for the persona.
+- Not observed: a client row; a 2.4 GHz BSS; two networks; the persona's log has no line at the change, and the bands of the start line are not restated.
+- For the record: the profile asked for 3 dBm; the AP reported an EIRP of 9.1.
+
+Fixtures `testdata/aruba/aos8/show-ap-active.observed-305.json` and `show-ap-bss-table.observed-305.json` are these rows with identifiers replaced.
+

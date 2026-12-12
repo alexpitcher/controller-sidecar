@@ -1,0 +1,26 @@
+{
+  "Aruba AP BSS Table": [
+    {
+      "acl": "2",
+      "acl-state": "-",
+      "ap name": "lab-ap-315",
+      "band/ht-mode/bandwidth": "5GHz/VHT/80MHz",
+      "bss": "02:00:00:00:04:10",
+      "ch/EIRP/max-EIRP": "116E/9.1/30.0",
+      "cluster": null,
+      "cur-cl": "0",
+      "datazone": "no",
+      "ess": "hpen-test-1",
+      "flags": "-",
+      "fm": "T",
+      "in-t(s)": "0",
+      "ip": "192.0.2.20",
+      "mtu": "1500",
+      "port": "N/A",
+      "tot-t": "58s",
+      "type": "ap"
+    }
+  ],
+  "_data": ["Num APs:1"],
+  "_meta": ["bss", "ess", "port", "ip", "band/ht-mode/bandwidth", "ch/EIRP/max-EIRP", "type", "cur-cl", "ap name", "in-t(s)", "tot-t", "mtu", "acl-state", "acl", "fm", "flags", "cluster", "datazone"]
+}
