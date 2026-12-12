@@ -1,12 +1,21 @@
 # Changelog
 
-## Unreleased (on `next`, after 0.3.0-rc.1)
+## 0.3.0-rc.2
+
+A second release candidate from the `next` branch, published under its own tag only: `:latest` and `main` stay on 0.2.1. It supersedes 0.3.0-rc.1, whose notes say the ArubaOS 8 test with a real access point was not achieved: it has been since.
+
+Run since 0.3.0-rc.1 (docs/11):
+
+- **`aruba-aos8` against a real access point (issue #12):** an AP-305 joined to a virtual Mobility Controller 8.13.3.2, read-only. The persona (UAP-nanoHD) was adopted on an isolated UniFi Network 11.1.61 controller and showed the 5 GHz radio on the controller's channel with its transmit power and one test network, matching the controller's own tables; it dropped the network when it was removed. Before a network existed the access point was read from the controller's database row as connected with no radios, and while it was down as not connected: nothing invented. Not seen: a client (none was available), a 2.4 GHz network, more than one network, an AP-315. The Instant reader is still unverified.
+
+Changes since 0.3.0-rc.1:
 
 - Tests only: a Central streaming test could fail by asserting before the last event of a stream had been applied (it waited for an earlier event). The stream tests now wait on conditions the code exposes (`StreamConnected`, the picture itself), not on time, and a new test shows the stream state loses or overwrites no applied event. No defect in the streaming code.
 - The identifier scan (`make scan`, part of `make ci`) finds a private network written with fewer than four octets and a length, the form Junos prints (`a.b.c/24`). A lab's management network in that form was in a Junos fixture and passed both the scrub and the scan, which looked for four octets; it was replaced in the fixture. The whole RFC 1918 blocks and documentation prefixes are not findings; a project constant is allowlisted per file in `scripts/identifier-allowlist.txt`.
 - `aruba-aos8`: an access point that the controller lists in its database but not as active (joining, upgrading, down or unlicensed) is read from the database row and reported as not connected with no radios, instead of the start being refused. From the first real row seen: an AP-305 joining a virtual Mobility Controller 8.13.3.2 (docs/11, issue #12).
 - `aruba-aos8` has now read a real access point (issue #12): an AP-305 on a virtual Mobility Controller 8.13.3.2, with the UAP-nanoHD persona on an isolated UniFi Network 11.1.61. Its 5 GHz radio (channel, power) and one network were shown as the controller had them. An access point that is up on its controller with no network configured is reported as connected with no radios. Not seen: a client, a 2.4 GHz radio, an AP-315. The Instant reader is still unverified.
 - A source that reports its access point disconnected is no longer called Mist in the log, and the source's reason is logged with it.
+- Fixed in the test data: one recorded reply of the virtual Junos switch carried a lab network prefix in Junos's three-octet short form, which the identifier scan did not recognise; replaced by a documentation prefix. It is present in the tags 0.3.0-alpha.2, 0.3.0-alpha.3 and 0.3.0-rc.1.
 
 ## 0.3.0-rc.1
 
