@@ -2636,3 +2636,14 @@ Reported by the lab test session (issue #12). AP-305 on the virtual Mobility Con
 
 Fixtures `testdata/aruba/aos8/show-ap-active.observed-305.json` and `show-ap-bss-table.observed-305.json` are these rows with identifiers replaced.
 
+### 2026-12-12, 00:20Z to 00:24Z: the network removed; the persona drops it. PASS. End of the run
+
+Reported by the lab test session (issue #12); build `1314d3f`.
+
+- **A start with the network up: PASS.** "aruba-aos8 reports AP-305, bands [5]", adoption restored, connected, no warning.
+- **Nothing moved by itself** in 8.5 minutes: the radio cell stayed `AP:5GHz-VHT:116E/9.1/30.0/0`.
+- **Removal with the persona running: PASS.** Virtual AP removed at 00:21:02Z. Controller at 00:22:12Z: database `Up 27m:18s`, flags back to `2I`, active table, BSS table and radio summary all 0. UniFi two polls later: both radios with no channel and no power (state INIT), `vap_table` empty, the device still connected with its uptime. The network is dropped, not kept.
+- **Left behind: nothing of the sidecar's.** The persona was stopped and forgotten on the UniFi controller, the throwaway UniFi network deleted, and `show loginsessions` on the Mobility Controller lists no session of the read-only account. The lab deleted its test profiles; the AP stays joined and inactive, and its put-back is the lab owner's.
+- Not observed in the whole run: a client or any association row; a second radio cell with a value (2.4 GHz was off by profile); the width on UniFi.
+- Open: the persona logs nothing when radios or networks change; the lab's counters (TCP 22) and the AP's log ("by FTP") disagree on how the image travelled. `probe-shape -aruba` refused `show ap radio-summary`; it is allowed from this commit (the reader does not use it).
+

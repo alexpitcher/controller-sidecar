@@ -24,7 +24,7 @@ func ProbeAllowed(typ, cmd string) bool {
 		ok = []string{"show aps", "show clients", "show client debug", "show clients debug", "show network", "show stats ap", "show version",
 			"show summary", "show ap-env", "show running-config", "show wired-port-settings", "show port status"}
 	case "aruba-aos8":
-		ok = []string{"show ap active", "show ap bss-table", "show ap association", "show ap database", "show version"}
+		ok = []string{"show ap active", "show ap bss-table", "show ap association", "show ap database", "show ap radio-summary", "show version"}
 	}
 	for _, p := range ok {
 		if cmd == p || strings.HasPrefix(cmd, p+" ") {
