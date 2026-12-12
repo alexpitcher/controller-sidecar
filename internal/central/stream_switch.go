@@ -347,6 +347,14 @@ func (r *SwitchReader) SetRESTEvery(d time.Duration) {
 	r.fetching.Unlock()
 }
 
+// StreamConnected reports whether the reader's stream is connected now.
+func (r *SwitchReader) StreamConnected() bool {
+	r.mu.Lock()
+	f := r.feed
+	r.mu.Unlock()
+	return f != nil && f.isConnected()
+}
+
 func (r *SwitchReader) startStream() *switchStream {
 	r.mu.Lock()
 	defer r.mu.Unlock()

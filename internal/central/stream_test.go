@@ -49,6 +49,31 @@ func streamReader(t testing.TB, f *centraltest.Fake) *APReader {
 	return r
 }
 
+// eventually waits for a condition the code exposes; it never asserts on
+// elapsed time.
+func eventually(t testing.TB, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("never happened: %s", what)
+}
+
+// lockedBuf is a log destination that can be read while it is written.
+type lockedBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+func (l *lockedBuf) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
+
 // shifted is a clock that can be moved forward.
 type shifted struct {
 	mu sync.Mutex
@@ -73,7 +98,8 @@ func startedAt(t testing.TB, f *centraltest.Fake, clock func() time.Time) *APRea
 	if _, err := r.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	f.WaitStreams(t, 2)
+	// connected as the reader sees it, not only as the fake does
+	eventually(t, "both streams connected", r.StreamConnected)
 	return r
 }
 
@@ -134,17 +160,23 @@ func TestStreamEventsChangeTheSnapshotWithoutAnotherRESTRead(t *testing.T) {
 	emit(f, ct, "state", centraltest.ClientState(streamNewCl, centraltest.APSerial, 2, now, centraltest.Radio5, centraltest.SSID, "5GHZ", "149", 29))
 	emit(f, ct, "stats", centraltest.ClientStats(streamNewCl, centraltest.APSerial, now, 500, 600, 50, 60, 5, 6, 30))
 
-	s := until(t, r, "the streamed client with counters and the device statistics", func(s model.APSnapshot) bool {
-		_, cpu := s.CPUPct.Get()
+	// each stream delivers in order: wait for the LAST event sent on each
+	// (the port state on ap-events, the client's counters on clients-events)
+	s := until(t, r, "the last event of each stream: eth1 up and the client's counters", func(s model.APSnapshot) bool {
+		port := false
+		for _, p := range s.Ports {
+			if up, ok := p.Up.Get(); p.Name == "eth1" && ok && up {
+				port = true
+			}
+		}
 		for _, c := range s.Clients {
-			if _, ok := c.TxBytes.Get(); c.MAC == streamNewCl && ok && cpu {
-				if v, _ := s.CPUPct.Get(); v == 61.5 {
-					return true
-				}
+			if _, ok := c.TxBytes.Get(); c.MAC == streamNewCl && ok {
+				return port
 			}
 		}
 		return false
 	})
+	some(t, "cpu", s.CPUPct, 61.5)
 	rd := radio(t, s, "5")
 	some(t, "channel", rd.Channel, 149)
 	some(t, "width", rd.WidthMHz, 40)
@@ -416,7 +448,6 @@ func TestStreamReconnectsAndHearsWhatWasQueued(t *testing.T) {
 	r := started(t, f)
 	id := f.Streams()[0].SubscriberID
 	f.DropStreams()
-	f.WaitStreams(t, 0)
 	emit(f, apS, "stats.device", centraltest.APStat(time.Now(), centraltest.APSerial).Float(5, 77).Float(6, 30)) // queued by the fake, as Central does for 15 minutes
 	until(t, r, "the queued event after the reconnect", func(s model.APSnapshot) bool { v, _ := s.CPUPct.Get(); return v == 77 })
 	for _, s := range f.Streams() {
@@ -459,19 +490,14 @@ func TestStreamIsRenewedBeforeTheTokenEnds(t *testing.T) {
 	if _, err := r.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	f.WaitStreams(t, 2)
-	time.Sleep(100 * time.Millisecond)
+	eventually(t, "both streams connected", r.StreamConnected)
 	if n := len(f.Streams()); n != 2 || f.TokensIssued() != 1 {
 		t.Fatalf("%d connections and %d tokens while the token is good", n, f.TokensIssued())
 	}
 	clk.set(8*time.Minute + time.Second)
-	for end := time.Now().Add(10 * time.Second); f.TokensIssued() < 2 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-	}
-	if f.TokensIssued() < 2 {
-		t.Fatal("no new token was asked for as the first neared its end")
-	}
-	f.WaitStreams(t, 2)
-	time.Sleep(200 * time.Millisecond)
+	eventually(t, "each stream reopened once after the token was renewed", func() bool {
+		return f.TokensIssued() >= 2 && len(f.Streams()) >= 4 && f.OpenStreams() == 2 && r.StreamConnected()
+	})
 	ss := f.Streams()
 	if len(ss) != 4 || ss[3].Auth == ss[0].Auth || ss[2].Auth == ss[0].Auth {
 		t.Errorf("%d connections in all, want each of the two reopened once with the new token", len(ss))
@@ -536,16 +562,16 @@ func TestWithoutStreamingTheReaderIsARESTReader(t *testing.T) {
 	for _, code := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusBadRequest} {
 		f := centraltest.New(t, "new")
 		f.Fail["-events"] = code
-		var buf bytes.Buffer
+		var buf lockedBuf
 		log.SetOutput(&buf)
 		r := streamReader(t, f)
 		s, err := r.Fetch(context.Background())
 		if err != nil || len(s.Radios) != 3 || len(s.Clients) != 3 {
+			log.SetOutput(os.Stderr)
 			t.Fatalf("HTTP %d to the stream broke the read: %v", code, err)
 		}
-		for end := time.Now().Add(5 * time.Second); f.Count("-events") < 2 && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
-		}
-		time.Sleep(150 * time.Millisecond)
+		// each stream says it once, after its refusal; then it waits 15 minutes
+		eventually(t, "both streams said they are not available", func() bool { return strings.Count(buf.String(), "not available") >= 2 })
 		log.SetOutput(os.Stderr)
 		if n := f.Count("-events"); n != 2 {
 			t.Errorf("HTTP %d: %d streaming connections tried, want one per endpoint", code, n)
@@ -635,16 +661,22 @@ func TestReadersOfOneAccountShareTheStreams(t *testing.T) {
 func TestStreamProbePrintsNoValue(t *testing.T) {
 	f := centraltest.New(t, "new")
 	r := streamReader(t, f)
-	go func() {
-		f.WaitStreams(t, 2)
-		now := time.Now()
-		emit(f, apS, "state.radio", centraltest.APState(2, now, centraltest.APSerial).Str(6, centraltest.Radio5).Str(7, "149").Int(8, 12).Int(10, 2).Int(13, 1).Int(20, 149))
-		emit(f, apS, "state.virtual_access_point", centraltest.APState(1, now, centraltest.APSerial).Str(6, centraltest.Radio5).Str(7, centraltest.BSSID5).Str(8, centraltest.SSID))
-		emit(f, ct, "state", centraltest.ClientState(streamNewCl, centraltest.APSerial, 2, now, centraltest.Radio5, centraltest.SSID, "5GHZ", "149", 29))
-		emit(f, ct, "state", centraltest.ClientState("02:00:00:c1:01:99", centraltest.OtherSerial, 2, now, "02:00:00:a0:01:20", "synthetic-elsewhere", "5GHZ", "161", 20))
-	}()
 	n := restCalls(f)
-	out := strings.Join(r.ProbeStream(context.Background(), 400*time.Millisecond), "\n")
+	st := r.startStream() // as the probe does; the events are then waited for, not timed
+	eventually(t, "both streams connected", r.StreamConnected)
+	now := time.Now()
+	emit(f, apS, "state.radio", centraltest.APState(2, now, centraltest.APSerial).Str(6, centraltest.Radio5).Str(7, "149").Int(8, 12).Int(10, 2).Int(13, 1).Int(20, 149))
+	emit(f, apS, "state.virtual_access_point", centraltest.APState(1, now, centraltest.APSerial).Str(6, centraltest.Radio5).Str(7, centraltest.BSSID5).Str(8, centraltest.SSID))
+	emit(f, ct, "state", centraltest.ClientState(streamNewCl, centraltest.APSerial, 2, now, centraltest.Radio5, centraltest.SSID, "5GHZ", "149", 29))
+	emit(f, ct, "state", centraltest.ClientState("02:00:00:c1:01:99", centraltest.OtherSerial, 2, now, "02:00:00:a0:01:20", "synthetic-elsewhere", "5GHZ", "161", 20))
+	eventually(t, "the last event of each stream handled", func() bool {
+		st.mu.Lock()
+		vaps := len(st.vaps)
+		st.mu.Unlock()
+		cs, _, _ := r.feeds[1].snapshotStats()
+		return vaps == 1 && cs.OtherDevices == 1
+	})
+	out := strings.Join(r.ProbeStream(context.Background(), time.Millisecond), "\n")
 	for _, want := range []string{"stream ap-events: connected now: true", "state.radio: 1 event(s)", "primary_chan x1", "clients.state: 1 event(s)", "about other devices, not kept: 1", "1 client(s)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("probe output lacks %q:\n%s", want, out)
@@ -724,7 +756,7 @@ func streamSwitch(t testing.TB, f *centraltest.Fake, clock func() time.Time) *Sw
 	if _, err := r.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	f.WaitStreams(t, 1)
+	eventually(t, "the switch stream connected", r.StreamConnected)
 	return r
 }
 
@@ -916,6 +948,74 @@ func TestStreamCountsAreLoggedAtTheEnd(t *testing.T) {
 	for _, never := range []string{centraltest.APSerial, "SYNTH-", "02:00:00"} {
 		if strings.Contains(out, never) {
 			t.Errorf("%q in the log:\n%s", never, out)
+		}
+	}
+}
+
+// The stream state itself loses no event: what was applied is in the very
+// next picture, whatever was applied around it, and the last word about a
+// port stands when events arrive close together and while pictures are taken.
+// (The failure of 2026-12-12 was the test above asserting before the last
+// event had been applied; this is the check that it was only that.)
+func TestAppliedEventsAreNeverLostOrOverwritten(t *testing.T) {
+	base := model.APSnapshot{Ports: []model.APPort{{Name: "eth0", Up: model.Some(true)}, {Name: "eth1", Up: model.Some(false)}}}
+	picture := func(st *streamState, baseAt time.Time) model.APSnapshot {
+		s := base
+		s.Ports = append([]model.APPort(nil), base.Ports...)
+		st.overlay(&s, baseAt, false, time.Hour)
+		return s
+	}
+	port := func(at time.Time, up int64) event {
+		return event{typ: evPrefixAP + "state.port", at: at, data: centraltest.APState(2, at, centraltest.APSerial).Int(6, 1).Str(7, "eth1").Int(11, up)}
+	}
+	t0 := time.Now().Truncate(time.Second)
+
+	// applied, then seen: every time, with other events before and after it
+	for i := 0; i < 200; i++ {
+		st := newStreamState(centraltest.APSerial, time.Now)
+		st.apply(event{typ: evPrefixAP + "stats.device", at: t0, data: centraltest.APStat(t0, centraltest.APSerial).Float(5, 1).Float(6, 1)})
+		if !st.apply(port(t0, 1)) {
+			t.Fatal("the port event was not taken")
+		}
+		st.apply(event{typ: evPrefixAP + "state.radio", at: t0, data: centraltest.APState(2, t0, centraltest.APSerial).Str(6, centraltest.Radio5).Int(10, 2).Int(13, 1).Int(20, 36)})
+		if up, ok := picture(st, t0.Add(-time.Minute)).Ports[1].Up.Get(); !ok || !up {
+			t.Fatalf("round %d: an applied port event is not in the next picture", i)
+		}
+		// a REST read made after the event stands against it
+		if up, _ := picture(st, t0.Add(time.Minute)).Ports[1].Up.Get(); up {
+			t.Fatal("an event older than the REST read overrode it")
+		}
+	}
+
+	// events one second apart applied by one goroutine while another takes
+	// pictures: no picture is torn, and the last word stands
+	st := newStreamState(centraltest.APSerial, time.Now)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 1; i <= 2000; i++ {
+			st.apply(port(t0.Add(time.Duration(i)*time.Second), int64(i%2)))
+		}
+	}()
+	for {
+		picture(st, t0.Add(-time.Minute))
+		select {
+		case <-done:
+			if up, ok := picture(st, t0.Add(-time.Minute)).Ports[1].Up.Get(); !ok || up {
+				t.Errorf("after 2000 events ending in down the port is up=%v (known %v)", up, ok)
+			}
+			// two events in the same second: the later arrival stands
+			st.apply(port(t0.Add(2000*time.Second), 1))
+			if up, _ := picture(st, t0.Add(-time.Minute)).Ports[1].Up.Get(); !up {
+				t.Error("of two events in the same second the first stood")
+			}
+			// an older one does not
+			st.apply(port(t0.Add(1000*time.Second), 0))
+			if up, _ := picture(st, t0.Add(-time.Minute)).Ports[1].Up.Get(); !up {
+				t.Error("an older event overwrote a newer one")
+			}
+			return
+		default:
 		}
 	}
 }

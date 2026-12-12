@@ -94,6 +94,10 @@ func (r *APReader) startStream() *streamState {
 	return r.st
 }
 
+// StreamConnected reports whether every stream of this reader is connected
+// now (false before the first read or probe has started them).
+func (r *APReader) StreamConnected() bool { return r.streamConnected() }
+
 func (r *APReader) streamConnected() bool {
 	r.mu.Lock()
 	feeds := r.feeds
