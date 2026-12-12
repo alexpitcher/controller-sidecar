@@ -40,6 +40,9 @@ const (
 	KindMAC      Kind = "mac"
 	KindSecret   Kind = "secret"
 	KindDenylist Kind = "denylisted-value"
+	// KindPrefix is a private (RFC 1918) network written in the short form
+	// some devices print: fewer than four octets and a length ("a.b.c/24").
+	KindPrefix Kind = "private-network-prefix"
 )
 
 type Finding struct {
@@ -91,6 +94,50 @@ func decimalForms(mac string) []string {
 		le |= (be >> (8 * (5 - i)) & 0xff) << (8 * i)
 	}
 	return []string{strconv.FormatUint(le, 10), strconv.FormatUint(be, 10)}
+}
+
+// shortPrefixRE finds a private network prefix written with two or three
+// octets and a length, the form Junos prints for a network whose last octets
+// are zero ("a.b.c/24" for a.b.c.0/24). A real one of a lab's management
+// network went into a published fixture in that form: the scrub of the time
+// looked for four octets (2026-12-11). The first submatch is the prefix.
+//
+// It must not follow a digit, a letter, ".", "/", "-" or "_" (so "ge-10/0/8"
+// and "1/1/10/8" are not prefixes) and must not be followed by a digit, "."
+// or "/". A one-octet form ("10/8") is not looked for: with the trailing
+// zero octets dropped it can only be a whole block, which names no network.
+var shortPrefixRE = regexp.MustCompile(`(?:^|[^0-9A-Za-z./_-])((?:10\.\d{1,3}(?:\.\d{1,3})?|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3})?|192\.168(?:\.\d{1,3})?)/\d{1,2})(?:[^0-9./]|$)`)
+
+// wholeBlock are the RFC 1918 blocks themselves in that form: they name no
+// particular network.
+var wholeBlock = map[string]bool{"172.16/12": true, "192.168/16": true}
+
+// shortPrefixes returns the private short-form prefixes of a line.
+func shortPrefixes(l string) []string {
+	var out []string
+	for len(l) > 0 {
+		loc := shortPrefixRE.FindStringSubmatchIndex(l)
+		if loc == nil {
+			break
+		}
+		p := l[loc[2]:loc[3]]
+		ok := !wholeBlock[p]
+		// every octet at most 255 and the length at most 32
+		addr, length, _ := strings.Cut(p, "/")
+		for _, o := range strings.Split(addr, ".") {
+			if n, err := strconv.Atoi(o); err != nil || n > 255 {
+				ok = false
+			}
+		}
+		if n, err := strconv.Atoi(length); err != nil || n > 32 {
+			ok = false
+		}
+		if ok {
+			out = append(out, p)
+		}
+		l = l[loc[3]:] // the character after the match may start the next one
+	}
+	return out
 }
 
 var secretREs = []*regexp.Regexp{
@@ -215,6 +262,12 @@ func ScanFile(path string, content []byte, rules []AllowRule) []Finding {
 				}
 				out = append(out, Finding{path, line, KindMAC, mask(m[1])})
 			}
+		}
+		for _, p := range shortPrefixes(l) {
+			if allowed(rules, path, p) {
+				continue
+			}
+			out = append(out, Finding{path, line, KindPrefix, mask(p)})
 		}
 		for _, m := range wifiKeyRE.FindAllStringSubmatch(l, -1) {
 			if !placeholder(m[1]) {

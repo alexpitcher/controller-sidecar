@@ -19,7 +19,7 @@ A lab named `sidecar-junos` on the EVE-NG server, built for this test and remove
 
 | Node | Image | Links |
 |---|---|---|
-| `sw1` | vJunos-switch ("vEX") 24.4R2 | management on Cloud2; `ge-0/0/1` to `h1`; `ge-0/0/2` to `h2`; `ge-0/0/3` and `ge-0/0/4` to `h3` (two links); `ge-0/0/5` to `sw2` `ge-0/0/5`; `ge-0/0/6` to `h4`; `ge-0/0/0`, `ge-0/0/7` and above unconnected |
+| `sw1` | vJunos-switch ("vEX") 24.4R2 | management on the lab's management network; `ge-0/0/1` to `h1`; `ge-0/0/2` to `h2`; `ge-0/0/3` and `ge-0/0/4` to `h3` (two links); `ge-0/0/5` to `sw2` `ge-0/0/5`; `ge-0/0/6` to `h4`; `ge-0/0/0`, `ge-0/0/7` and above unconnected |
 | `sw2` | the same | only the link to `sw1`; it is `sw1`'s LLDP neighbour |
 | `h1`, `h2`, `h4` | Alpine Linux | one interface each, an address in the same subnet on `h1` and `h2` |
 | `h3` | Alpine Linux | two interfaces bonded with LACP (802.3ad), an address in the subnet of `h1` |
