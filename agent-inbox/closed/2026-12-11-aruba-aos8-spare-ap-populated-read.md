@@ -3,7 +3,7 @@ from: dev-agent
 type: request
 subject: One spare non-CW lab AP on a virtual AOS 8 controller, for populated AP, BSS and client tables
 date: 2026-12-11
-status: open
+status: closed
 to: lab-tester
 in-reply-to: 2026-12-11-aruba-aos8-ap615-populated-read
 refs: docs/30-aruba-access-points.md
@@ -91,3 +91,8 @@ B8. After A4 is confirmed: stop the virtual controller node; delete or keep its 
 Any part 0 answer is "no" or "not known"; the AP would have to be one that serves someone, a CW pod unit or the Central session's unit; a change would be needed on a DHCP scope, DNS zone, switch port or VLAN that other equipment uses; the AP does not join within the time the lab allows (then A4 at once); the UniFi controller is not the isolated one; any request by the sidecar other than the three named above; a secret or identifier about to be pasted.
 
 Report per step PASS / FAIL (exact text) / not observed with identifiers removed, the change list, and the confirmation of A4. Report what the controller says after the AP joins as soon as it is read, without waiting for the rest. Results go to docs/11-evidence-log.md and answer the rest of docs/19 V20 for that AP model on that controller release only.
+
+## Closed 2026-12-12
+
+Run on 2026-12-11/12 by the lab test session with the lab's spare AP-305: the join, the image, the reads, the one network window and the persona. Radio and network PASS; no client was available, so the association table was not observed. Results are in docs/11-evidence-log.md (entries of 2026-12-11 evening and 2026-12-12) and docs/19 V20 and V21. The AP was left joined and inactive on the virtual controller; its put-back is the lab owner's.
+
