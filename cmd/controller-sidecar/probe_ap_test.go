@@ -147,8 +147,8 @@ func TestCentralStreamSetting(t *testing.T) {
 	if cr := r.(*central.APReader); cr.RESTEvery != 30*time.Minute {
 		t.Errorf("the reader reads REST every %s, want the poll interval", cr.RESTEvery)
 	}
-	var out bytes.Buffer
-	if err := probeStream(ctx, r, 300*time.Millisecond, &out); err != nil {
+	out, err := probeStreamWhenConnected(t, r)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "stream ap-events: connected now: true") || !strings.Contains(out.String(), "stream clients-events: connected now: true") {
@@ -200,11 +200,32 @@ func TestCentralSwitchStreamSetting(t *testing.T) {
 	if got := streamInterval(central.VendorSwitch, r, 30*time.Minute); got != streamRead {
 		t.Errorf("a streaming switch reader is read every %s, want %s", got, streamRead)
 	}
-	var out bytes.Buffer
-	if err := probeStream(ctx, r, 300*time.Millisecond, &out); err != nil || !strings.Contains(out.String(), "stream switch-events: connected now: true") {
+	out, err := probeStreamWhenConnected(t, r)
+	if err != nil || !strings.Contains(out.String(), "stream switch-events: connected now: true") {
 		t.Errorf("probe-switch -stream: %v\n%s", err, out.String())
 	}
 	if n := f.Count("/switches"); n != 0 {
 		t.Errorf("probe-switch -stream made %d REST read(s)", n)
 	}
+}
+
+// probeStreamWhenConnected runs the stream probe and ends it, as an operator's
+// interrupt would, once the reader says its streams are connected: the test
+// waits on that, not on a length of time.
+func probeStreamWhenConnected(t *testing.T, r any) (*bytes.Buffer, error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- probeStream(ctx, r, time.Minute, &out) }()
+	connected := r.(interface{ StreamConnected() bool }).StreamConnected
+	for end := time.Now().Add(20 * time.Second); !connected(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the streams never connected")
+		}
+	}
+	cancel()
+	err := <-done
+	return &out, err
 }

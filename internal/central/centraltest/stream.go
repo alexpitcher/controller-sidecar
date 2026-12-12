@@ -287,6 +287,7 @@ func (f *Fake) DropStreams() {
 	defer f.mu.Unlock()
 	for _, s := range f.streams {
 		s.c.Close()
+		s.closed = true // at once, so that what is emitted next is queued
 	}
 }
 
