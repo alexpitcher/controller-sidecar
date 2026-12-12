@@ -126,14 +126,16 @@ What would unblock the Instant radio writer, read-only, on a lab-owned AP in Ins
 
 ## What is not verified
 
-Everything. In particular:
+**Verified on hardware, controller-managed mode only (2026-12-11/12, docs/11, issue #12):** an AP-305 on a virtual Mobility Controller 8.13.3.2, read with a read-only account, and the UAP-nanoHD persona on an isolated UniFi Network 11.1.61. Seen: the AP while down, while up and inactive, and with one 5 GHz network; UniFi showed the radio's channel and power and the network as the controller's CLI had them. Not seen: a client (the association table stayed empty), a 2.4 GHz radio, two networks, and any AP-315.
+
+Everything about Instant mode is unverified. In particular:
 
 1. The exact text an Instant AP returns (column positions, blank cells, trailer lines). The parser cuts columns at the dashed ruler under the header, as the printed examples are laid out; the documents wrap long lines, so real spacing has not been seen.
 2. Whether `show stats ap` names each radio's channel in the same form `show aps` prints it. If it does not, radios are left out with a warning.
 3. Which spelling of the client debug command an Instant AP accepts, and that its `BSSID` column is the client's BSSID.
-4. That the controller's rows are one object per AP or BSS keyed by column name. The envelope itself is now observed on a Mobility Controller 8.13.3.2 with no access points (docs/11, 2026-12-11): the table's title with a list, `_meta`, and a `_data` key the documentation does not show; an empty table is an empty list; a command naming an AP that does not exist answers an empty table, not an error.
-5. That the AP type is printed as the bare number (`315`) on both systems for these models.
-6. That a controller adopts the UAP-nanoHD persona for either AP (the model code is in the 11.1.61 device database; it has not been adopted by this project).
+4. ~~That the controller's rows are one object per AP or BSS keyed by column name.~~ Observed 2026-12-12 for `show ap database`, `show ap active` and `show ap bss-table`: one object per row keyed by column name, with the documented column names; an unused radio's cell is `null`. A row of `show ap association` is still unobserved. The envelope itself was observed on a Mobility Controller 8.13.3.2 with no access points (docs/11, 2026-12-11): the table's title with a list, `_meta`, and a `_data` key the documentation does not show; an empty table is an empty list; a command naming an AP that does not exist answers an empty table, not an error.
+5. That the AP type is printed as the bare number on both systems. Observed on the controller for an AP-305 (`305`); not for an AP-315, and not on Instant.
+6. ~~That a controller adopts the UAP-nanoHD persona.~~ Adopted on UniFi Network 11.1.61 for the AP-305 (2026-12-11).
 7. Behaviour against a real session timeout or the controller's session limit. (Observed on the controller: the session timeout is 900 seconds as documented, and a wrong password is HTTP 401. Whether a logged-out API session can be seen on the controller at all is not established.)
 
 ## Hardware checklist

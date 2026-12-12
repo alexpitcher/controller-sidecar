@@ -726,3 +726,40 @@ func TestAOS8APUpButInactive(t *testing.T) {
 		t.Fatalf("something was invented: %+v", s)
 	}
 }
+
+// The rows a Mobility Controller 8.13.3.2 returned for an AP-305 with one
+// 5 GHz network and its 2.4 GHz radio off by profile (docs/11 2026-12-12;
+// identifiers replaced): the unused radio cells of the active table are null,
+// and there is no BSS and so no radio for 2.4 GHz.
+func TestAOS8ObservedAP305WithOneNetwork(t *testing.T) {
+	f, srv := newFakeAOS8(t)
+	f.replies["show ap active ap-name lab-ap-315"] = fixture(t, "aos8/show-ap-active.observed-305.json")
+	f.replies["show ap bss-table ap-name lab-ap-315"] = fixture(t, "aos8/show-ap-bss-table.observed-305.json")
+	f.replies["show ap association ap-name lab-ap-315"] = []byte(`{"Association Table": [], "_data": ["Num Clients:0"], "_meta": ["Name"]}`)
+	r := aos8Reader(t, srv.URL)
+	ctx := context.Background()
+	id, err := r.Identify(ctx)
+	if err != nil || id.Model != "AP-305" || strings.Join(id.Bands, ",") != "5" {
+		t.Fatalf("identity %+v err %v", id, err)
+	}
+	s, err := r.Fetch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Radios) != 1 || len(s.Warnings) != 0 {
+		t.Fatalf("radios %+v warnings %v", s.Radios, s.Warnings)
+	}
+	r5 := radio(t, s, "5")
+	if mustInt(r5.Channel) != 116 || mustInt(r5.WidthMHz) != 80 || mustInt(r5.TxPowerDBm) != 9 || mustInt(r5.NumClients) != 0 || !r5.NumClients.Known() {
+		t.Errorf("5 GHz radio %+v", r5)
+	}
+	if len(s.WLANs) != 1 || s.WLANs[0].SSID != "hpen-test-1" || s.WLANs[0].BSSIDs["5"] != "02:00:00:00:04:10" || len(s.WLANs[0].Bands) != 1 {
+		t.Errorf("wlans %+v", s.WLANs)
+	}
+	if up, _ := s.UptimeSec.Get(); up != 17*60+40 {
+		t.Errorf("uptime %d", up)
+	}
+	if c, _ := s.Connected.Get(); !c || len(s.Clients) != 0 {
+		t.Errorf("connected %v clients %v", c, s.Clients)
+	}
+}

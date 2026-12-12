@@ -1,0 +1,19 @@
+{
+  "Active AP Table": [
+    {
+      "AP Type": "305",
+      "Cluster Role": null,
+      "Flags": "2aQ",
+      "Group": "lab-group",
+      "IP Address": "192.0.2.20",
+      "Name": "lab-ap-315",
+      "Outer IP": "N/A",
+      "Radio 0 Band Ch/EIRP/MaxEIRP/Clients": "AP:5GHz-VHT:116E/9.1/30.0/0",
+      "Radio 1 Band Ch/EIRP/MaxEIRP/Clients": null,
+      "Radio 2 Band Ch/EIRP/MaxEIRP/Clients": null,
+      "Uptime": "17m:40s"
+    }
+  ],
+  "_data": ["Num APs:1"],
+  "_meta": ["Name", "Group", "IP Address", "AP Type", "Flags", "Uptime", "Outer IP", "Cluster Role", "Radio 0 Band Ch/EIRP/MaxEIRP/Clients", "Radio 1 Band Ch/EIRP/MaxEIRP/Clients", "Radio 2 Band Ch/EIRP/MaxEIRP/Clients"]
+}

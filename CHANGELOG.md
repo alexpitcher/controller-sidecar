@@ -3,6 +3,8 @@
 ## Unreleased (on `next`, after 0.3.0-rc.1)
 
 - `aruba-aos8`: an access point that the controller lists in its database but not as active (joining, upgrading, down or unlicensed) is read from the database row and reported as not connected with no radios, instead of the start being refused. From the first real row seen: an AP-305 joining a virtual Mobility Controller 8.13.3.2 (docs/11, issue #12).
+- `aruba-aos8` has now read a real access point (issue #12): an AP-305 on a virtual Mobility Controller 8.13.3.2, with the UAP-nanoHD persona on an isolated UniFi Network 11.1.61. Its 5 GHz radio (channel, power) and one network were shown as the controller had them. An access point that is up on its controller with no network configured is reported as connected with no radios. Not seen: a client, a 2.4 GHz radio, an AP-315. The Instant reader is still unverified.
+- A source that reports its access point disconnected is no longer called Mist in the log, and the source's reason is logged with it.
 
 ## 0.3.0-rc.1
 
