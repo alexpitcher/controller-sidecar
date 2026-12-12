@@ -4070,7 +4070,7 @@
                             <ifaf-current-preferred/>
                             <ifaf-current-primary/>
                         </ifa-flags>
-                        <ifa-destination>10.252.128/24</ifa-destination>
+                        <ifa-destination>192.0.2/24</ifa-destination>
                         <ifa-local>192.0.2.1</ifa-local>
                         <ifa-broadcast>192.0.2.9</ifa-broadcast>
                         <generation>6</generation>
