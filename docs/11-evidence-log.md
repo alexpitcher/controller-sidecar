@@ -2612,3 +2612,14 @@ Reported by the lab test session (issue #12). The persona ran from a build of th
 - **As designed, to be clear about it:** UniFi shows the persona as online while the real AP is down. The persona is the sidecar's own inform session; a source that reports the AP disconnected makes the persona report no radio state, not go offline. The same holds for a Mist AP.
 - One read-only login session on the Mobility Controller after four minutes at a 30-second poll: the session is held, not made again per poll.
 
+### 2026-12-12, 00:03Z: the AP is Up on the controller's image, and inactive
+
+Reported by the lab test session (issue #12); reads as the read-only account, `probe-shape` from a build at `44ea2b3`.
+
+- The AP restarted once more by itself ("Rebooting after installing trust update. Factory Cert present"; allowlist state `certified-hold-factory-cert`) and has been Up on 8.13.3.2 since about 23:55Z. Image: Matches `Yes`.
+- `show ap database long`: Status **`Up 7m:13s`** (the word and the uptime share one cell), Flags **`2I`** (`2 = Using IKE version 2`, `I = Inactive`); the wired MAC and serial columns are now filled on the CLI.
+- **An AP that is up with no network configured for its group is not in `show ap active`** (0 rows), nor in `show ap bss-table`, `show ap association` or `show ap radio-summary` (0 radios). `show license-usage ap`: 1 of 1 used, so the licence is consumed by an Up AP with no radio.
+- `probe-shape`: the database row through the API still has the same eight keys; the long columns (MAC, serial) do not come through `show ap database`. `show ap active` on the CLI has columns Name, Group, IP Address, AP Type, Flags, Uptime, Outer IP, Cluster Role and one `Radio <n> Band Ch/EIRP/MaxEIRP/Clients` column per radio (0 to 2).
+- The persona started while the row was Down logged nothing at the change to Up: at `44ea2b3` every inactive AP was reported as disconnected. **Changed in this commit:** an inactive AP whose Status is `Up` is reported as connected, with the uptime from the Status cell and no radios.
+- The lab's counters put the image transfer on TCP 22 while the AP's log line says "by FTP"; both recorded, not resolved.
+
