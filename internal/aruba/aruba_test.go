@@ -1,6 +1,7 @@
 package aruba
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -699,5 +700,29 @@ func TestAOS8APInTheDatabaseButNotActive(t *testing.T) {
 		if strings.HasPrefix(c, "show ap bss-table") || strings.HasPrefix(c, "show ap association") {
 			t.Errorf("an inactive AP's radio tables were asked for: %q", c)
 		}
+	}
+}
+
+// Up on the controller but inactive (no network configured for it): the
+// database Status is "Up 7m:13s" with flags "2I" and the active table is
+// empty (Mobility Controller 8.13.3.2, docs/11 2026-12-12). The AP is
+// connected, its uptime is the one in the Status cell, and it has no radios.
+func TestAOS8APUpButInactive(t *testing.T) {
+	f, srv := newFakeAOS8(t)
+	f.replies["show ap active ap-name lab-ap-315"] = fixture(t, "aos8/show-ap-active.empty.json")
+	f.replies["show ap database"] = bytes.ReplaceAll(bytes.ReplaceAll(fixture(t, "aos8/show-ap-database.inactive.json"),
+		[]byte(`"Upgrading"`), []byte(`"Up 7m:13s"`)), []byte(`"UI"`), []byte(`"2I"`))
+	s, err := aos8Reader(t, srv.URL).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up, known := s.Connected.Get(); !known || !up {
+		t.Errorf("connected %v known %v, want known and true", up, known)
+	}
+	if d, ok := s.UptimeSec.Get(); !ok || d != 433 {
+		t.Errorf("uptime %d known %v, want 433", d, ok)
+	}
+	if len(s.Radios) != 0 || len(s.WLANs) != 0 || len(s.Clients) != 0 {
+		t.Fatalf("something was invented: %+v", s)
 	}
 }

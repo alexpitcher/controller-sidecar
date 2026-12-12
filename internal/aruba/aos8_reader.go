@@ -271,12 +271,21 @@ func (r *AOS8Reader) Fetch(ctx context.Context) (model.APSnapshot, error) {
 			src = "aruba-aos8-live"
 		}
 		// Known to the controller but not active: no radio, network or client
-		// is reported, and none is made up.
-		return model.APSnapshot{
+		// is reported, and none is made up. The database Status is "Up" with
+		// the uptime in the same cell ("Up 7m:13s") for an AP that is up and
+		// inactive (no network configured for it, observed 2026-12-11), and
+		// "Down" or "Upgrading" otherwise.
+		status := strings.TrimSpace(ap["Status"])
+		up := status == "Up" || strings.HasPrefix(status, "Up ")
+		snap := model.APSnapshot{
 			Source: src, Provenance: "ArubaOS 8 controller API (showcommand)", ObservedAt: r.now(), Health: model.SourceOK,
-			Name: r.APName, Connected: model.Some(false),
-			Warnings: []string{fmt.Sprintf("the controller knows the AP but does not list it as active (status %q, flags %q); no radio is reported", ap["Status"], ap["Flags"])},
-		}, nil
+			Name: r.APName, Connected: model.Some(up),
+			Warnings: []string{fmt.Sprintf("the controller knows the AP but does not list it as active (status %q, flags %q); no radio is reported", status, ap["Flags"])},
+		}
+		if d, ok := parseAOS8Duration(strings.TrimPrefix(status, "Up")); up && ok {
+			snap.UptimeSec = model.Some(d)
+		}
+		return snap, nil
 	}
 	bss, warns, err := r.bssTable(ctx)
 	if err != nil {
