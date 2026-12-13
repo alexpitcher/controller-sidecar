@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+The stable release of the 0.3.0 line: the same code as 0.3.0-rc.2, with `main` and `:latest` moved to it. The sections for the candidates and alphas below say in detail what was added and what has and has not run on real hardware; this section is the summary and what to know before upgrading from 0.2.1.
+
+What it adds since 0.2.1:
+
+- **Switches:** Aruba 2530 and 5400R (`aos-s`), the HP 1910 and HPE 1820-8G with Comware 7 parsing (`hp1910`), Juniper EX (`junos`, reads and writes, run against a virtual switch only), switches managed by Aruba Central.
+- **Access points:** Aruba Central (with its streaming API, off by default), ArubaOS 8 on a Mobility Controller (`aruba-aos8`, verified against one real AP-305), Aruba Instant and Nokia Beacons (both unverified).
+- **An experimental hypervisor persona** (`personas.hypervisors`, off by default) that shows a host's virtual machines below it in the topology instead of as separate clients on one switch port.
+- **Crash reports** that survive a restart, and one bundle to send; a start that is refused is not a crash and logs out of the switch.
+- Fixes found on real installs: the identity file, the placeholder-name rename, an access point's wired link when it runs without a switch persona, media names, the aggregate's speed.
+
+Before upgrading:
+
+- **New installs present the device's own MAC by default** for a Mist access point or an Aruba CX switch (D-131, confirmed by the maintainer with this release). **An existing install is never moved by an upgrade**: its personas keep their virtual identities and stay adopted. To move one yourself, see `docs/34-device-identity.md`.
+- Managed mode keeps the 0.2.1 rule: after a re-adoption, or a first start on state written by an older version, the controller's current configuration is taken as a new baseline and nothing is written. A change made in UniFi while the service was stopped for the upgrade is not applied: make it again.
+
+What has run (docs/11):
+
+- A production install with an Aruba CX switch, a Mist access point and the hypervisor persona ran 47 hours without a restart, a failed poll or a crash report on the code 22 commits before this release; what was added after that is in connectors that install does not use. It stayed connected through its gateway's own update of UniFi Network from 11.1.61 to 11.1.65 with no write to a device.
+- This release's code ran one hour on a lab switch and access point against an isolated UniFi Network 11.1.61 controller, in dry run: both personas reconnected without being adopted again after the controller had been restored from a backup, with no failed inform or poll and no write. Started again with writes enabled, it compared first and wrote nothing: every VLAN and Wi-Fi setting the controller held was already on the devices, and a write to the host-facing port was refused by the write guard.
+
+Known in this release, found in that run: **a dry run overstates.** For VLAN, link and Wi-Fi settings it prints a "DRY RUN" line and counts a change for items the device already holds, which a run with writes enabled skips; and for one forced link speed the controller held, the dry run announced a change that the run with writes enabled neither made nor logged. Nothing unwanted is written; what a dry run reports is not yet a reliable list of what would change.
+
+What has not: any Juniper hardware, the Central and Junos writers on real devices, a wireless client on the Central or ArubaOS 8 readers, an Instant access point, a Nokia Beacon, and a run of more than about an hour of exactly this code. UniFi Network 11.1.65 has been seen with one install only; `doctor` says it has not been tested.
+
 ## 0.3.0-rc.2
 
 A second release candidate from the `next` branch, published under its own tag only: `:latest` and `main` stay on 0.2.1. It supersedes 0.3.0-rc.1, whose notes say the ArubaOS 8 test with a real access point was not achieved: it has been since.

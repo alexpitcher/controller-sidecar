@@ -30,7 +30,7 @@ controller-sidecar is one small container. It reads each device through its vend
 
 Other models and versions: [support matrix](docs/24-support-matrix.md).
 
-**0.3.0 release candidate.** The pre-release `0.3.0-rc.2` adds Aruba 2530 and 5400R switches, the HP 1910 and HPE 1820-8G, readers for Juniper EX switches, Aruba Central (with its streaming API) and Nokia Beacons, and an experimental hypervisor persona. Some of it has run on real hardware and some has not: the [changelog](CHANGELOG.md) says which. To try it, use the image tag `0.3.0-rc.2`; `latest` stays on the stable release.
+**New in 0.3.0:** Aruba 2530 and 5400R switches, the HP 1910 and HPE 1820-8G, readers for Juniper EX switches, Aruba Central (with its streaming API), ArubaOS 8 controllers and Nokia Beacons, and an experimental hypervisor persona. Some of it has run on real hardware and some has not: the [changelog](CHANGELOG.md) says which.
 
 ## Quick start
 
@@ -41,7 +41,7 @@ name: controller-sidecar
 
 services:
   controller-sidecar:
-    image: ghcr.io/alexpitcher/controller-sidecar:0.2.1
+    image: ghcr.io/alexpitcher/controller-sidecar:0.3.0
     network_mode: host          # required, see below
     restart: unless-stopped
     read_only: true
