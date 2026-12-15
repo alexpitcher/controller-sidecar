@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (on next, after 0.3.0)
+
+- **A dry run reports what the same start with writes enabled would write** (issue #14). Unverified on hardware: tests against the conformance fakes only; the lab check is requested in `agent-inbox/open/2026-12-15-issue-14-dry-run-lab-check.md`.
+  - VLAN memberships, forced link modes, Wi-Fi networks and radio settings the device already holds are logged as "already in place, nothing written" (link: "already set, nothing written") in a dry run too, and are not counted as dry-run changes. The comparison was always made by the write guard in both modes; the managed-mode handlers only listened to it when writes were enabled. An unchanged radio setting is also no longer counted as applied by a run with writes enabled.
+  - A dry run no longer saves the controller's configuration as the state it has acted on. It wrote nothing, but the next start compared the controller with that saved state, found no difference and did nothing. That is why the forced link speed in the 0.3.0 run was announced by the dry run and then neither written nor mentioned by the start with writes enabled, and why a later dry run did not list it. **Changed behaviour:** a change made in UniFi during a dry run is still pending at the next start, and a start with writes enabled applies it.
+  - On a lab-owned switch every forced link mode the controller holds is compared with the switch once per start, as VLANs already were. A port that has the mode is reported as already set; one that differs is written and audited, or refused by the write guard with the reason in the log.
+  - When a persona's adoption changes, the remembered VLAN and link state is now dropped on disk as well as in memory (the values kept for a later restore stay).
+
 ## 0.3.0
 
 The stable release of the 0.3.0 line: the same code as 0.3.0-rc.2, with `main` and `:latest` moved to it. The sections for the candidates and alphas below say in detail what was added and what has and has not run on real hardware; this section is the summary and what to know before upgrading from 0.2.1.

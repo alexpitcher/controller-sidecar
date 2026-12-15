@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
+	"github.com/alexpitcher/controller-sidecar/internal/connector/conformance"
 	"github.com/alexpitcher/controller-sidecar/internal/render"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
@@ -94,5 +97,87 @@ func TestRestoreThatComesBackSlowerOnlyWarns(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(lines, "\n"), "WARNING port 1/1/5 came back at 2500") {
 		t.Fatalf("expected a warning, got %v", lines)
+	}
+}
+
+// Issue #14, on a lab-owned switch, through the real guard and the conformance
+// fake: a dry-run start reports the forced port, the applying start that
+// follows writes it (it was silent: the dry run had saved the controller's
+// state as if it had been acted on), and every later start, dry or applying,
+// reports the port as already set and counts no change.
+func TestDryRunAndApplyingStartAgreeOnAForcedPort(t *testing.T) {
+	dir := t.TempDir()
+	dev := conformance.NewFakeLinkWriter()
+	guard := &writeguard.Writer{LV: dev, Policy: writeguard.LabPolicy(connector.Scope{
+		Writable: func(string) bool { return true }, Denied: func(string) bool { return false }}), Audit: filepath.Join(dir, "audit.jsonl")}
+	const forced = lbase + "switch.port.5.autoneg=disabled\nswitch.port.5.duplex=enabled\nswitch.port.5.speed=1000\n"
+	start := func(apply bool) (map[string]int, string) {
+		var lines []string
+		h := newLinkHandler(guard, &render.PortMap{Ports: []render.PortMapEntry{{Idx: 5, Native: "1/1/5"}}}, apply, func(f string, a ...any) { lines = append(lines, fmt.Sprintf(f, a...)) })
+		h.uplinkWritable = func(string) bool { return true }
+		h.path = filepath.Join(dir, "link.json")
+		h.load()
+		h.handle(context.Background(), forced)
+		h.handle(context.Background(), forced) // the controller repeats itself: nothing more
+		return h.Counts(), strings.Join(lines, "\n")
+	}
+	if c, log := start(false); c["dry_run"] != 1 || !strings.Contains(log, "DRY RUN link-force port 5 1000/full") {
+		t.Fatalf("first dry run: %v\n%s", c, log)
+	}
+	if c, log := start(false); c["dry_run"] != 1 {
+		t.Fatalf("a second dry run of the same state must report the same: %v\n%s", c, log)
+	}
+	if c, log := start(true); c["applied"] != 1 || !strings.Contains(log, "APPLIED link-force port 5 1000/full") {
+		t.Fatalf("the applying start must write what the dry run announced: %v\n%s", c, log)
+	}
+	for _, apply := range []bool{false, true} {
+		if c, log := start(apply); c["dry_run"] != 0 || c["applied"] != 0 || c["ignored"] != 1 || !strings.Contains(log, "already set, nothing written") {
+			t.Fatalf("apply=%v, the switch holds the mode: %v\n%s", apply, c, log)
+		}
+	}
+}
+
+// A dry run does not record the controller's state as acted on: the change it
+// reported is still there for the applying start (any switch, issue #14).
+func TestADryRunDoesNotSwallowTheChangeItReported(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "link.json")
+	mk := func(apply bool, w *fakeLinkW) *linkHandler {
+		h := lh(apply, w)
+		h.path = path
+		h.load()
+		return h
+	}
+	mk(true, &fakeLinkW{}).handle(context.Background(), lbase) // an applying run took the baseline
+	if d := mk(false, &fakeLinkW{}); true {
+		d.handle(context.Background(), lforced)
+		if d.Counts()["dry_run"] != 1 {
+			t.Fatalf("%v", d.Counts())
+		}
+	}
+	w := &fakeLinkW{}
+	a := mk(true, w)
+	a.handle(context.Background(), lforced)
+	if a.Counts()["applied"] != 1 || len(w.calls) != 1 {
+		t.Fatalf("the applying start lost the change: %v %v", a.Counts(), w.calls)
+	}
+}
+
+// A new adoption drops the remembered controller state on disk too, in either
+// mode, so the next start does not compare against another adoption's state.
+func TestForgettingTheRememberedLinkStateReachesTheDisk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "link.json")
+	mk := func(apply bool) *linkHandler {
+		h := lh(apply, &fakeLinkW{})
+		h.path = path
+		h.load()
+		return h
+	}
+	mk(true).handle(context.Background(), lforced)
+	d := mk(false)
+	d.mu.Lock()
+	d.forgetLocked()
+	d.mu.Unlock()
+	if h := mk(true); h.prev != nil {
+		t.Fatalf("the dropped state came back at the next start: %v", h.prev)
 	}
 }

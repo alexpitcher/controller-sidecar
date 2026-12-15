@@ -274,14 +274,12 @@ func (iw *intentWorker) sameAdoption() bool {
 	iw.mu.Unlock()
 	if iw.vlan != nil {
 		iw.vlan.mu.Lock()
-		iw.vlan.prev = nil
-		iw.vlan.saveLocked()
+		iw.vlan.forgetLocked()
 		iw.vlan.mu.Unlock()
 	}
 	if iw.link != nil {
 		iw.link.mu.Lock()
-		iw.link.prev = nil
-		iw.link.saveLocked()
+		iw.link.forgetLocked()
 		iw.link.mu.Unlock()
 	}
 	if iw.uplinkWritable != nil {
@@ -456,8 +454,9 @@ func (iw *intentWorker) loadCfgLocked() {
 	iw.logf("intent: restored the last known controller state (%d setting(s)) from %s; changes made while the service was down are applied", len(rows), iw.cfgPath)
 }
 
+// A dry run does not record the controller's state as acted on (issue #14).
 func (iw *intentWorker) saveCfgLocked() {
-	if iw.cfgPath == "" {
+	if iw.cfgPath == "" || !iw.apply {
 		return
 	}
 	var rows []cfgRow

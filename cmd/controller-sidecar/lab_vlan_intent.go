@@ -74,26 +74,47 @@ func (h *vlanHandler) load() {
 		return
 	}
 	var p persisted
-	if json.Unmarshal(b, &p) != nil || p.Prev == nil {
+	if json.Unmarshal(b, &p) != nil {
 		return
 	}
-	if p.Prev.VLANs == nil {
-		p.Prev.VLANs = map[int]bool{}
+	if p.Prev != nil { // nil: no baseline, only pre-change values (forgetLocked)
+		if p.Prev.VLANs == nil {
+			p.Prev.VLANs = map[int]bool{}
+		}
+		if p.Prev.Ports == nil {
+			p.Prev.Ports = map[int]vlanintent.Port{}
+		}
+		h.prev = p.Prev
 	}
-	if p.Prev.Ports == nil {
-		p.Prev.Ports = map[int]vlanintent.Port{}
-	}
-	h.prev = p.Prev
 	for port, r := range p.First {
 		h.first[port] = writeguard.RestoreResult(r.Op, r.Before)
 	}
 }
 
-// saveLocked writes the state; the caller holds h.mu.
+// saveLocked writes the state; the caller holds h.mu. A dry run writes nothing
+// to the switch, so it does not record the controller's state as acted on
+// either: the next start then sees the same difference this one reported
+// (issue #14).
 func (h *vlanHandler) saveLocked() {
-	if h.path == "" || h.prev == nil {
+	if h.path == "" || h.prev == nil || !h.apply {
 		return
 	}
+	h.writeLocked()
+}
+
+// forgetLocked drops the remembered controller state, in memory and on disk, in
+// either mode; the pre-change values kept for a later restore stay.
+func (h *vlanHandler) forgetLocked() {
+	h.prev = nil
+	if h.path == "" {
+		return
+	}
+	if _, err := os.Stat(h.path); err == nil {
+		h.writeLocked()
+	}
+}
+
+func (h *vlanHandler) writeLocked() {
 	p := persisted{Prev: h.prev, First: map[string]persistedRestore{}}
 	for port, r := range h.first {
 		p.First[port] = persistedRestore{Op: r.Op, Before: r.Before()}
@@ -290,7 +311,7 @@ func (h *vlanHandler) exec(ctx context.Context, op vlanintent.Op) {
 		}
 		r := h.w.DoPortVLAN(ctx, writeguard.PortVLANOp{Port: port, Mode: mode, VLAN: op.VLAN}, dry)
 		switch {
-		case r.Err == nil && !dry && !r.Applied && r.Verified:
+		case r.Err == nil && !r.Applied && r.Verified:
 			h.bump("ignored")
 			h.logf("vlan intent: %s already in place, nothing written", op)
 		case r.Err != nil && errors.Is(r.Err, writeguard.ErrDenied):
