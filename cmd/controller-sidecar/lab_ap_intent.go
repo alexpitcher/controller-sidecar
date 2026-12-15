@@ -629,6 +629,7 @@ func (w *apWorker) exec(ctx context.Context, op apintent.Op) {
 			w.mu.Unlock()
 		}
 	case allUnchanged(msg): // compared with the device in both modes (issue #14)
+		w.bump("ignored") // counted, as the switch handlers count theirs
 		w.logf("ap managed mode: already in place, nothing written: %s", op)
 	case dry:
 		w.bump("dry_run")

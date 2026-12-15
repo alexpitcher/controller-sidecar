@@ -193,7 +193,8 @@ func TestDryRunCountsOnlyWhatAnApplyingRunWouldWrite(t *testing.T) {
 	}
 	for _, apply := range []bool{false, true} {
 		c, log := start(apply, held)
-		if c["dry_run"] != 0 || c["applied"] != 0 || c["failed"] != 0 || !strings.Contains(log, "port-access port 5 vlan 3901 already in place, nothing written") {
+		// the VLAN and the membership, both found in place, are both counted
+		if c["dry_run"] != 0 || c["applied"] != 0 || c["failed"] != 0 || c["ignored"] != 2 || !strings.Contains(log, "port-access port 5 vlan 3901 already in place, nothing written") {
 			t.Fatalf("apply=%v, the switch holds everything: %v\n%s", apply, c, log)
 		}
 	}

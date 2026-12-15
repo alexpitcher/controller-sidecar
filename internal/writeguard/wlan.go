@@ -150,6 +150,10 @@ type WLANResult struct {
 	Verified bool
 	Reverted bool
 	Err      error
+	// AlreadyPresent: a create found a network of this name. The caller still gets
+	// Err (the network is not touched), but the audit trail records a network that
+	// is present, not an error.
+	AlreadyPresent bool
 
 	prev connector.WLANSettingState
 }
@@ -191,7 +195,11 @@ func (w *WLANWriter) auditor() *auditor {
 func (w *WLANWriter) record(phase string, r WLANResult) error {
 	e := map[string]any{"phase": phase, "target": "mist-wlan", "action": r.Op.Action, "ssid": r.Op.SSID, "key": r.Op.Key, "value": r.Op.Value,
 		"before": r.Before, "dry_run": r.DryRun, "applied": r.Applied, "verified": r.Verified, "reverted": r.Reverted}
-	if r.Err != nil {
+	switch {
+	case r.AlreadyPresent:
+		// The read confirmed what a create asks for: the network is there.
+		e["already_present"], e["verified"], e["note"] = true, true, r.Err.Error()
+	case r.Err != nil:
 		e["error"] = r.Err.Error()
 	}
 	return w.auditor().append(e)
@@ -271,7 +279,7 @@ func (w *WLANWriter) Do(ctx context.Context, o WLANOp, dryRun bool) (res WLANRes
 			if res.Err == nil && res.Verified && !res.Applied {
 				return
 			}
-			if res.Err != nil && strings.Contains(res.Err.Error(), "already exists: refusing to touch it") {
+			if res.AlreadyPresent {
 				return
 			}
 			w.record("refused", res)
@@ -326,6 +334,7 @@ func (w *WLANWriter) Do(ctx context.Context, o WLANOp, dryRun bool) (res WLANRes
 			return
 		}
 		if ok {
+			res.AlreadyPresent = true
 			res.Err = fmt.Errorf("an SSID named %q already exists: refusing to touch it", o.SSID)
 			return
 		}

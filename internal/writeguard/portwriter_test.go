@@ -2,8 +2,11 @@ package writeguard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/alexpitcher/controller-sidecar/internal/connector"
@@ -55,6 +58,11 @@ func TestGuardDrivesAnyLinkWriter(t *testing.T) {
 	if r.Err != nil || !r.Applied || !r.Verified {
 		t.Fatalf("%+v", r)
 	}
+	// the fake port can only be forced to 100/full: 1000/full is met by advertising
+	// only 1000 with negotiation on, and the result and the audit record say so
+	if a := lastAudit(t, w.Audit); !r.AdvertiseOnly || a["advertise_only"] != true || a["plan"] != "autoneg on advertising 1000" {
+		t.Fatalf("the advertise-only form must be named: %+v, audit %v", r, a)
+	}
 	if r := w.DoLink(ctx, LinkOp{Port: "1/1/5", Speed: "2500", Duplex: "full"}, false); r.Err == nil || r.Applied {
 		t.Fatalf("a speed the port does not report must be refused: %+v", r)
 	}
@@ -75,8 +83,19 @@ func TestGuardDrivesAnyVLANWriter(t *testing.T) {
 	if r.Err != nil || !r.Applied || !r.Verified {
 		t.Fatalf("port: %+v", r)
 	}
+	// a create of a VLAN that is there is still refused to the caller, but the audit
+	// trail records a VLAN that is present, not an error (issue #14)
+	if e := w.DoVLAN(ctx, VLANOp{Action: "create", ID: 3901, Name: "hpen-other"}, true); e.Err == nil || e.Applied || !e.AlreadyPresent {
+		t.Fatalf("an existing VLAN must not be touched: %+v", e)
+	}
+	if a := lastAudit(t, w.Audit); a["already_present"] != true || a["verified"] != true || a["error"] != nil || a["applied"] != false {
+		t.Fatalf("an existing VLAN is not an error in the audit trail: %v", a)
+	}
 	if r := w.DoVLAN(ctx, VLANOp{Action: "delete", ID: 3901}, false); r.Err == nil || r.Applied {
 		t.Fatalf("a VLAN a port still uses must not be deleted: %+v", r)
+	}
+	if a := lastAudit(t, w.Audit); a["error"] == nil || a["already_present"] != nil {
+		t.Fatalf("a real refusal stays an error in the audit trail: %v", a)
 	}
 	// revert restores the saved state
 	if rr := w.RevertPortVLAN(ctx, r); rr.Err != nil || !rr.Reverted {
@@ -161,6 +180,13 @@ func TestGuardDrivesAnyWLANWriter(t *testing.T) {
 	if r.Err != nil || !r.Applied || !r.Verified || r.ID == "" {
 		t.Fatalf("create: %+v", r)
 	}
+	// a create of a network that is there: refused to the caller, recorded as present
+	if e := w.Do(ctx, WLANOp{Action: "create", SSID: "hpen-test-x", VLAN: 3901, Band: "24"}, true); e.Err == nil || e.Applied || !e.AlreadyPresent {
+		t.Fatalf("an existing network must not be touched: %+v", e)
+	}
+	if a := lastAudit(t, w.Audit); a["already_present"] != true || a["verified"] != true || a["error"] != nil || a["applied"] != false {
+		t.Fatalf("an existing network is not an error in the audit trail: %v", a)
+	}
 	// an edit is verified, and a revert restores the exact earlier value
 	e := w.Do(ctx, WLANOp{Action: "set", SSID: "hpen-test-x", Key: "enabled", Value: "false"}, false)
 	if e.Err != nil || !e.Verified {
@@ -178,6 +204,9 @@ func TestGuardDrivesAnyWLANWriter(t *testing.T) {
 	// policy refuses before any vendor call
 	if d := w.Do(ctx, WLANOp{Action: "set", SSID: "OfficeWiFi", Key: "enabled", Value: "false"}, false); d.Err == nil || d.Applied {
 		t.Fatalf("a network outside the allowlist must be refused: %+v", d)
+	}
+	if a := lastAudit(t, w.Audit); a["error"] == nil || a["already_present"] != nil {
+		t.Fatalf("a real refusal stays an error in the audit trail: %v", a)
 	}
 	if d := w.Do(ctx, WLANOp{Action: "set", SSID: "hpen-test-x", Key: "vlan_id", Value: "5000"}, false); d.Err == nil || d.Applied {
 		t.Fatalf("an out-of-range VLAN must be refused: %+v", d)
@@ -240,4 +269,19 @@ func TestWithPortKeepsThePolicysScope(t *testing.T) {
 	if pol.ValidateVLAN(VLANOp{Action: "delete", ID: 3901}) != nil || pol.ValidateVLAN(VLANOp{Action: "delete", ID: 10}) == nil {
 		t.Error("the VLAN range must be unchanged by WithPort")
 	}
+}
+
+// lastAudit returns the last record of an audit file.
+func lastAudit(t *testing.T, path string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	var m map[string]any
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
 }

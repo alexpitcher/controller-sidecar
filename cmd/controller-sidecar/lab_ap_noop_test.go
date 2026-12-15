@@ -57,7 +57,7 @@ func TestAPDryRunCountsOnlyWhatAnApplyingRunWouldWrite(t *testing.T) {
 	}
 	for _, apply := range []bool{false, true} {
 		c, log := start(device(true), apply, "")
-		if c["dry_run"] != 0 || c["applied"] != 0 || c["failed"] != 0 || strings.Count(log, "already in place, nothing written") != 2 {
+		if c["dry_run"] != 0 || c["applied"] != 0 || c["failed"] != 0 || c["ignored"] != 2 || strings.Count(log, "already in place, nothing written") != 2 {
 			t.Fatalf("apply=%v, the access point holds everything: %v\n%s", apply, c, log)
 		}
 	}
