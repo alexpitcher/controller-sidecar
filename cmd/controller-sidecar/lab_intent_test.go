@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -320,7 +321,14 @@ func TestWorkerPowerCycleIsPoEOffThenOn(t *testing.T) {
 
 func TestCfgStateSurvivesARestart(t *testing.T) {
 	p := t.TempDir() + "/cfg.json"
-	a := &intentWorker{cfgPath: p, logf: func(string, ...any) {}}
+	// a dry run records nothing as acted on (issue #14)
+	d := &intentWorker{cfgPath: p, logf: func(string, ...any) {}}
+	d.prevCfg = intent.CfgState{intent.CfgKey("name", 20): "only-a-dry-run"}
+	d.saveCfgLocked()
+	if _, err := os.Stat(p); err == nil {
+		t.Fatal("a dry run saved the controller's state as if it had been applied")
+	}
+	a := &intentWorker{cfgPath: p, apply: true, logf: func(string, ...any) {}}
 	a.prevCfg = intent.CfgState{intent.CfgKey("name", 20): "hpen-chaos-20"}
 	a.saveCfgLocked()
 	b := &intentWorker{cfgPath: p, logf: func(string, ...any) {}}

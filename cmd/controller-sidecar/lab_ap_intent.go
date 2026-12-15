@@ -447,8 +447,11 @@ func firstDur(d time.Duration) time.Duration {
 	return d
 }
 
+// save keeps the last desired state. A dry run writes nothing to the access
+// point, so it does not record the controller's state as acted on either: the
+// next start then sees the same difference this one reported (issue #14).
 func (w *apWorker) save(st apintent.State) {
-	if w.path == "" {
+	if w.path == "" || !w.apply {
 		return
 	}
 	if b, err := json.Marshal(st); err == nil {
@@ -625,11 +628,11 @@ func (w *apWorker) exec(ctx context.Context, op apintent.Op) {
 			}
 			w.mu.Unlock()
 		}
+	case allUnchanged(msg): // compared with the device in both modes (issue #14)
+		w.logf("ap managed mode: already in place, nothing written: %s", op)
 	case dry:
 		w.bump("dry_run")
 		w.logf("ap managed mode: DRY RUN %s (%s)", op, msg)
-	case allUnchanged(msg):
-		w.logf("ap managed mode: already in place, nothing written: %s", op)
 	default:
 		w.bump("applied")
 		w.logf("ap managed mode: APPLIED %s (%s)", op, msg)
@@ -1006,7 +1009,7 @@ func (m *mistAP) Radio(ctx context.Context, band, setting, value string, dry boo
 	case r.Err != nil:
 		return "", r.Err
 	case r.AlreadySet:
-		return "already set", nil
+		return noChange, nil
 	}
 	return fmt.Sprintf("was %s, verified=%v", r.Before, r.Verified), nil
 }
@@ -1031,8 +1034,8 @@ func (m *mistAP) WLAN(ctx context.Context, o writeguard.WLANOp, dry bool) (strin
 	if r.Err != nil {
 		return "", r.Err
 	}
-	if !dry && !r.Applied && r.Verified {
-		return noChange, nil // read back: already what UniFi wants, nothing was sent
+	if !r.Applied && r.Verified {
+		return noChange, nil // read back: already what UniFi wants, nothing was sent (either mode)
 	}
 	return fmt.Sprintf("was %s, verified=%v", r.Before, r.Verified), nil
 }

@@ -3,9 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/alexpitcher/controller-sidecar/internal/connector"
+	"github.com/alexpitcher/controller-sidecar/internal/connector/conformance"
 	"github.com/alexpitcher/controller-sidecar/internal/render"
 	"github.com/alexpitcher/controller-sidecar/internal/writeguard"
 )
@@ -159,5 +163,63 @@ func TestVLANOutsideTheConnectorsScopeIsIgnored(t *testing.T) {
 	}
 	if h.Counts()["applied"] != 2 {
 		t.Fatalf("counts = %v, calls %v", h.Counts(), w.calls)
+	}
+}
+
+// Issue #14, on a lab-owned switch, through the real guard and the conformance
+// fake: a membership the switch already holds is "already in place" in a dry
+// run too and is not counted; what is missing is counted the same in both
+// modes (dry_run in one, applied in the other).
+func TestDryRunCountsOnlyWhatAnApplyingRunWouldWrite(t *testing.T) {
+	held := vbase + "switch.vlan.2.id=3901\nswitch.vlan.2.status=enabled\nswitch.port.5.pvid=3901\nswitch.vlan.2.port.5.mode=untagged\n"
+	more := held + "switch.vlan.3.id=3902\nswitch.vlan.3.status=enabled\nswitch.vlan.3.port.5.mode=tagged\n"
+	start := func(apply bool, text string) (map[string]int, string) {
+		ctx := context.Background()
+		dev := conformance.NewFakeVLANWriter()
+		if err := dev.CreateVLAN(ctx, 3901, "hpen-unifi-3901"); err != nil {
+			t.Fatal(err)
+		}
+		cur, _ := dev.ReadPortVLAN(ctx, "1/1/5")
+		if err := dev.ApplyPortVLAN(ctx, "1/1/5", cur, "access", 3901); err != nil {
+			t.Fatal(err)
+		}
+		guard := &writeguard.Writer{VV: dev, Policy: writeguard.LabPolicy(connector.Scope{VLANMin: 3900, VLANMax: 3999,
+			Writable: func(string) bool { return true }, Denied: func(string) bool { return false }}), Audit: filepath.Join(t.TempDir(), "audit.jsonl")}
+		var lines []string
+		h := newVLANHandler(guard, &render.PortMap{Ports: []render.PortMapEntry{{Idx: 5, Native: "1/1/5"}}}, apply, func(f string, a ...any) { lines = append(lines, fmt.Sprintf(f, a...)) })
+		h.reconcile = true
+		h.handle(ctx, text)
+		return h.Counts(), strings.Join(lines, "\n")
+	}
+	for _, apply := range []bool{false, true} {
+		c, log := start(apply, held)
+		if c["dry_run"] != 0 || c["applied"] != 0 || c["failed"] != 0 || !strings.Contains(log, "port-access port 5 vlan 3901 already in place, nothing written") {
+			t.Fatalf("apply=%v, the switch holds everything: %v\n%s", apply, c, log)
+		}
+	}
+	dry, dlog := start(false, more)
+	app, alog := start(true, more)
+	if dry["dry_run"] == 0 || dry["dry_run"] != app["applied"] || dry["ignored"] != app["ignored"] || dry["failed"] != 0 || app["failed"] != 0 {
+		t.Fatalf("the dry run must count what the applying run writes:\ndry %v\n%s\napply %v\n%s", dry, dlog, app, alog)
+	}
+}
+
+// A dry run does not record the controller's state as acted on (issue #14).
+func TestAVLANDryRunDoesNotSwallowTheChangeItReported(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vlan.json")
+	mk := func(apply bool, w *fakeVLANW) *vlanHandler {
+		h := vh(apply, w)
+		h.path = path
+		h.load()
+		return h
+	}
+	mk(true, &fakeVLANW{}).handle(context.Background(), vbase)
+	d := mk(false, &fakeVLANW{})
+	d.handle(context.Background(), vcfg)
+	w := &fakeVLANW{}
+	a := mk(true, w)
+	a.handle(context.Background(), vcfg)
+	if d.Counts()["dry_run"] != 2 || a.Counts()["applied"] != 2 {
+		t.Fatalf("dry %v, apply %v %v", d.Counts(), a.Counts(), w.calls)
 	}
 }

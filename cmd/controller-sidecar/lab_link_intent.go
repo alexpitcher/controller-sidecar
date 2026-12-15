@@ -34,6 +34,9 @@ type linkHandler struct {
 	prev   linkintent.State // nil until a baseline exists
 	first  map[string]writeguard.LinkResult
 	counts map[string]int
+	// compared: the once-per-start comparison of every forced port the controller
+	// holds with a lab-owned switch has been made (issue #14).
+	compared bool
 }
 
 func newLinkHandler(w linkWriter, pm *render.PortMap, apply bool, logf func(string, ...any)) *linkHandler {
@@ -60,10 +63,10 @@ func (h *linkHandler) load() {
 		return
 	}
 	var p linkPersisted
-	if json.Unmarshal(b, &p) != nil || p.Prev == nil {
+	if json.Unmarshal(b, &p) != nil {
 		return
 	}
-	h.prev = p.Prev
+	h.prev = p.Prev // nil: no baseline, only pre-change values (forgetLocked)
 	for port, r := range p.First {
 		rr := writeguard.RestoreLinkResult(r.Op, r.Before)
 		rr.BeforeMbps = r.Mbps
@@ -71,10 +74,30 @@ func (h *linkHandler) load() {
 	}
 }
 
+// saveLocked writes the state; the caller holds h.mu. A dry run writes nothing
+// to the switch, so it does not record the controller's state as acted on
+// either: the next start then sees the same difference this one reported
+// (issue #14).
 func (h *linkHandler) saveLocked() {
-	if h.path == "" || h.prev == nil {
+	if h.path == "" || h.prev == nil || !h.apply {
 		return
 	}
+	h.writeLocked()
+}
+
+// forgetLocked drops the remembered controller state, in memory and on disk, in
+// either mode; the pre-change values kept for a later restore stay.
+func (h *linkHandler) forgetLocked() {
+	h.prev = nil
+	if h.path == "" {
+		return
+	}
+	if _, err := os.Stat(h.path); err == nil {
+		h.writeLocked()
+	}
+}
+
+func (h *linkHandler) writeLocked() {
 	p := linkPersisted{Prev: h.prev, First: map[string]linkSavedRestore{}}
 	for port, r := range h.first {
 		p.First[port] = linkSavedRestore{Op: r.Op, Before: r.Before(), Mbps: r.BeforeMbps}
@@ -113,15 +136,33 @@ func (h *linkHandler) handle(ctx context.Context, text string) {
 	prev := h.prev
 	h.prev = cur
 	h.saveLocked()
+	lab := h.uplinkWritable != nil
+	compare := lab && !h.compared
+	h.compared = h.compared || lab
 	h.mu.Unlock()
-	if prev == nil && h.uplinkWritable != nil {
-		prev = linkintent.State{} // lab-owned switch: apply what the controller already holds (lab E6)
-	}
-	if prev == nil {
+	if prev == nil && !lab {
 		h.logf("link intent: baseline taken (%d forced port(s)); nothing is written for existing state", len(cur))
 		return
 	}
-	for _, op := range linkintent.Diff(prev, cur) {
+	ops := linkintent.Diff(prev, cur)
+	if compare {
+		// Once per process on a lab-owned switch (it mirrors the controller, lab E6):
+		// every forced port the controller holds is compared with the switch through
+		// the guard, whatever the saved state claims was done. A port that already
+		// has the mode is reported as such; one that differs is written, or refused
+		// with the reason. Never silence (issue #14).
+		have := map[int]bool{}
+		for _, op := range ops {
+			have[op.Port] = true
+		}
+		for _, op := range linkintent.Diff(linkintent.State{}, cur) {
+			if !have[op.Port] {
+				ops = append(ops, op)
+			}
+		}
+		h.logf("link intent: comparing %d forced port(s) the controller holds with this lab-owned switch", len(cur))
+	}
+	for _, op := range ops {
 		port, ok := h.native(op.Port)
 		if !ok {
 			h.bump("ignored")
@@ -132,7 +173,7 @@ func (h *linkHandler) handle(ctx context.Context, text string) {
 		switch op.Kind {
 		case "force":
 			r := h.w.DoLink(ctx, writeguard.LinkOp{Port: port, Speed: op.Mode.Speed, Duplex: op.Mode.Duplex}, dry)
-			if r.Err == nil && !dry && !r.Applied && r.Verified {
+			if r.Err == nil && !r.Applied && r.Verified {
 				h.bump("ignored")
 				h.logf("link intent: %s already set, nothing written", op)
 			} else {
