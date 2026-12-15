@@ -59,6 +59,9 @@ type LinkResult struct {
 	Reverted        bool
 	Err             error
 	Plan            string // what was written: forced, or autoneg on advertising one speed
+	// AdvertiseOnly: the port has no forced mode for this speed, so the request is
+	// met by leaving autonegotiation on and advertising only that speed.
+	AdvertiseOnly bool
 	// BeforeMbps is the speed the link had when this tool first changed the port
 	// (0: it had no link, or the speed was not reported). Used to notice a restore
 	// that comes back slower than it was.
@@ -78,6 +81,9 @@ func RestoreLinkResult(op LinkOp, before json.RawMessage) LinkResult {
 func (w *Writer) recordLink(phase string, r LinkResult) error {
 	e := map[string]any{"phase": phase, "target": "cx-port-link", "port": r.Op.Port, "speed": r.Op.Speed, "duplex": r.Op.Duplex,
 		"dry_run": r.DryRun, "applied": r.Applied, "verified": r.Verified, "revert_attempted": r.RevertAttempted, "reverted": r.Reverted}
+	if r.Plan != "" { // what the port is given, which is not always the forced mode asked for
+		e["plan"], e["advertise_only"] = r.Plan, r.AdvertiseOnly
+	}
 	if r.Err != nil {
 		e["error"] = r.Err.Error()
 	}
@@ -174,7 +180,7 @@ func (w *Writer) DoLink(ctx context.Context, o LinkOp, dryRun bool) (res LinkRes
 		res.Err = err
 		return
 	}
-	res.Plan = plan.String()
+	res.Plan, res.AdvertiseOnly = plan.String(), plan.Autoneg == "on"
 	if w.lw().LinkMatches(facts, plan.setting()) {
 		res.Verified = true // already set
 		return

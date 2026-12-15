@@ -131,7 +131,9 @@ func TestDryRunAndApplyingStartAgreeOnAForcedPort(t *testing.T) {
 		t.Fatalf("the applying start must write what the dry run announced: %v\n%s", c, log)
 	}
 	for _, apply := range []bool{false, true} {
-		if c, log := start(apply); c["dry_run"] != 0 || c["applied"] != 0 || c["ignored"] != 1 || !strings.Contains(log, "already set, nothing written") {
+		// the fake port has no forced 1000/full mode: the line says in which form the mode is met
+		if c, log := start(apply); c["dry_run"] != 0 || c["applied"] != 0 || c["ignored"] != 1 ||
+			!strings.Contains(log, "link-force port 5 1000/full (met as autoneg on advertising 1000, negotiation stays on: port 1/1/5 has no forced 1000/full mode) already set, nothing written") {
 			t.Fatalf("apply=%v, the switch holds the mode: %v\n%s", apply, c, log)
 		}
 	}

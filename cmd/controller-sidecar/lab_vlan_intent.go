@@ -254,6 +254,7 @@ func (h *vlanHandler) exec(ctx context.Context, op vlanintent.Op) {
 			h.mu.Lock()
 			h.known[op.VLAN] = true
 			h.mu.Unlock()
+			h.bump("ignored") // counted like every other item found already in place
 			h.logf("vlan intent: %s: VLAN already on the switch, nothing to do", op)
 			return
 		}

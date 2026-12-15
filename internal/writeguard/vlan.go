@@ -65,17 +65,26 @@ type VLANResult struct {
 	// operator's output; they change no decision).
 	Existed    bool
 	BeforeName string
-	DryRun     bool
-	Applied    bool
-	Verified   bool
-	Reverted   bool
-	Err        error
+	// AlreadyPresent: a create found the VLAN on the switch. The caller still gets
+	// Err (the VLAN is not touched), but the audit trail records a VLAN that is
+	// present, not an error.
+	AlreadyPresent bool
+	DryRun         bool
+	Applied        bool
+	Verified       bool
+	Reverted       bool
+	Err            error
 }
 
 func (w *Writer) recordVLAN(phase string, r VLANResult) error {
 	e := map[string]any{"phase": phase, "target": "cx-vlan", "action": r.Op.Action, "vlan": r.Op.ID, "name": r.Op.Name,
 		"dry_run": r.DryRun, "applied": r.Applied, "verified": r.Verified, "reverted": r.Reverted}
-	if r.Err != nil {
+	switch {
+	case r.AlreadyPresent:
+		// The read confirmed what a create asks for: the VLAN is there. Nothing was
+		// refused that anyone has to act on, so it must not read as an error.
+		e["already_present"], e["verified"], e["note"] = true, true, r.Err.Error()
+	case r.Err != nil:
 		e["error"] = r.Err.Error()
 	}
 	return w.auditor().append(e)
@@ -90,7 +99,7 @@ func (w *Writer) DoVLAN(ctx context.Context, o VLANOp, dryRun bool) (res VLANRes
 			w.recordVLAN("dry-run", res)
 			return
 		}
-		if res.Err != nil && !res.Applied && strings.Contains(res.Err.Error(), "refusing to touch it") {
+		if res.AlreadyPresent {
 			return // routine: the VLAN is already there; nothing happened, nothing to audit
 		}
 		if err := w.recordVLAN("result", res); err != nil {
@@ -122,6 +131,7 @@ func (w *Writer) DoVLAN(ctx context.Context, o VLANOp, dryRun bool) (res VLANRes
 	switch o.Action {
 	case "create":
 		if exists {
+			res.AlreadyPresent = true
 			res.Err = fmt.Errorf("VLAN %d already exists (name %q): refusing to touch it", o.ID, curName)
 			return
 		}

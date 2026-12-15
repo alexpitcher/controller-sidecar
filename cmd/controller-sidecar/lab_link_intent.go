@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -173,11 +174,16 @@ func (h *linkHandler) handle(ctx context.Context, text string) {
 		switch op.Kind {
 		case "force":
 			r := h.w.DoLink(ctx, writeguard.LinkOp{Port: port, Speed: op.Mode.Speed, Duplex: op.Mode.Duplex}, dry)
+			what := op.String()
+			if r.AdvertiseOnly {
+				// Not the forced mode UniFi shows: say what the port really gets (issue #14).
+				what += fmt.Sprintf(" (met as %s, negotiation stays on: port %s has no forced %s/%s mode)", r.Plan, port, op.Mode.Speed, op.Mode.Duplex)
+			}
 			if r.Err == nil && !r.Applied && r.Verified {
 				h.bump("ignored")
-				h.logf("link intent: %s already set, nothing written", op)
+				h.logf("link intent: %s already set, nothing written", what)
 			} else {
-				h.report(op.String(), r.Err, dry)
+				h.report(what, r.Err, dry)
 			}
 			if r.Err == nil && !dry && r.Applied {
 				h.mu.Lock()
