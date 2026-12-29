@@ -19,6 +19,24 @@ controller-sidecar is one small container. It reads each device through its vend
 - **Either device on its own.** A switch, an access point, or both.
 - **Observable.** `/healthz` and `/metrics` on loopback, structured logs, a `doctor` command that names the fix for each failure.
 
+## What it looks like
+
+A real UniFi Network 10.6.109 controller with controller-sidecar 0.3.0 connected to it. The switch and the access point behind it are the project's **synthetic test fixtures**, not live devices, and every address is an example.
+
+![UniFi device list with both devices online](docs/images/devices.png)
+*Both devices adopted and online. UniFi shows an Aruba CX switch as an EAV XG 24 PoE and a Mist access point as an E7.*
+
+![Switch panel with port diagram and connected clients](docs/images/switch-ports.png)
+*The switch's ports, link speeds, uplink and the clients on each port.*
+
+![Access point panel with its three radios](docs/images/access-point.png)
+*The access point's radios, channels and uptime. It says no Wi-Fi is broadcast because this empty controller has no Wi-Fi network.*
+
+![Topology with four wired clients below the switch](docs/images/topology.png)
+*The switch and its clients in the topology view. The two devices aren't linked because the example has no gateway.*
+
+[screenshots.yml](.github/workflows/screenshots.yml) takes these from a throwaway controller container.
+
 ## Requirements
 
 | | |

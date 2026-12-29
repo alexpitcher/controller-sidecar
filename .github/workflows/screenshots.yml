@@ -1,0 +1,43 @@
+name: screenshots
+# README pictures: the sidecar replaying its synthetic fixtures into a real, empty UniFi Network controller container.
+# On a branch the pictures are committed to that branch; on main they are only uploaded.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['scripts/screenshots/**', '.github/workflows/screenshots.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - run: mkdir -p docs/images && scripts/screenshots/run.sh docs/images
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: docs/images
+      - name: Commit the pictures to this branch
+        if: github.ref_name != github.event.repository.default_branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/images
+          git diff --cached --quiet && exit 0
+          git commit -m "Screenshots of ${GITHUB_SHA::7} (CI run $GITHUB_RUN_ID)"
+          git push origin "HEAD:$GITHUB_REF_NAME"
